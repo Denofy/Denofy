@@ -8,9 +8,9 @@
 
 Fast, calm and complete. One process, one SQLite file, no dependencies, no build step.
 
-[![Tests](https://github.com/Soup-97/DenofyForum/actions/workflows/test.yml/badge.svg)](https://github.com/Soup-97/DenofyForum/actions/workflows/test.yml)
+[![Tests](https://github.com/Soup-97/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Soup-97/Denofy/actions/workflows/test.yml)
 
-[Try it](#try-it-in-a-minute) · [Install](docs/INSTALL.md) · [Manual](docs/MANUAL.md) · [Themes](docs/THEMES.md) · [Extensions](docs/EXTENSIONS.md) · [API](docs/CONNECTING.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
+[Website](https://denofy.com) · [Forum](https://forum.denofy.com) · [Try it](#try-it-in-a-minute) · [Install](docs/INSTALL.md) · [Manual](docs/MANUAL.md) · [Themes](docs/THEMES.md) · [Extensions](docs/EXTENSIONS.md) · [API](docs/CONNECTING.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
 
 </div>
 
@@ -42,8 +42,8 @@ Fast, calm and complete. One process, one SQLite file, no dependencies, no build
 You need [Node.js](https://nodejs.org) 22.20 or later.
 
 ```bash
-git clone https://github.com/Soup-97/DenofyForum
-cd DenofyForum
+git clone https://github.com/Soup-97/Denofy
+cd Denofy
 npm run seed     # optional: sample content
 npm start
 ```
@@ -57,8 +57,8 @@ Open the address in the terminal. Without sample content, you create the first a
 On a Linux server with a domain:
 
 ```bash
-git clone https://github.com/Soup-97/DenofyForum
-sudo sh DenofyForum/install.sh
+git clone https://github.com/Soup-97/Denofy
+sudo sh Denofy/install.sh
 ```
 
 The installer asks a few questions and shows what it will do before it does it. For Docker, add `--docker`. [docs/INSTALL.md](docs/INSTALL.md) explains both, and how to do it by hand. Everything you can set is in [docs/SETTINGS.md](docs/SETTINGS.md), including [email](docs/SETTINGS.md#email).

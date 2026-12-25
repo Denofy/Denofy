@@ -411,7 +411,7 @@ main.tight.wrap { max-width: 460px !important; padding-top: clamp(28px, 7vh, 72p
 
 /* Header: one row */
 .top { background: color-mix(in srgb, var(--top) 88%, transparent); backdrop-filter: blur(14px); } .top .wrap { min-height: 62px; gap: 18px; }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 1.22rem; font-weight: 750; letter-spacing: -.03em; } .brand .logo { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(140deg, color-mix(in srgb, var(--btn) 72%, #fff), var(--btn) 65%); color: var(--btnink); font-size: 1rem; font-weight: 750; letter-spacing: 0; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 1.22rem; font-weight: 750; letter-spacing: -.03em; } .brand .logo { flex: none; width: 32px; height: 32px; }
 .main a, .rest > summary { min-height: 36px; padding: 0 11px; border-radius: 9px; font-size: .925rem; font-weight: 550; opacity: .74; } .main a:hover, .rest > summary:hover { opacity: 1; } .main a[aria-current], .rest > .on { opacity: 1; font-weight: 650; background: color-mix(in srgb, currentColor 8%, transparent); } .rest div a { opacity: 1; font-weight: 450; }
 .ico.tool { opacity: .8; } .ico.tool[aria-current] { opacity: 1; background: color-mix(in srgb, currentColor 9%, transparent); } @media (max-width: 700px) { .ico.tool { display: none; } } @media (max-width: 480px) { .brand .logo + .name { display: none; } .brand { min-width: 32px; } }
 .find { flex: 0 1 260px; } .find input { height: 38px; border-radius: 10px; font-size: .925rem; } .find .icon { top: 10px; }

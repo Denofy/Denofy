@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { REASONS, type Reason } from "./update-texts.ts";
 
-export const RELEASES_URL = "https://github.com/Soup-97/DenofyForum/releases";
+export const RELEASES_URL = "https://github.com/Soup-97/Denofy/releases";
 export const MAX_ARCHIVE = 100_000_000, MAX_UNPACKED = 400_000_000;
 
 /** `code` is for people, `detail` for the log. */

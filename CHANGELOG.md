@@ -10,7 +10,8 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 - **A new look** for the forum and the administration: white and calm, clear type, and a colour for every forum. The forums and ways to look at topics are at the left, topics and posts stand without boxes, and what you can do with a topic is beside it. The theme Modern is now version 2
 - **Who wrote a post** stands above the text, or in a column beside it with a large picture: **Admin → Style**. The theme Classic has the column. Themes can say so with `posts`
-- **A new icon** for forums that haven't uploaded their own
+- **A new logo** for Denofy. Forums that haven't uploaded their own logo or icon show it in the header, too, instead of the first letter of their name
+- **New addresses:** the source code is at [github.com/Soup-97/Denofy](https://github.com/Soup-97/Denofy), the website at [denofy.com](https://denofy.com), our own forum at [forum.denofy.com](https://forum.denofy.com)
 - **Administration:** it opens with an overview of members, posts, what waits for you and all its parts. The settings moved to their own page, with the name of each at the left
 - **Managing members:** the list filters by group and status and sorts; every member has a page with group, name, login, two-factor login and ban in one place; administrators can add a member
 - **Managing forums:** move forums up and down, add a subforum and open or edit a forum right in its row, or drag it to its place

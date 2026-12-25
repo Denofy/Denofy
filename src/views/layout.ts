@@ -118,7 +118,7 @@ function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
       ${list(tr("Community"), [a("/new", c.user ? tr("New") : tr("Latest")), a("/highlights", tr("Highlights")), a("/members", tr("Members")), a("/search", tr("Search")), !c.user && s.registration === "1" && a("/register", tr("Sign up")), ...own.map((l) => a(l.href, l.label))])}
       ${list(tr("Help and legal"), [pages.has("rules") && a("/rules", tr("Rules")), a("/contact", tr("Contact")), a("/report", tr("Report illegal content")), pages.has("privacy") && a("/privacy", tr("Privacy")), pages.has("imprint") && a("/imprint", tr("Imprint")), a("/developers", tr("For developers"))])}</nav></div>
     ${block("footer", c, {})}
-    <div class="base"><span>© ${new Date().getFullYear()} ${s.name}</span><span>Powered by <a href="https://github.com/Soup-97/DenofyForum" rel="noopener">Denofy</a>, free software under the MIT License</span>
+    <div class="base"><span>© ${new Date().getFullYear()} ${s.name}</span><span>Powered by <a href="https://denofy.com" rel="noopener">Denofy</a>, free software under the MIT License</span>
     ${!c.user && languages.size > 1 && html`<form method="post" action="/language" class="speak"><input type="hidden" name="back" value="${c.path}"><label for="language">Language</label> <select id="language" name="language">${[...languages.values()].map((x) => html`<option value="${x.code}" lang="${x.code}"${x.code === language() && raw(" selected")}>${x.name}</option>`)}</select> <button class="btn quiet small">Change</button></form>`}</div></footer>`;
 }
 
@@ -163,7 +163,7 @@ export function layout(c: Ctx, p: Page): Raw {
 <body data-layout="${at}" data-posts="${postsOf(t)}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap">
-    <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : html`<span class="logo" aria-hidden="true">${[...s.name][0]?.toUpperCase()}</span><span class="name">${s.name}</span>`}</a>
+    <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : html`<img class="logo" src="/static/icon.svg" alt=""><span class="name">${s.name}</span>`}</a>
     <nav class="main" aria-label="Main menu">
       <div class="strip">${mainly.slice(0, fits).map((x) => link(x))}</div>${fits < mainly.length && html`<details class="menu rest"><summary${mainly.slice(fits).some((x) => x.on) && raw(' class="on"')}>More</summary><div>${mainly.slice(fits).map((x) => link(x))}</div></details>`}
     </nav>
