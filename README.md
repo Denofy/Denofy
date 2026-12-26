@@ -10,7 +10,7 @@ Fast, calm and complete. One process, one SQLite file, no dependencies, no build
 
 [![Tests](https://github.com/Soup-97/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Soup-97/Denofy/actions/workflows/test.yml)
 
-[Website](https://denofy.com) · [Forum](https://forum.denofy.com) · [Try it](#try-it-in-a-minute) · [Install](docs/INSTALL.md) · [Manual](docs/MANUAL.md) · [Themes](docs/THEMES.md) · [Extensions](docs/EXTENSIONS.md) · [API](docs/CONNECTING.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
+[Website](https://denofy.com) · [Forum](https://forum.denofy.com) · [Try it](#try-it-in-a-minute) · [Install](docs/guide/install.md) · [Manual](docs/MANUAL.md) · [Themes](docs/guide/theme.md) · [Plugins](docs/guide/plugin.md) · [API](docs/CONNECTING.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
 
 </div>
 
