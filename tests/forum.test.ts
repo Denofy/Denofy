@@ -270,6 +270,10 @@ test("Served pages: security headers, 404, 405", async () => {
   assert.match(r.headers["content-security-policy"], /script-src 'self'/);
   assert.equal((await guest.get("/does-not-exist")).status, 404);
   assert.equal((await guest.get("/static/..%2fpackage.json")).status, 404);
+  for (const name of ["style.css", "app.js"]) { // with a version, so that an update shows at once
+    const at = new RegExp(`/static/${name.replace(".", "\\.")}\\?v=([\\w-]{10})"`).exec(r.text); assert.ok(at, name);
+    const file = await guest.get(`/static/${name}?v=${at[1]}`); assert.equal(file.status, 200); assert.equal(file.headers.etag, `"${at[1]}"`);
+  }
   assert.equal((await guest.post("/members")).status, 405);
 });
 

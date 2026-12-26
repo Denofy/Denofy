@@ -1,5 +1,5 @@
 import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
-import { asset, barColor, layoutOf, postsOf, styleLink } from "../style.ts";
+import { asset, barColor, fileLink, layoutOf, postsOf, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
@@ -151,8 +151,8 @@ export function layout(c: Ctx, p: Page): Raw {
   ${head(p.title, c.path, c.page, p.meta)}
   ${icon512 ? html`<link rel="icon" href="${icon512}" type="image/png">` : html`<link rel="icon" href="/static/icon.svg" type="image/svg+xml">`}<link rel="apple-touch-icon" href="${icon512 || "/static/icon-192.png"}">
   <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin)}">
-  <link rel="stylesheet" href="/static/style.css">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
-  ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="/static/app.js" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
+  <link rel="stylesheet" href="${fileLink("style.css")}">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
+  ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="${fileLink("app.js")}" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
 <body data-layout="${at}" data-posts="${postsOf(t)}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>

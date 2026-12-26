@@ -16,6 +16,7 @@ import { network } from "./util.ts";
 import { fromBrowser, inLanguage, languages, tr } from "./i18n.ts";
 import { imageSources, throughUs } from "./pictures.ts";
 import { settings } from "./settings.ts";
+import { versionOf } from "./style.ts";
 import { errorPage } from "./views/layout.ts";
 
 export class HttpError extends Error {
@@ -242,8 +243,12 @@ async function dispatch(c: Ctx): Promise<Res> {
   const file = STATIC.exec(c.path);
   if (file && method === "GET") {
     try {
-      const body = await readFile(config.publicDir + file[1]);
-      return { status: 200, headers: { "Content-Type": MIME[extname(file[1])], "Cache-Control": config.production ? "public, max-age=3600" : "no-cache" }, body };
+      const body = await readFile(config.publicDir + file[1]), v = versionOf(body), type = extname(file[1]), code = type === ".css" || type === ".js";
+      // Style and scripts have to fit the page. Without the right version in the address, browsers ask every time whether theirs is still good.
+      const keep = !config.production ? "no-cache" : c.q("v") === v ? "public, max-age=31536000, immutable" : code ? "no-cache" : "public, max-age=3600";
+      const headers = { "Content-Type": MIME[type], "Cache-Control": keep, ETag: `"${v}"` };
+      const known = String(c.req.headers["if-none-match"] ?? "").replaceAll("W/", "").split(/\s*,\s*/);
+      return known.includes(headers.ETag) ? { status: 304, headers, body: "" } : { status: 200, headers, body };
     } catch { throw notFound(); }
   }
   if (c.api && method === "OPTIONS") return { status: 204, headers: { "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400" }, body: "" };

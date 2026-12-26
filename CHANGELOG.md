@@ -42,6 +42,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Pictures from other sites** can come through your server, so those sites don't learn who reads here. Off at first
 - **Installer** for Linux servers and Docker: one command, a few questions. It also takes over a forum installed by hand. See [docs/INSTALL.md](docs/INSTALL.md)
 - **Updates in the administration:** what is new, one click, and the old version comes back if the new one doesn't start. Works as soon as releases are signed
+- **Updates show at once:** browsers no longer mix a new page with the old style and scripts for up to an hour
 - A folder `own/` for your extensions, themes and languages, which updates leave alone
 
 **Please check**

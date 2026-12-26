@@ -1,5 +1,6 @@
 /** The look: a theme, changed by what the administrators chose: colours, fonts, corners, logo and own CSS. */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { config } from "./config.ts";
 import { db } from "./db.ts";
 import { ACCENTS, settings, type Settings } from "./settings.ts";
@@ -92,6 +93,16 @@ export const layoutOf = (t: Theme, s: Pick<Look, "menu"> = settings()): Theme["l
 /** Who wrote a post: above the text, or in a column of its own. */
 export const postsOf = (t: Theme, s: Pick<Look, "posts"> = settings()): Theme["posts"] => s.posts === "flow" || s.posts === "column" ? s.posts : t.posts;
 
+/** A short sign of what is in a file. With it in the address, browsers may keep the file, and still get the new one right after an update. */
+export const versionOf = (body: string | Buffer) => createHash("sha256").update(body).digest("base64url").slice(0, 10);
+const files = new Map<string, string>();
+/** The address of a file in public/, with its version. */
+export function fileLink(name: string): string {
+  let v = files.get(name);
+  if (!v) files.set(name, v = versionOf(readFileSync(config.publicDir + name)));
+  return `/static/${name}?v=${v}`;
+}
+
 const colorsCss = (t: Pick<Theme, "light" | "dark">) => {
   const pair = (n: keyof Colors) => { const a = t.light[n] ?? t.dark[n], b = t.dark[n] ?? a; return a === b ? a : `light-dark(${a}, ${b})`; };
   const colors = COLORS.filter((n) => t.light[n] || t.dark[n]).map((n) => `--${n}: ${pair(n)};`);
@@ -129,7 +140,7 @@ export function styleLink(id: string, own = true): string {
   const css = styleSheet(id, own);
   if (!css) return "";
   let v = versions.get(css);
-  if (!v) { if (versions.size > 50) versions.clear(); versions.set(css, v = createHash("sha256").update(css).digest("base64url").slice(0, 10)); }
+  if (!v) { if (versions.size > 50) versions.clear(); versions.set(css, v = versionOf(css)); }
   return `/style.css?theme=${id}${own ? "" : "&plain=1"}&v=${v}`;
 }
 /** Colour of the header, for the frame around the app on phones. */
