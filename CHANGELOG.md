@@ -8,7 +8,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **New**
 
-- **A new look:** calm, light and roomy, with the forums at the left, a plain header and one row of tabs. Text, spacing and corners follow one scale on every page. Lists show the number of replies and the last post, long topics link to their last pages, and a green dot shows who is online. It fits phones, tablets and wide screens
+- **A new look:** calm, light and roomy, with the menu at the top, a plain header and one row of tabs. Text, spacing and corners follow one scale on every page. Lists show the number of replies and the last post, long topics link to their last pages, and a green dot shows who is online. It fits phones, tablets and wide screens
 - **Two themes, in blue and green**, each light and dark: Standard, and Classic with a header in colour, the menu at the top and members beside their posts. **Admin → Themes** changes them with one click. Themes can bring colours of their own with `variants`
 - **On the spot:** reacting, voting, following and closing an announcement no longer load the page again. Questions before deleting are part of the page, and short messages appear at the bottom. Without JavaScript everything works as before
 - **Your settings** are one place with tabs: profile, security, notifications, privacy, name and API keys

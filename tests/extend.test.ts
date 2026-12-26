@@ -179,12 +179,12 @@ test("The colours a theme brings along are chosen with one click", async () => {
 
 test("A forum whose theme is gone gets the standard one", async () => {
   saveSettings({ theme: "arcade" });
-  assert.match((await guest.get("/")).text, /style\.css\?theme=modern[\s\S]*data-layout="side"/); assert.match((await admin.get("/admin/themes")).text, /<h3[^>]*>Standard <span class="tag good">/);
+  assert.match((await guest.get("/")).text, /style\.css\?theme=modern[\s\S]*data-layout="top"/); assert.match((await admin.get("/admin/themes")).text, /<h3[^>]*>Standard <span class="tag good">/);
   saveSettings({ theme: "modern" });
 });
 
 test("Choosing, trying out, uploading and deleting themes", async () => {
-  assert.match((await guest.get("/")).text, /data-layout="side" data-posts="flow"/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
+  assert.match((await guest.get("/")).text, /data-layout="top" data-posts="flow"/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
   await admin.post("/admin/themes/classic", { do: "use" });
   assert.match((await guest.get("/")).text, /data-layout="top" data-posts="column"/); assert.match(await css(guest), /--top: var\(--bar\)/);
   await up(admin, { denofy: 1, name: "Night", layout: "side", header: "plain", scheme: "dark" }); await up(admin, { denofy: 1, name: "Classic", layout: "top", header: "color", posts: "column" });

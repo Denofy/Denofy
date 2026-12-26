@@ -16,7 +16,7 @@ Fast, calm and complete. One process, one SQLite file, no dependencies, no build
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/forum-dark.webp">
-  <img src="docs/images/forum.webp" alt="First page of the forum: menu and forums at the left, the list of forums with their latest posts, the community at the right">
+  <img src="docs/images/forum.webp" alt="First page of the forum: menu at the top, the forums in their categories with the latest posts, the community at the right">
 </picture>
 
 ## Why Denofy

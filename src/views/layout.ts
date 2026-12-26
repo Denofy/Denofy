@@ -145,10 +145,11 @@ export function layout(c: Ctx, p: Page): Raw {
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), tool: cases, icon: "shield", on: c.path.startsWith("/mod") }] : []),
     ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), tool: 0, icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
-  // What doesn't fit at the top goes to "More", on tablets sooner than on wide screens: about 8 pixels for a letter, 28 around a word
+  // What doesn't fit at the top goes to "More", on tablets sooner than on wide screens: about 8 pixels for a letter, 28 around a word.
+  // Name, search and signs leave 590 for the menu beside a name of six letters
   const mainly = items.filter((x) => x.tool === undefined);
   const fit = (room: number) => { const i = mainly.findIndex((x) => (room -= x.label.length * 8 + 28) < 0); return i < 0 ? mainly.length : i; };
-  const wide = fit(760), slim = Math.min(wide, fit(360));
+  const wide = fit(Math.max(280, 656 - s.name.length * 11)), slim = Math.min(wide, fit(360));
   const talk = !p.admin && (TALK.test(c.path) || c.path === forumsAt(c));
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false, only = "") => html`<a href="${x.href}"${only && html` class="${only}"`}${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
