@@ -1,8 +1,8 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const K = await import("../src/calendar.ts");
@@ -155,5 +155,4 @@ test("Export and deletion cover events and answers", async () => {
   assert.deepEqual([x.events[0].title, x.answers_to_events[0].answer], ["Cara's day", "yes"]);
   await deleteUser(u, true);
   assert.deepEqual([db.value("SELECT COUNT(*) FROM events WHERE user_id = ?", u.id), db.value("SELECT COUNT(*) FROM event_answers WHERE user_id = ?", u.id)], [0, 0]);
-  assert.deepEqual(db.all("PRAGMA foreign_key_check"), []);
 });

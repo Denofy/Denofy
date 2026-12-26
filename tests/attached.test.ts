@@ -1,4 +1,5 @@
 /** Gallery and downloads: albums, versions, ratings and everything that hangs on a post. */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -8,7 +9,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { Browser, listen } from "./browser.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "denofy-attached-"));
-Object.assign(process.env, { FORUM_DB: ":memory:", FILES_DIR: dir });
+Object.assign(process.env, { FILES_DIR: dir });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
@@ -31,7 +32,7 @@ const guest = new Browser(), admin = new Browser(), b = Object.fromEntries(names
 type Name = keyof typeof b;
 const user = (n: string) => db.get("SELECT * FROM users WHERE username = ?", n)!, uid = (n: string) => user(n).id as number, access = (n?: string) => new Access(n ? user(n) : null);
 const topic = (id: number) => db.get("SELECT * FROM topics WHERE id = ?", id)!, post = (id: number) => db.get("SELECT * FROM posts WHERE id = ?", id)!, node = (id: number) => db.get("SELECT * FROM nodes WHERE id = ?", id)!;
-const titled = (s: string) => db.get("SELECT * FROM topics WHERE title = ?", s)!, lastPost = () => db.get("SELECT * FROM posts ORDER BY id DESC LIMIT 1")!;
+const titled = (s: string) => db.get("SELECT * FROM topics WHERE title = ? ORDER BY id", s)!, lastPost = () => db.get("SELECT * FROM posts ORDER BY id DESC LIMIT 1")!;
 const find = (q: string) => F.search(access(), { q }, 10, 0).hits.map((h) => h.title);
 const ALL = ["1-view", "2-view", "2-topic", "2-reply", "3-view", "3-topic", "3-reply", "3-moderate"], TEAM = ["3-view", "3-topic", "3-reply", "3-moderate"];
 const rights = (on: string[]) => Object.fromEntries(on.map((r) => [`r-${r}`, "on"]));

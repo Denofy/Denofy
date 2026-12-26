@@ -244,7 +244,7 @@ export const editor = (value = "", draft = "", label = "Text", name = "body", me
 
 export const labelTag = (name?: string, color = 0) => name ? html`<span class="tag label av-c${color}">${name}</span>` : html``;
 /** The labels of a topic from a list, which come as JSON. */
-export const labelTags = (t: Row) => (JSON.parse(t.labels) as { name: string; color: number }[]).map((l) => labelTag(l.name, l.color));
+export const labelTags = (t: Row) => (t.labels as { name: string; color: number }[]).map((l) => labelTag(l.name, l.color));
 export const goneTag = (x: Row) => x.pending === 2 ? html`<span class="tag bad">Hidden after reports</span>` : x.pending ? html`<span class="tag bad">Awaiting approval</span>` : x.deleted_at ? html`<span class="tag bad">Deleted</span>` : html``;
 
 /** The last pages of a long topic, right in the list. */

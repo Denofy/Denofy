@@ -3,7 +3,7 @@
   "version": "0.9.0",
   "private": true,
   "license": "MIT",
-  "description": "Forum software from scratch: TypeScript, SQLite, no dependencies",
+  "description": "Forum software from scratch: TypeScript, with MySQL, MariaDB or PostgreSQL",
   "type": "module",
   "engines": { "node": ">=22.20" },
   "scripts": {
@@ -15,5 +15,9 @@
     "restore": "node --disable-warning=ExperimentalWarning src/restore.ts",
     "reset-2fa": "node --disable-warning=ExperimentalWarning src/reset-2fa.ts",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "mysql2": "3.27.0",
+    "pg": "8.23.1"
   }
 }

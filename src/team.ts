@@ -21,7 +21,7 @@ export const holder = (item: string) => db.get("SELECT t.user_id, t.taken_at, u.
 export function take(item: string, userId: number): boolean {
   const now = holder(item);
   if (now && now.user_id !== userId) return false;
-  db.run("INSERT OR REPLACE INTO team_tasks VALUES (?, ?, ?)", item, userId, Date.now());
+  db.put("team_tasks", ["item"], { item, user_id: userId, taken_at: Date.now() });
   return true;
 }
 export const release = (item: string) => db.run("DELETE FROM team_tasks WHERE item = ?", item);

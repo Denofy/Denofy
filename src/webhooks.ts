@@ -26,7 +26,7 @@ const chat = (n: News, format: string) => {
 };
 export function queue(n: News) {
   const open = n.forum === undefined || new Access(null).seesAll(n.forum), now = Date.now();
-  for (const w of db.all("SELECT * FROM webhooks WHERE active = 1")) {
+  for (const w of db.all("SELECT * FROM webhooks WHERE active = 1 ORDER BY id")) {
     if (!w.events.split(" ").includes(n.event) || (w.reach === "public" && !open)) continue;
     const body = w.format === "json" ? { event: n.event, forum: settings().name, created_at: iso(now), ...n.data } : chat(n, w.format);
     db.run("INSERT INTO deliveries (webhook_id, event, body, created_at, next_at) VALUES (?, ?, ?, ?, ?)", w.id, n.event, JSON.stringify(body), now, now);

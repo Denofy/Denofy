@@ -130,7 +130,7 @@ export const claimsOf = (u: Row, scope: string[]): Row => ({
 export const grantOf = (userId: number, clientId: string): string[] => (db.value("SELECT scope FROM client_grants WHERE user_id = ? AND client_id = ?", userId, clientId) ?? "").split(" ").filter(Boolean);
 export const grantsOf = (userId: number) => db.all("SELECT c.id, c.name, g.scope, g.created_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY c.name", userId);
 export function grant(userId: number, clientId: string, scope: string[]) {
-  db.run("INSERT INTO client_grants VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET scope = excluded.scope, created_at = excluded.created_at", userId, clientId, scope.join(" "), Date.now());
+  db.run("INSERT INTO client_grants VALUES (?, ?, ?, ?) ON CONFLICT (user_id, client_id) DO UPDATE SET scope = excluded.scope, created_at = excluded.created_at", userId, clientId, scope.join(" "), Date.now());
 }
 export function revoke(userId: number, clientId: string) {
   for (const t of ["client_grants", "client_codes", "client_tokens"]) db.run(`DELETE FROM ${t} WHERE user_id = ? AND client_id = ?`, userId, clientId);
@@ -145,7 +145,7 @@ export function createCode(u: Row, r: { client: string; redirect: string; scope:
 export function redeem(clientId: string, secret: string, form: { code: string; redirect: string; verifier: string }, now = Date.now()): Row {
   const c = client(clientId);
   if (!c || (c.secret_hash && !timingSafeEqual(Buffer.from(sha256(secret)), Buffer.from(c.secret_hash)))) return { error: "invalid_client" };
-  const k = db.get("DELETE FROM client_codes WHERE code_hash = ? AND client_id = ? RETURNING *", sha256(form.code), clientId);
+  const found = db.get("SELECT * FROM client_codes WHERE code_hash = ? AND client_id = ?", sha256(form.code), clientId), k = found && db.run("DELETE FROM client_codes WHERE code_hash = ?", found.code_hash).changes ? found : undefined;
   const u = k && db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", k.user_id);
   if (!k || !u || isBanned(u) || k.expires_at < now || k.redirect !== form.redirect || (k.challenge ? s256(form.verifier) !== k.challenge : !c.secret_hash)) return { error: "invalid_grant" };
   const token = newToken(), scope = k.scope.split(" "), seconds = Math.floor(now / 1000);

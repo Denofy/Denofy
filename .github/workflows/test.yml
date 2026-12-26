@@ -16,13 +16,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ["22.20", "24"]
+        node: ["22.20"]
+        database: ["postgres:14", "postgres:18", "mysql:8.0", "mysql:8.4", "mariadb:10.6", "mariadb:11.8"]
+        include:
+          - { node: "24", database: "postgres:18" }
+    env:
+      DATABASE: ${{ matrix.database }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - run: npm ci --omit=peer --ignore-scripts
+      - run: sh tests/server-for-tests.sh "$DATABASE"
       - run: npm test
+        env:
+          TEST_DATABASE_URL: ${{ startsWith(matrix.database, 'postgres') && 'postgres://postgres:test@127.0.0.1:5432/postgres' || 'mysql://root:test@127.0.0.1:3306/mysql' }}
   types:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -31,7 +40,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      # Outside the project, which has no dependencies and should stay that way.
+      - run: npm ci --omit=peer --ignore-scripts
+      # Outside the project, whose only dependencies talk to the databases. That should stay that way.
       - run: npm install --prefix "$RUNNER_TEMP/ts" typescript@6.0.3 @types/node@22
       - run: node "$RUNNER_TEMP/ts/node_modules/typescript/lib/tsc.js" -p . --typeRoots "$RUNNER_TEMP/ts/node_modules/@types" --types node
   deno:
@@ -40,7 +50,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm install --prefix "$RUNNER_TEMP/deno" deno@2.9.10
+      - run: npm ci --omit=peer --ignore-scripts
+      - run: sh tests/server-for-tests.sh postgres:18
       - run: '"$RUNNER_TEMP/deno/node_modules/.bin/deno" task test'
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -48,10 +62,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t denofy .
       - run: docker build -t website -f website/Dockerfile .
-      - run: DOMAIN=forum.example.org docker compose config --quiet
+      - run: DOMAIN=forum.example.org DB_PASSWORD=test docker compose config --quiet
       - name: Start it like compose.yaml does and wait until it is healthy
         run: |
-          docker run -d --name forum --read-only --cap-drop ALL --security-opt no-new-privileges:true denofy
+          docker network create net
+          docker run -d --name database --network net -e POSTGRES_USER=denofy -e POSTGRES_PASSWORD=test postgres:17-alpine
+          for i in $(seq 30); do ! docker exec database pg_isready -h 127.0.0.1 -U denofy || break; sleep 1; done
+          docker run -d --name forum --network net -e DATABASE_URL=postgres://denofy:test@database/denofy --read-only --cap-drop ALL --security-opt no-new-privileges:true denofy
           for i in $(seq 30); do
             [ "$(docker inspect -f '{{.State.Health.Status}}' forum)" = healthy ] && break
             sleep 2
@@ -62,7 +79,7 @@ jobs:
         run: |
           docker exec forum node src/make-backup.ts
           docker stop forum
-          docker run --rm --volumes-from forum denofy sh -c 'node src/restore.ts "$(ls /data/backups | grep manual | head -1)"'
+          docker run --rm --volumes-from forum --network net -e DATABASE_URL=postgres://denofy:test@database/denofy denofy sh -c 'node src/restore.ts "$(ls /data/backups | grep manual | head -1)"'
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,6 +88,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: shellcheck install.sh uninstall.sh server/denofy tests/server.sh
+      - run: shellcheck install.sh uninstall.sh server/denofy tests/server.sh tests/server-for-tests.sh
+      - run: npm ci --omit=peer --ignore-scripts # for the releases that the test makes
       - name: Install, update, go back and remove with a real systemd
         run: sudo env "PATH=$PATH" sh tests/server.sh --really

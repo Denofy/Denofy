@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
@@ -5,7 +6,7 @@ import { FakeSmtp } from "./smtp-server.ts";
 
 const smtp = new FakeSmtp();
 await smtp.start();
-Object.assign(process.env, { FORUM_DB: ":memory:", SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, MAIL_FROM: "forum@forum.example", BASE_URL: "http://forum.example" });
+Object.assign(process.env, { SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, MAIL_FROM: "forum@forum.example", BASE_URL: "http://forum.example" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { flush, format } = await import("../src/mail.ts");

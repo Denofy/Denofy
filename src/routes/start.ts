@@ -104,7 +104,7 @@ post("/admin/start/forums", async (c) => {
   const wanted = set ? plansOf(set).filter((x) => on.has(x.at)).map((x) => ({ ...x, name: f.str(`title-${x.at}`, 80) || tr(x.title) })) : [];
   if (!wanted.length) return c.html(forumsPage(c, "Choose at least one forum, or skip this step."), 422);
   db.tx(() => {
-    const at = new Map<string, number>(), groups = db.all("SELECT * FROM groups WHERE is_admin = 0");
+    const at = new Map<string, number>(), groups = db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id");
     let position: number = db.value("SELECT COALESCE(MAX(position), 0) FROM nodes");
     for (const x of wanted) {
       if (!at.has(x.part)) at.set(x.part, db.run("INSERT INTO nodes (type, title, position) VALUES ('category', ?, ?)", tr(x.part), ++position).id);

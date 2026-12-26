@@ -25,7 +25,7 @@ export function change(language: string, key: string, text: string): string {
   if (text.length > MAX) return "This text is too long.";
   if (text && marks(text) !== marks(key)) return "Keep all placeholders, such as {0} and <1>…</1>, exactly as they are.";
   if (!text || text === shipped(language, key)) db.run("DELETE FROM own_texts WHERE language = ? AND key = ?", language, key);
-  else db.run("INSERT OR REPLACE INTO own_texts VALUES (?, ?, ?)", language, key, text);
+  else db.put("own_texts", ["language", "key"], { language, key, text });
   load();
   return "";
 }

@@ -55,7 +55,7 @@ export function imageSources(): string {
 
 /* ---------- Copies ---------- */
 
-const folder = config.dbPath === ":memory:" ? join(config.filesDir, "outside") : join(dirname(config.dbPath), "pictures");
+const folder = join(config.dataDir, "pictures");
 const NAME = /^([\w-]{43})\.(jpg|png|gif|webp)$/;
 const file = (hash: string, ext: string) => join(folder, hash.slice(0, 2).toLowerCase(), `${hash}.${ext}`);
 const MIME: Record<string, string> = { jpg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
@@ -110,14 +110,14 @@ async function load(url: string, hash: string, old?: Row): Promise<Row> {
     await rename(temp, to);
     if (old?.ext && old.ext !== image.ext) rmSync(file(hash, old.ext), { force: true });
     const now = Date.now();
-    db.run("INSERT INTO outside_pictures VALUES (?1, ?2, ?3, ?4, ?4, 0) ON CONFLICT DO UPDATE SET ext = ?2, size = ?3, fetched_at = ?4, used_at = ?4, fails = 0", hash, image.ext, image.data.length, now);
+    db.run("INSERT INTO outside_pictures VALUES (?1, ?2, ?3, ?4, ?4, 0) ON CONFLICT (hash) DO UPDATE SET ext = ?2, size = ?3, fetched_at = ?4, used_at = ?4, fails = 0", hash, image.ext, image.data.length, now);
     makeRoom();
   } catch {
     // A copy survives if the other site is only out of order, but not if the picture was removed there
     if (old?.ext && status !== 404 && status !== 410) db.run("UPDATE outside_pictures SET fetched_at = ? WHERE hash = ?", Date.now() - REFRESH + DAY, hash);
     else {
       if (old?.ext) rmSync(file(hash, old.ext), { force: true });
-      db.run("INSERT INTO outside_pictures VALUES (?1, '', 0, ?2, ?2, 1) ON CONFLICT DO UPDATE SET ext = '', size = 0, fetched_at = ?2, used_at = ?2, fails = fails + 1", hash, Date.now());
+      db.run("INSERT INTO outside_pictures VALUES (?1, '', 0, ?2, ?2, 1) ON CONFLICT (hash) DO UPDATE SET ext = '', size = 0, fetched_at = ?2, used_at = ?2, fails = outside_pictures.fails + 1", hash, Date.now());
     }
   }
   return db.get("SELECT * FROM outside_pictures WHERE hash = ?", hash) ?? { hash, ext: "" };

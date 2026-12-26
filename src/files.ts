@@ -152,7 +152,7 @@ export function reconcile() {
 const UNUSED_SQL = "SELECT f.* FROM files f WHERE f.big_id IS NULL AND NOT EXISTS (SELECT 1 FROM file_uses u WHERE u.file_id = f.id)";
 export const removeUnusedOf = (userId: number) => { for (const f of db.all(`${UNUSED_SQL} AND f.user_id = ?`, userId)) remove(f); };
 export function cleanUp(now = Date.now()) {
-  const old = db.all(`${UNUSED_SQL} AND f.used_at < ? AND NOT EXISTS (SELECT 1 FROM drafts d WHERE instr(d.body, f.key)) AND NOT EXISTS (SELECT 1 FROM scheduled s WHERE instr(s.body, f.key) OR instr(s.extras, f.key)) LIMIT 500`, now - UNUSED);
+  const old = db.all(`${UNUSED_SQL} AND f.used_at < ? AND NOT EXISTS (SELECT 1 FROM drafts d WHERE POSITION(f.key IN d.body) > 0) AND NOT EXISTS (SELECT 1 FROM scheduled s WHERE POSITION(f.key IN s.body) > 0 OR POSITION(f.key IN s.extras) > 0) LIMIT 500`, now - UNUSED);
   for (const f of old) remove(f);
   const dir = join(config.filesDir, "trash");
   if (existsSync(dir)) for (const n of readdirSync(dir)) if (statSync(join(dir, n)).mtimeMs < now - TRASH) rmSync(join(dir, n), { force: true });

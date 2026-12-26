@@ -1,16 +1,26 @@
-/** Backup files: naming, checking, tidying up, restoring. Must not import db.ts, which would open the live database. */
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+/**
+ * Backup files: naming, writing, checking, tidying up. Must not import db.ts, which would change the tables of an older forum.
+ *
+ * A backup doesn't depend on the kind of database, so it can also move a forum from one to another. It is a packed text file with one
+ * line of JSON for each row: first what it is, then every table with its columns and rows, at last how many rows there are.
+ */
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, openSync, readSync, closeSync } from "node:fs";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createGunzip, createGzip } from "node:zlib";
 import { config } from "./config.ts";
+import { connect, type Param } from "./db-driver.ts";
 import { migrations } from "./migrations.ts";
+import { keyOf, ours, q, stepsOf } from "./tables.ts";
 import { DAY } from "./util.ts";
 
-const NAME = /^forum-(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)(\d\d)(-[a-z0-9-]+)?\.db$/;
+/** Ending in .db: from the time of SQLite, a database of SQLite. */
+const NAME = /^forum-(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)(\d\d)(-[a-z0-9-]+)?\.(jsonl\.gz|db)$/;
 export interface BackupFile { name: string; path: string; at: number; size: number; note: string }
 
-/** forum-2026-12-24-113000.db, in UTC. `note` says why it was made. */
-export const fileName = (at = Date.now(), note = "") => `forum-${new Date(at).toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}${note && "-" + note}.db`;
+/** forum-2026-12-24-113000.jsonl.gz, in UTC. `note` says why it was made. */
+export const fileName = (at = Date.now(), note = "") => `forum-${new Date(at).toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}${note && "-" + note}.jsonl.gz`;
 
 export function list(dir = config.backupDir): BackupFile[] {
   if (!dir || !existsSync(dir)) return [];
@@ -39,79 +49,104 @@ export function outdated(files: BackupFile[], now = Date.now()): BackupFile[] {
 }
 export function tidy(now = Date.now()) { for (const f of outdated(list(), now)) rmSync(f.path, { force: true }); }
 
-/** Opens the copy and checks it from front to back. Throws if it can't be used. */
-export function verify(path: string) {
-  if (!existsSync(path)) throw new Error(`${path} doesn't exist.`);
-  const copy = new DatabaseSync(path, { readOnly: true });
+/* ---------- Writing ---------- */
+
+const FORMAT = 1, VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+export interface Head { denofy: "backup"; format: number; version: string; /** How many steps of migrations.ts. */ schema: number; at: string; steps: { extension: string; code: string }[] }
+/** Rows of one table that belong together, in the order of the columns. */
+export interface Part { table: string; columns: string[]; rows: Param[][] }
+
+const pack = (v: unknown) => v instanceof Uint8Array ? { b: Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString("base64") } : v;
+const unpack = (v: any): Param => v !== null && typeof v === "object" ? Buffer.from(v.b, "base64") : v;
+
+/** Everything as it was in one moment, while the forum goes on. */
+async function* lines(url: string): AsyncGenerator<string> {
+  const d = await connect(url), pg = d.dialect.kind === "postgres";
   try {
-    const one = (sql: string) => Object.values(copy.prepare(sql).get() as object)[0];
-    if (one("PRAGMA integrity_check") !== "ok") throw new Error("The file is damaged.");
-    const version = Number(one("PRAGMA user_version"));
-    if (!version || !one("SELECT COUNT(*) FROM sqlite_master WHERE name = 'users'")) throw new Error("This is not a Denofy database.");
-    if (version > migrations.length) throw new Error("This backup comes from a newer version of Denofy. Update first.");
-  } finally { copy.close(); }
-}
-/** A place for a new backup, readable only by the user running the server. */
-export function prepare(note = ""): { temp: string; done: () => string } {
-  mkdirSync(config.backupDir, { recursive: true, mode: 0o700 });
-  const path = join(config.backupDir, fileName(Date.now(), note)), temp = path + ".part";
-  rmSync(temp, { force: true });
-  return { temp, done() {
-    chmodSync(temp, 0o600);
-    const copy = new DatabaseSync(temp);
-    copy.exec("PRAGMA journal_mode = DELETE"); // one single file, without -wal and -shm next to it
-    copy.close();
-    verify(temp);
-    renameSync(temp, path);
-    return path;
-  } };
+    if (!pg) await d.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+    await d.query(pg ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY");
+    const tables = await ours(d), keys = await keyOf(d);
+    const schema: number = tables.size ? (await d.query("SELECT version FROM schema_version")).rows[0]?.version ?? 0 : 0;
+    if (!schema) throw new Error("There is no forum in this database.");
+    yield JSON.stringify({ denofy: "backup", format: FORMAT, version: VERSION, schema, at: new Date().toISOString(), steps: await stepsOf(d, tables) } satisfies Head);
+    let count = 0;
+    for (const [table, all] of tables) {
+      if (table === "schema_version") continue;
+      // How the words are stored depends on the database
+      const columns = all.map((c) => c.name).filter((c) => table !== "post_search" || ["post_id", "title", "body"].includes(c));
+      yield JSON.stringify({ table, columns });
+      for await (const rows of d.each(`SELECT ${columns.map(q).join(", ")} FROM ${q(table)}${keys.has(table) ? ` ORDER BY ${keys.get(table)!.map(q).join(", ")}` : ""}`)) {
+        count += rows.length;
+        yield rows.map((r) => JSON.stringify(columns.map((c) => pack(r[c])))).join("\n");
+      }
+    }
+    await d.query("COMMIT");
+    yield JSON.stringify({ end: count });
+  } finally { await d.close().catch(() => {}); }
 }
 
-/** The backups may be on another disk, where renaming is not possible. */
-function move(from: string, to: string) {
-  try { renameSync(from, to); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
-    copyFileSync(from, to); rmSync(from);
-  }
+/** Makes a backup, readable only by the user running the server, and checks it from front to back. */
+export async function save(note = "", dir = config.backupDir, url = config.databaseUrl): Promise<string> {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, fileName(Date.now(), note)), temp = path + ".part";
+  rmSync(temp, { force: true });
+  try {
+    await pipeline(Readable.from((async function* () { for await (const l of lines(url)) yield l + "\n"; })()), createGzip(), createWriteStream(temp, { mode: 0o600 }));
+    await verify(temp);
+    renameSync(temp, path);
+  } finally { rmSync(temp, { force: true }); }
+  return path;
 }
-const locked = (e: unknown) => /locked|busy/i.test(e instanceof Error ? e.message : "");
-/**
- * Puts a backup in place of the current database, which is kept next to the backups.
- * Everybody has to log in again, and mail that was waiting back then is not sent.
- * `fresh`: the backup was made a moment ago, and nothing has happened since. Then all of that stays as well.
- */
-export function restore(from: string, target = config.dbPath, fresh = false): string {
-  verify(from);
-  let kept = "";
-  if (existsSync(target)) {
-    try {
-      const live = new DatabaseSync(target);
-      try {
-        // Only possible while nobody else has the database open. Also merges the -wal file.
-        const mode = Object.values(live.prepare("PRAGMA journal_mode = DELETE").get() as object)[0];
-        if (mode !== "delete") throw new Error("database is locked");
-      } finally { live.close(); }
-    } catch (e) {
-      if (locked(e)) throw new Error("The forum is still running. Stop it first.");
-      console.error("The current database can't be read. It is kept as it is."); // probably why someone restores
+
+/* ---------- Reading ---------- */
+
+export function isSqlite(path: string): boolean {
+  const f = openSync(path, "r"), b = Buffer.alloc(16);
+  try { readSync(f, b, 0, 16, 0); } finally { closeSync(f); }
+  return b.toString("latin1") === "SQLite format 3\0";
+}
+async function* read(path: string): AsyncGenerator<any> {
+  const file = createReadStream(path), text = createGunzip();
+  file.on("error", (e) => text.destroy(e)); file.pipe(text);
+  let rest: Buffer[] = [];
+  try {
+    for await (const chunk of text as AsyncIterable<Buffer>) {
+      let from = 0;
+      for (let to: number; (to = chunk.indexOf(10, from)) >= 0; from = to + 1) {
+        rest.push(chunk.subarray(from, to));
+        const line = rest.length > 1 ? Buffer.concat(rest) : rest[0];
+        rest = [];
+        yield JSON.parse(line.toString("utf8"));
+      }
+      if (from < chunk.length) rest.push(chunk.subarray(from));
     }
-  }
-  mkdirSync(dirname(target), { recursive: true });
-  const temp = join(dirname(target), basename(target) + ".part");
-  copyFileSync(from, temp);
-  chmodSync(temp, 0o600);
-  const copy = new DatabaseSync(temp);
-  const has = (t: string) => copy.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
-  if (!fresh) for (const t of ["sessions", "login_challenges", "password_resets", "email_tokens", "mail_queue"]) if (has(t)) copy.exec(`DELETE FROM ${t}`);
-  // Since the backup, more people have got them than it knows. An administrator decides about the rest.
-  if (has("mailings")) copy.exec("UPDATE mailings SET state = 'stopped' WHERE state = 'sending'");
-  copy.close();
-  // Only now touch the live database, when nothing can go wrong with the copy anymore.
-  if (existsSync(target)) {
-    mkdirSync(config.backupDir || dirname(target), { recursive: true, mode: 0o700 });
-    kept = join(config.backupDir || dirname(target), fileName(Date.now(), "before-restore"));
-    for (const end of ["", "-wal", "-shm"]) if (existsSync(target + end)) move(target + end, kept + end);
-  }
-  renameSync(temp, target);
-  return kept;
+  } finally { file.destroy(); text.destroy(); }
 }
+/** The parts of a backup. Throws if it is damaged, but only when it gets there: check it first. */
+export async function open(path: string): Promise<{ head: Head; parts: () => AsyncGenerator<Part> }> {
+  if (!existsSync(path)) throw new Error(`${path} doesn't exist.`);
+  let head: Head | undefined;
+  try { for await (const x of read(path)) { head = x; break; } } catch { /* said below */ }
+  if (head?.denofy !== "backup" || !head.schema) throw new Error("This is not a backup of Denofy.");
+  if (head.format > FORMAT || head.schema > migrations.length) throw new Error("This backup comes from a newer version of Denofy. Update first.");
+  return { head, async *parts() {
+    let part: Part | undefined, count = 0, first = true, end = -1;
+    try {
+      for await (const x of read(path)) {
+        if (first) { first = false; continue; }
+        if (Array.isArray(x)) {
+          count++;
+          if (x.length !== part!.columns.length) throw new Error();
+          if (part!.rows.push(x.map(unpack)) >= 500) { yield part!; part = { ...part!, rows: [] }; }
+          continue;
+        }
+        if (part?.rows.length) yield part;
+        part = undefined;
+        if ("end" in x) end = x.end; else part = { table: x.table, columns: x.columns, rows: [] };
+      }
+    } catch (e) { if (e instanceof Error && "damaged" in e) throw e; throw new Error("The file is damaged."); }
+    if (end !== count) throw new Error("The file is damaged.");
+  } };
+}
+/** Reads a backup from front to back. Throws if it can't be used. */
+export async function verify(path: string) { for await (const _ of (await open(path)).parts()); }

@@ -1,8 +1,8 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-Object.assign(process.env, { FORUM_DB: ":memory:" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { exportUser } = await import("../src/privacy.ts");
@@ -23,7 +23,7 @@ before(async () => {
   await admin.post("/admin/forums/new", { type: "forum", title: "Only read", ...read });
   await admin.post("/admin/forums/new", { type: "forum", title: "Team" });
   const [a, b, c] = db.all("SELECT id FROM nodes ORDER BY id").map((n) => String(n.id));
-  db.run("INSERT OR REPLACE INTO permissions (node_id, group_id, view, topic, reply, moderate) VALUES (?, 1, 0, 0, 0, 0), (?, 2, 0, 0, 0, 0)", c, c);
+  for (const g of [1, 2]) db.put("permissions", ["node_id", "group_id"], { node_id: c, group_id: g, view: 0, topic: 0, reply: 0, moderate: 0 });
   for (const [f, t] of [[a, "Welcome"], [b, "Rules"], [c, "Secret"]]) await admin.post("/new-topic", { forum: f, title: t, body: "Text" });
   await signUp(anna, "Anna");
 });

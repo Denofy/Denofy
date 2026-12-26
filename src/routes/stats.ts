@@ -96,7 +96,7 @@ get("/admin/log", (c: Ctx) => {
   if (part === "logins") {
     const total: number = db.value("SELECT COUNT(*) FROM failed_logins");
     const list = db.all("SELECT f.*, u.username FROM failed_logins f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.id DESC LIMIT 50 OFFSET ?", (c.page - 1) * 50);
-    const often = db.all("SELECT u.id, u.username, COUNT(*) n FROM failed_logins f JOIN users u ON u.id = f.user_id WHERE f.created_at > ? GROUP BY u.id HAVING n > 4 ORDER BY n DESC LIMIT 10", Date.now() - DAY);
+    const often = db.all("SELECT u.id, u.username, COUNT(*) n FROM failed_logins f JOIN users u ON u.id = f.user_id WHERE f.created_at > ? GROUP BY u.id HAVING COUNT(*) > 4 ORDER BY n DESC LIMIT 10", Date.now() - DAY);
     return c.html(adminPage(c, "Logs", html`${tabs}${often.length > 0 && html`<div class="note bad"><p><b>Many attempts within a day:</b></p><ul>${often.map((u) => html`<li>${userLink(u.id, u.username)}, ${plural(u.n, "attempt", "attempts")}</li>`)}</ul></div>`}
       ${list.length ? html`<div class="panel scroll"><table class="rows"><thead><tr><th>When</th><th>Account</th><th>What was wrong</th><th>Browser</th></tr></thead><tbody>${list.map((f) =>
       html`<tr><td>${when(f.created_at)}</td><td>${f.user_id ? userLink(f.user_id, f.username) : html`<span class="hint">No such account</span>`}</td><td>${f.step === "code" ? tr("Code of the two-factor login") : tr("Password")}</td><td>${f.device}</td></tr>`)}</tbody></table></div>` : html`<p class="empty panel">Nobody failed to log in lately.</p>`}

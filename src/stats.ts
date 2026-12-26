@@ -22,7 +22,7 @@ export function flush() {
   if (!waiting.size) return;
   const list = waiting;
   waiting = new Map();
-  db.tx(() => { for (const [day, r] of list) db.run("INSERT INTO stats_days VALUES (?1, ?2, ?3, ?4) ON CONFLICT (day) DO UPDATE SET active = active + ?2, views = views + ?3, guest_views = guest_views + ?4", day, r.active, r.views, r.guest_views); });
+  db.tx(() => { for (const [day, r] of list) db.run("INSERT INTO stats_days VALUES (?1, ?2, ?3, ?4) ON CONFLICT (day) DO UPDATE SET active = stats_days.active + ?2, views = stats_days.views + ?3, guest_views = stats_days.guest_views + ?4", day, r.active, r.views, r.guest_views); });
 }
 
 const PROGRAM = /bot|crawl|spider|slurp|preview|monitor|curl|wget|python|java\/|go-http|headless|^$/i;
@@ -71,7 +71,7 @@ export function read(range: string, now = Date.now()): Stats {
     before: { posts: total("posts"), topics: total("topics"), members: total("users") },
     asked: old.length, answered: old.filter((t) => t.reply !== null && t.reply - t.created_at <= DAY).length, wait: waits.length ? waits[Math.floor((waits.length - 1) / 2)] : null,
     joined: users.length, wrote: users.filter((u) => u.post_count > 0).length, week: week.length, stayed: week.filter((u) => u.last_seen_at > u.created_at + 7 * DAY).length,
-    forums: db.all(`SELECT n.id, n.title, COUNT(*) posts, SUM(p.id = t.first_post_id) topics FROM posts p INDEXED BY posts_created JOIN topics t ON t.id = p.topic_id JOIN nodes n ON n.id = t.forum_id
+    forums: db.all(`SELECT n.id, n.title, COUNT(*) posts, SUM(CASE WHEN p.id = t.first_post_id THEN 1 ELSE 0 END) topics FROM posts p INDEXED BY posts_created JOIN topics t ON t.id = p.topic_id JOIN nodes n ON n.id = t.forum_id
       WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL AND p.created_at >= ? AND p.created_at < ? GROUP BY n.id ORDER BY posts DESC, n.title LIMIT 30`, from, to) as Stats["forums"],
     since: db.value("SELECT MIN(day) FROM stats_days") ?? "",
   };

@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RELEASE_KEYS } from "./release-key.ts";
@@ -12,7 +11,12 @@ export const config = {
   port: Number(env.PORT ?? 8000),
   /** Local only by default. Set this deliberately when running behind a proxy. */
   host: env.HOST ?? "127.0.0.1",
-  dbPath: env.FORUM_DB ?? fileURLToPath(new URL("../data/forum.db", import.meta.url)),
+  /** postgres://user:password@host/database, or the same with mysql:// or mariadb://. */
+  databaseUrl: env.DATABASE_URL ?? "",
+  /** Uploads, pictures from other sites and backups go here, each in a folder of its own. */
+  dataDir: env.DATA_DIR ?? (/[\\/]/.test(env.FORUM_DB ?? "") ? dirname(env.FORUM_DB!) : fileURLToPath(new URL("../data", import.meta.url))),
+  /** A forum from the time of SQLite with its database in this file moves to the server at the first start, see import/sqlite.ts. */
+  oldDb: env.FORUM_DB ?? "",
   publicDir: fileURLToPath(new URL("../public/", import.meta.url)),
   extensionsDir: env.FORUM_EXTENSIONS ?? fileURLToPath(new URL("../extensions/", import.meta.url)),
   /** Public address, e.g. https://forum.example.org. Enables secure cookies. */
@@ -49,9 +53,10 @@ export const config = {
   /** Base of all links in emails. Never taken from the request, where it could be forged. */
   siteUrl: "",
 };
-if (config.backupDir === "off" || config.dbPath === ":memory:") config.backupDir = "";
-else config.backupDir ||= join(dirname(config.dbPath), "backups");
-config.filesDir ||= config.dbPath === ":memory:" ? mkdtempSync(join(tmpdir(), "denofy-files-")) : join(dirname(config.dbPath), "files");
+if (config.backupDir === "off") config.backupDir = "";
+else config.backupDir ||= join(config.dataDir, "backups");
+config.oldDb ||= join(config.dataDir, "forum.db");
+config.filesDir ||= join(config.dataDir, "files");
 config.siteUrl = config.baseUrl.replace(/\/+$/, "") || `http://localhost:${config.port}`;
 
 /** Without a mail server the forum works as before, just without email features. */

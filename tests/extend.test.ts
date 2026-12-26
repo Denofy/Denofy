@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -39,7 +40,6 @@ extension("future", `setup() {}`, { denofy: 99 });
 extension("loud", `setup() {} }; globalThis.wasRead = true; const x = {`);
 mkdirSync(join(folder, "damaged")); writeFileSync(join(folder, "damaged", "extension.json"), "{"); writeFileSync(join(folder, "damaged", "index.ts"), "");
 
-process.env.FORUM_DB = ":memory:";
 process.env.FORUM_EXTENSIONS = folder;
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
@@ -283,15 +283,16 @@ test("Safe mode starts without extensions, themes and own CSS", () => {
     saveSettings({ extensions: '["full"]', css: "x{}", theme: "modern" }); await loadExtensions(); console.log(JSON.stringify([listExtensions().some((x) => x.running), styleSheet(), (await setEnabled("full", true)).slice(0, 13), await setEnabled("full", false), listExtensions().some((x) => x.enabled)]));`;
   const file = join(mkdtempSync(join(tmpdir(), "denofy-safe-")), "safe.mjs");
   writeFileSync(file, code);
-  const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", file], { env: { ...process.env, SAFE_MODE: "1", FORUM_DB: ":memory:" }, encoding: "utf8" });
+  const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", file], { env: { ...process.env, SAFE_MODE: "1" }, encoding: "utf8" });
   assert.equal(out.trim().split("\n").at(-1), '[false,"","The forum run","",false]');
   assert.ok(F);
 });
 
 test("Published steps of the database never change", async () => {
   // Forums that already took these steps would miss whatever is added to them. Add a new step instead, and raise the number here with the next release.
-  const { migrations } = await import("../src/migrations.ts");
-  assert.equal(createHash("sha256").update(migrations.slice(0, 13).join("\n--\n")).digest("hex").slice(0, 16), "2085a1b0027797b5");
+  const { migrations } = await import("../src/migrations.ts"), old = await import("../src/import/old-migrations.ts"), hash = (list: unknown[]) => createHash("sha256").update(list.map((m) => typeof m === "string" ? m : JSON.stringify(m)).join("\n--\n")).digest("hex").slice(0, 16);
+  assert.equal(hash(old.migrations), "f0c435e07504a50a", "forums with SQLite go through these before they move");
+  assert.equal(hash(migrations.slice(0, 2)), "a5bd1aa2e31e1809");
 });
 
 test("A chosen theme is part of the personal data, and goes with the account", async () => {

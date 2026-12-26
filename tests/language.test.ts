@@ -1,10 +1,10 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 process.env.MAIL_DIR = mkdtempSync(`${tmpdir()}/denofy-`);
 process.env.MAIL_FROM = "forum@mail.example";
 const { server } = await import("../src/app.ts");

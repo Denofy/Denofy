@@ -263,7 +263,7 @@ export class Access {
   sees(t: Row): boolean { return this.can("view", t.forum_id) && (!this.ownOnly(t.forum_id) || (!!this.user && t.user_id === this.user.id)); }
   /** The same as an SQL condition for the topic `t`. */
   get topics(): string {
-    // The plus keeps SQLite from collecting all topics of all forums first: walking through the newest ones is much faster
+    // The plus keeps the database from collecting all topics of all forums first: walking through the newest ones is much faster
     const all = this.forums(), own = all.filter((id) => this.ownOnly(id)), rest = `+t.forum_id IN ${idList(all.filter((id) => !own.includes(id)))}`;
     return own.length && this.user ? `(${rest} OR (+t.forum_id IN ${idList(own)} AND t.user_id = ${Math.trunc(Number(this.user.id))}))` : rest;
   }

@@ -70,13 +70,15 @@ export function describe(page: string): { title: string; description: string; si
 
 /* ---------- Queue ---------- */
 
+/** Longer addresses get no preview: the database could not look for them. */
+const MOST = 700;
 /** Notes the links of a post that everybody can read. */
 export function queueLinks(postId: number, forumId: number, urls: string[]) {
   db.run("DELETE FROM link_posts WHERE post_id = ?", postId);
   if (settings().linkPreviews !== "1" || !urls.length || !new Access(null).seesAll(forumId)) return;
-  for (const url of new Set(urls.slice(0, 5))) {
+  for (const url of new Set(urls.filter((u) => u.length <= MOST).slice(0, 5))) {
     db.run("INSERT OR IGNORE INTO links (url, created_at) VALUES (?, ?)", url, Date.now());
-    db.run("INSERT INTO link_posts VALUES (?, ?)", url, postId);
+    db.run("INSERT INTO link_posts (url, post_id) VALUES (?, ?)", url, postId);
   }
 }
 export const cardOf = (url: string) => (settings().linkPreviews === "1" ? db.get("SELECT title, description, site FROM links WHERE url = ? AND state = 1", url) : undefined) as { title: string; description: string; site: string } | undefined;

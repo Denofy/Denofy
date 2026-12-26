@@ -35,7 +35,7 @@ export function authorization(endpoint: string, now = Date.now()): string {
 
 export function addDevice(userId: number, endpoint: string, device: string) {
   db.run("INSERT INTO push_devices (user_id, endpoint, device, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, device = excluded.device", userId, endpoint, device, Date.now());
-  db.run("DELETE FROM push_devices WHERE user_id = ?1 AND id NOT IN (SELECT id FROM push_devices WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2)", userId, MAX_DEVICES);
+  for (const d of db.all("SELECT id FROM push_devices WHERE user_id = ? ORDER BY id DESC LIMIT 100 OFFSET ?", userId, MAX_DEVICES)) db.run("DELETE FROM push_devices WHERE id = ?", d.id);
 }
 export const devices = (userId: number) => db.all("SELECT * FROM push_devices WHERE user_id = ? ORDER BY id DESC", userId);
 export const removeDevice = (userId: number, endpoint: string) => db.run("DELETE FROM push_devices WHERE user_id = ? AND endpoint = ?", userId, endpoint);

@@ -111,7 +111,7 @@ function apiFor(id: string, r: Running): Api {
     style: keep(file(styles)), script: keep(file(scripts)),
     every: keep((minutes, fn) => every(minutes, fn, `${id}, regular work`)),
     tables: (steps) => {
-      for (let v = Number(stored(id, "tables") ?? 0); v < steps.length; v++) db.tx(() => { db.exec(steps[v]); saveSettings({ [`${prefix(id)}tables`]: String(v + 1) }); });
+      for (let v = Number(stored(id, "tables") ?? 0); v < steps.length; v++) db.tx(() => { db.exec(steps[v]); db.run("INSERT INTO extension_steps (extension, code) VALUES (?, ?)", id, steps[v]); saveSettings({ [`${prefix(id)}tables`]: String(v + 1) }); });
     },
     alert, theme: keep((name, theme) => addTheme(`${id}-${name}`, theme)),
     load: (key) => stored(id, key) ?? "", save: (key, value) => saveSettings({ [prefix(id) + key]: value }),

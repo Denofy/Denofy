@@ -1,12 +1,15 @@
+import { another } from "./database.ts";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { execFile, spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { migrations } from "../src/migrations.ts";
-import { hashPassword } from "../src/util.ts";
+import { migrations } from "../src/import/old-migrations.ts";
+
+const { connect } = await import("../src/db-driver.ts"), { hashPassword } = await import("../src/util.ts"), { columnsOf, damage } = await import("../src/tables.ts");
 
 /** Versions of Denofy and the step of the database they came with. Everything since 0.3 can be updated directly. */
 const RELEASES: [version: string, step: number][] = [["0.3", 5], ["0.4", 6], ["0.5", 7], ["0.6", 8], ["0.7", 9], ["0.8, first languages", 10], ["0.8", 11], ["0.9, new design", 12], ["0.9", 13], ["1.1", 14], ["1.2, first part", 15], ["1.2, second part", 16], ["1.2", 17], ["1.3", 18], ["1.4", 22], ["1.1, permissions", 23]];
@@ -14,9 +17,8 @@ const RELEASES: [version: string, step: number][] = [["0.3", 5], ["0.4", 6], ["0
 const dir = mkdtempSync(join(tmpdir(), "denofy-update-")), hash = await hashPassword("a-long-test-password"), now = Date.now() - 86_400_000;
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-/** What the database looks like, without the order of columns and the spelling of the SQL. */
-const shape = (d: DatabaseSync) => (d.prepare("SELECT type, name, tbl_name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Record<string, string>[]).map((x) =>
-  `${x.type} ${x.name} on ${x.tbl_name}: ${(d.prepare(`PRAGMA ${x.type === "index" ? "index_xinfo" : "table_info"}("${x.name}")`).all() as any[]).map((c) => `${c.name} ${c.type ?? ""} ${c.notnull ?? ""} ${c.dflt_value ?? ""}`).sort().join(", ")}`);
+/** All tables with their columns. */
+const shape = async (url: string) => { const d = await connect(url); try { return [...await columnsOf(d)]; } finally { await d.close(); } };
 
 function old(step: number, file: string) {
   const d = new DatabaseSync(file), run = (sql: string, ...p: any[]) => d.prepare(sql).run(...p);
@@ -53,30 +55,67 @@ function old(step: number, file: string) {
   run("INSERT INTO settings VALUES ('name', 'Old forum')");
   d.close();
 }
-const visit = (file: string) => new Promise<any>((ok, fail) => execFile(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "update-visit.ts")],
-  { env: { ...process.env, FORUM_DB: file, GUEST_LIMIT: "0" }, encoding: "utf8", timeout: 60_000 }, (e, out, err) => e ? fail(new Error(`${e.message}\n${out}\n${err}`)) : ok(JSON.parse(out.trim().split("\n").at(-1)!))));
+const visit = (url: string, folder: string, script = "update-visit.ts") => new Promise<any>((ok, fail) => execFile(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, script)],
+  { env: { ...process.env, DATABASE_URL: url, DATA_DIR: folder, GUEST_LIMIT: "0" }, encoding: "utf8", timeout: 60_000 }, (e, out, err) => e ? fail(new Error(`${e.message}\n${out}\n${err}`)) : ok(JSON.parse(out.trim().split("\n").at(-1)!))));
 
-const fresh = new DatabaseSync(":memory:");
-for (const sql of migrations) fresh.exec(sql);
-const wanted = shape(fresh);
+let wanted: unknown;
 
-test("The newest step belongs to a version in the list", () => assert.equal(RELEASES.at(-1)![1], migrations.length));
+test("The last step with SQLite belongs to a version in the list", () => assert.equal(RELEASES.at(-1)![1], migrations.length));
 
 for (const [version, step] of RELEASES) test(`Updating from ${version} keeps everything`, async () => {
-  const folder = join(dir, String(step)), file = join(mkdtempSync(folder), "forum.db");
-  old(step, file);
-  const r = await visit(file);
+  const folder = join(dir, String(step)), file = join(folder, "forum.db"), url = await another(); mkdirSync(folder);
+  old(step, file); const bytes = readFileSync(file);
+  if (!wanted) { await import("../src/db.ts"); wanted = await shape(process.env.DATABASE_URL!); }
+  const r = await visit(url, folder);
   assert.deepEqual(r.logins, [303, 303]);
   assert.deepEqual(Object.entries(r.pages).filter(([, s]) => s !== 200), []);
   assert.deepEqual([r.reply, r.shows, r.found, r.errors], [303, [], true, []]);
   assert.equal(r.hidden, 404, "the forum of the team stays hidden");
-  const d = new DatabaseSync(file, { readOnly: true });
-  assert.deepEqual(shape(d), wanted, "the same tables as in a new forum");
-  assert.deepEqual(d.prepare("PRAGMA foreign_key_check").all(), []);
-  assert.equal(Object.values(d.prepare("PRAGMA integrity_check").get()!)[0], "ok");
-  assert.equal((d.prepare("SELECT value FROM settings WHERE key = 'name'").get() as any).value, "Old forum");
-  assert.deepEqual((d.prepare("SELECT (SELECT COUNT(*) FROM poll_votes) v, (SELECT COUNT(*) FROM messages) m, (SELECT COUNT(*) FROM decisions) w, (SELECT COUNT(*) FROM reports) r").get()), Object.assign(Object.create(null), { v: 1, m: 1, w: 1, r: 1 }));
-  d.close();
-  const copies = readdirSync(join(file, ".."), { recursive: true }).filter((f) => String(f).includes(`before-update-${step}`));
-  assert.equal(copies.length, step === migrations.length ? 0 : 1, "a copy of the old database");
+  assert.deepEqual(await shape(url), wanted, "the same tables as in a new forum");
+  const d = await connect(url), one = async (sql: string) => Object.values((await d.query(sql)).rows[0])[0];
+  assert.deepEqual(await damage(d), []);
+  assert.equal(await one("SELECT value FROM settings WHERE value = 'Old forum'"), "Old forum");
+  assert.deepEqual([await one("SELECT COUNT(*) FROM poll_votes"), await one("SELECT COUNT(*) FROM messages"), await one("SELECT COUNT(*) FROM decisions"), await one("SELECT COUNT(*) FROM reports")], [1, 1, 1, 1]);
+  await d.close();
+  assert.deepEqual(readFileSync(file), bytes, "the old database stays as it is");
+  assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith("moving-")), []);
+});
+
+/** Starts the forum like npm start, waits until it answers or gives up, and stops it. */
+async function run(url: string, folder: string): Promise<{ out: string; code: number | null; topic: string }> {
+  const port = await new Promise<number>((ok) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address() as AddressInfo; s.close(() => ok(port)); }); });
+  const p = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/main.ts"], { env: { ...process.env, DATABASE_URL: url, DATA_DIR: folder, FORUM_DB: "", PORT: String(port), HOST: "127.0.0.1", BACKUP_DIR: "off" } });
+  let out = "", topic = "";
+  p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d));
+  const gone = new Promise<number | null>((ok) => p.on("close", ok));
+  while (!out.includes("is running at") && p.exitCode === null) await new Promise((ok) => setTimeout(ok, 20));
+  if (p.exitCode === null) { topic = await (await fetch(`http://127.0.0.1:${port}/topic/1`)).text(); p.kill("SIGTERM"); }
+  return { out, code: await gone, topic };
+}
+test("An old forum moves at the first start, and nobody ends up with two of them unnoticed", async () => {
+  const folder = join(dir, "moving"), file = join(folder, "forum.db"), url = await another(); mkdirSync(folder);
+  old(migrations.length, file);
+  const server = (script: string, ...args: string[]) => spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", script, ...args], { env: { ...process.env, DATABASE_URL: url, DATA_DIR: folder }, encoding: "utf8" });
+  const early = server("src/cli.ts", "status");
+  assert.equal(early.status, 1); assert.match(early.stderr, /forum\.db/, "other commands don't start with an empty forum");
+  let r = await run(url, folder);
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /Moving the forum/); assert.match(r.topic, /Which hammer\?/);
+  r = await run(url, folder);
+  assert.equal(r.code, 0, r.out); assert.doesNotMatch(r.out, /Moving/);
+  utimesSync(file, 1, 1);
+  assert.equal((await run(url, folder)).code, 0, "only the time is different");
+
+  // The updater goes back to the old version: the copy has to go
+  assert.match(server("server/forget.ts").stdout, /deleted/);
+  r = await run(url, folder);
+  assert.match(r.out, /Moving the forum/); assert.match(r.topic, /Which hammer\?/);
+
+  const d = new DatabaseSync(file); d.exec("UPDATE topics SET title = 'Which saw?' WHERE id = 1"); d.close();
+  r = await run(url, folder);
+  assert.equal(r.code, 1); assert.match(r.out, /there are two forums now/);
+  assert.equal(server("server/forget.ts").stdout, "", "never what the old file doesn't have");
+  const back = server("src/restore.ts", file);
+  assert.equal(back.status, 0, back.stderr); assert.match(back.stdout, /kept as/);
+  r = await run(url, folder);
+  assert.equal(r.code, 0, r.out); assert.match(r.topic, /Which saw\?/);
 });

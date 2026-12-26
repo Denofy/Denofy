@@ -39,7 +39,7 @@ case $1 in
     [ $# -gt 0 ] || { run src/restore.ts || true; exit 0; }
     systemctl stop "$service"
     code=0
-    run src/restore.ts "$1" || code=$?
+    run src/restore.ts "$@" || code=$?
     systemctl start "$service"
     exit "$code" ;;
   log)
@@ -50,7 +50,7 @@ case $1 in
     # These write into $app/own, where the forum itself must not write. They need nothing from the database.
     umask 022
     if [ "$1" = theme:new ] && [ $# = 2 ]; then set -- "$@" "$(run src/cli.ts settings theme)"; fi
-    FORUM_DB=:memory: FILES_DIR=/tmp FORUM_OWN="$app/own" exec "$node" "$quiet" "$app/current/src/cli.ts" "$@" ;;
+    DATABASE_URL=none: DATA_DIR=/tmp FILES_DIR=/tmp FORUM_OWN="$app/own" exec "$node" "$quiet" "$app/current/src/cli.ts" "$@" ;;
   *)
     run src/cli.ts "$@" ;;
 esac

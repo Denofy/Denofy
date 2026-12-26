@@ -1,8 +1,8 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
@@ -20,7 +20,7 @@ const user = (n: string) => db.get("SELECT * FROM users WHERE username = ?", n)!
 const topic = (id: number) => db.get("SELECT * FROM topics WHERE id = ?", id)!;
 const post = (id: number) => db.get("SELECT * FROM posts WHERE id = ?", id)!;
 const reply = (t: number, n: string, body: string) => F.createReply(topic(t), uid(n), body);
-const sound = () => assert.deepEqual(db.all("PRAGMA foreign_key_check"), []);
+const sound = () => assert.equal(db.value("SELECT COUNT(*) FROM post_search WHERE post_id NOT IN (SELECT id FROM posts)"), 0);
 let open = 0, secret = 0;
 
 before(async () => {
@@ -72,7 +72,7 @@ test("Only administrators delete for good, after being asked, and then nothing i
   assert.equal((await admin.post("/mod/bin", { ...form, sure: "1" })).status, 303);
   assert.equal(topic(t), undefined); assert.equal(topic(old), undefined);
   for (const [table, column, id] of [["posts", "topic_id", t], ["revisions", "post_id", p], ["reactions", "post_id", p], ["reports", "post_id", p], ["bookmarks", "post_id", p], ["polls", "topic_id", t], ["follows", "topic_id", t]] as const) assert.equal(db.value(`SELECT COUNT(*) FROM ${table} WHERE ${column} = ?`, id), 0, table);
-  assert.equal(db.value("SELECT COUNT(*) FROM posts_fts WHERE posts_fts MATCH 'zebraword'"), 0);
+  assert.equal(db.value("SELECT COUNT(*) FROM post_search WHERE body LIKE '%zebraword%'"), 0);
   assert.ok(db.get("SELECT 1 FROM decisions WHERE reason = 'Gone' AND post_id IS NULL AND topic_id IS NULL"));
   assert.ok(db.get("SELECT 1 FROM mod_log WHERE action = 'Topic deleted for good' AND target = 'Zebracrossing'"));
   assert.equal((await b.Anna.get(`/topic/${t}`)).status, 404);

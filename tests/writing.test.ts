@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -9,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { Browser, listen } from "./browser.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "denofy-"));
-Object.assign(process.env, { FORUM_DB: ":memory:", FILES_DIR: dir });
+Object.assign(process.env, { FILES_DIR: dir });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");

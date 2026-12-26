@@ -1,8 +1,8 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const S = await import("../src/stats.ts");
@@ -41,7 +41,7 @@ test("A member counts as active once a day", async () => {
 });
 
 test("Only totals are stored", () => {
-  assert.deepEqual(db.all("SELECT name FROM pragma_table_info('stats_days')").map((r) => r.name), ["day", "active", "views", "guest_views"]);
+  assert.deepEqual(Object.keys(db.get("SELECT * FROM stats_days LIMIT 1")!), ["day", "active", "views", "guest_views"]);
 });
 
 test("Periods end today and have no gaps", () => {

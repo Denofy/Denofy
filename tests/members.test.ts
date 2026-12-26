@@ -1,4 +1,5 @@
 /** Names, privacy, choices for notifications, the card at names, filters for topics. */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -7,12 +8,12 @@ import { FakeSmtp } from "./smtp-server.ts";
 
 const smtp = new FakeSmtp();
 await smtp.start();
-Object.assign(process.env, { FORUM_DB: ":memory:", GUEST_LIMIT: "0", SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, MAIL_FROM: "forum@forum.example", BASE_URL: "http://forum.example" });
+Object.assign(process.env, { GUEST_LIMIT: "0", SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, MAIL_FROM: "forum@forum.example", BASE_URL: "http://forum.example" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { flush } = await import("../src/mail.ts");
 const { queueDigests } = await import("../src/mails.ts");
-const { migrations } = await import("../src/migrations.ts");
+const { migrations } = await import("../src/import/old-migrations.ts");
 const { Access } = await import("../src/access.ts");
 const { signups } = await import("../src/auth.ts");
 const F = await import("../src/forum.ts");
@@ -111,7 +112,7 @@ test("An old form only changes emails, and one click still turns all of them off
   await b.Anna.post("/account/notifications", { all: "1", ...Object.fromEntries(KINDS.flatMap((k) => [[k.mail ?? "x", "on"], [`here-${k.key}`, "on"], [`push-${k.key}`, "on"]])), weekly: "on" });
   // An unread one that was never shown doesn't keep the next one quiet once it should be shown
   db.run("UPDATE notifications SET read_at = 1 WHERE user_id = ?", id.Anna);
-  db.run("UPDATE notifications SET read_at = NULL, hidden = 1, mailed_at = 1, created_at = 1 WHERE id = (SELECT MAX(id) FROM notifications WHERE user_id = ? AND type = 'reply')", id.Anna);
+  db.run("UPDATE notifications SET read_at = NULL, hidden = 1, mailed_at = 1, created_at = 1 WHERE id = ?", db.value("SELECT MAX(id) FROM notifications WHERE user_id = ? AND type = 'reply'", id.Anna));
   await b.Anna.post("/account/notifications", { all: "1", ...Object.fromEntries(KINDS.flatMap((k) => [[k.mail ?? "x", "on"], [`here-${k.key}`, "on"]])), weekly: "on" });
   reply(oak, "Ben", "One more reply");
   assert.equal(F.unreadNotices(access("Anna")), 1);
@@ -296,7 +297,6 @@ test("Topics of a forum can be filtered and sorted", async () => {
   assert.deepEqual(await titles("state=solved"), []);
   db.run("UPDATE permissions SET view = 0 WHERE group_id = 1");
   assert.notEqual((await guest.get(`/forum/${forum}?state=solved`)).status, 200);
-  assert.match(db.all("EXPLAIN QUERY PLAN SELECT t.id FROM topics t INDEXED BY topics_facts WHERE t.forum_id = 1 AND t.merged_into IS NULL AND t.deleted_at IS NULL AND t.user_id = 1 AND t.last_post_at > 1 AND t.solution_id IS NULL AND t.reply_count = 0 ORDER BY t.pinned DESC, t.vote_count DESC, t.last_post_id DESC")[0].detail, /COVERING INDEX topics_facts/);
 });
 
 test("Export and deletion include all of it", async () => {

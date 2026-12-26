@@ -15,6 +15,7 @@ import { copyStops } from "./stops.ts";
 import { checkText } from "./rules.ts";
 import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { place, pushed, wants } from "./notices.ts";
+import * as S from "./search.ts";
 import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { plural } from "./util.ts";
@@ -37,7 +38,7 @@ export const isReaction = (key: string) => reactions().some((r) => r.key === key
 /** Finds members by an earlier name, too. */
 export const lookupUser = (name: string) =>
   (db.get("SELECT id, username FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(name))
-    ?? db.get("SELECT u.id, u.username FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL LIMIT 1", nameKey(name))) as { id: number; username: string } | undefined;
+    ?? db.get("SELECT u.id, u.username FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL ORDER BY o.id LIMIT 1", nameKey(name))) as { id: number; username: string } | undefined;
 export const render = (body: string) => renderMarkdown(body, lookupUser, { card: cardOf, own: ownTitle, file: (key) => {
   const f = files.byKey(key);
   return f && { name: f.name, size: files.size(f.size), image: files.isImage(f), video: files.isVideo(f), width: f.width, height: f.height };
@@ -151,7 +152,7 @@ export function newsToPush(a: Access, now = Date.now()): Row[] {
   return [
     ...db.all(`SELECT 'notice' source, n.id, n.type, t.title, u.username, n.created_at, ${VERSION} ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND ${fresh("n")} AND ${pushed(u, "n.type")}`),
     ...db.all(`SELECT 'alert' source, x.id, x.text title, x.created_at FROM alerts x WHERE x.user_id = ? AND ${fresh("x")} AND ${pushed(u, "x.kind")}`, u.id),
-    ...(wants(u, "push", "decision") ? db.all("SELECT 'decision' source, * FROM decisions WHERE user_id = ? AND read_at IS NULL", u.id) : []),
+    ...(wants(u, "push", "decision") ? db.all("SELECT 'decision' source, decisions.* FROM decisions WHERE user_id = ? AND read_at IS NULL", u.id) : []),
     ...(wants(u, "push", "message") ? db.all(`SELECT 'message' source, c.id, c.title, x.created_at, w.username FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users w ON w.id = x.user_id
       WHERE m.user_id = ? AND x.id > m.last_read_id AND x.user_id <> m.user_id`, u.id) : []),
   ].sort((x, y) => y.created_at - x.created_at);
@@ -164,10 +165,10 @@ export const unreadNoticesToMail = (a: Access, from: number, until: number) =>
 
 /* ---------- Writing ---------- */
 
-function insertPost(topicId: number, userId: number, body: string, ftsTitle: string) {
+function insertPost(topicId: number, userId: number, body: string, searchTitle: string) {
   const r = render(body);
   const { id } = db.run("INSERT INTO posts (topic_id, user_id, body, html, created_at) VALUES (?, ?, ?, ?, ?)", topicId, userId, body, r.html, Date.now());
-  db.run("INSERT INTO posts_fts (rowid, title, body) VALUES (?, ?, ?)", id, ftsTitle, withoutSpoilers(body));
+  S.put(id, searchTitle, withoutSpoilers(body));
   files.bind("post_id", id, r.files, userId);
   return { id, mentions: r.mentions, links: r.links };
 }
@@ -199,7 +200,7 @@ export function setExtras(topicId: number, x: Pick<TopicExtras, "summary" | "val
   db.tx(() => {
     saveExtras(topicId, x);
     const t = db.get("SELECT * FROM topics WHERE id = ?", topicId)!, p = db.get("SELECT id, body FROM posts WHERE id = ?", t.first_post_id);
-    if (p) db.run("UPDATE posts_fts SET body = ? WHERE rowid = ?", searchable(p, t, p.body), p.id);
+    if (p) S.change(p.id, { body: searchable(p, t, p.body) });
   });
 }
 
@@ -253,7 +254,7 @@ export function editPost(post: Row, topic: Row, editorId: number, body: string, 
   db.tx(() => {
     if (title !== undefined && title !== topic.title) {
       db.run("UPDATE topics SET title = ? WHERE id = ?", title, topic.id);
-      db.run("UPDATE posts_fts SET title = ? WHERE rowid = ?", title, post.id);
+      S.change(post.id, { title });
       // The support topic of a download follows it, unless somebody gave it a name of its own, or others may no longer know the name
       const s = topic.support_topic_id && !isPrivate(topic.forum_id) && db.get("SELECT * FROM topics WHERE id = ? AND title = ?", topic.support_topic_id, topic.title), first = s && db.get("SELECT * FROM posts WHERE id = ?", s.first_post_id);
       if (first) editPost(first, s, editorId, first.body.replace(`[${nameIn(topic.title)}](/topic/${topic.id})`, () => `[${nameIn(title)}](/topic/${topic.id})`), title);
@@ -263,7 +264,7 @@ export function editPost(post: Row, topic: Row, editorId: number, body: string, 
     const r = render(body);
     db.run("INSERT INTO revisions (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)", post.id, post.edited_by ?? post.user_id, post.body, post.edited_at ?? post.created_at);
     db.run("UPDATE posts SET body = ?, html = ?, edited_at = ?, edited_by = ? WHERE id = ?", body, r.html, now, editorId, post.id);
-    db.run("UPDATE posts_fts SET body = ? WHERE rowid = ?", searchable(post, topic, body), post.id);
+    S.change(post.id, { body: searchable(post, topic, body) });
     files.bind("post_id", post.id, r.files, editorId);
     if (!post.deleted_at) { queueLinks(post.id, topic.forum_id, r.links); emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId }); }
   });
@@ -333,8 +334,8 @@ function refreshFirst(id: number) {
   const t = db.get("SELECT * FROM topics WHERE id = ?", id)!;
   const p = db.get("SELECT id, user_id, created_at FROM posts WHERE topic_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1", id);
   if (!p || p.id === t.first_post_id) return;
-  if (t.first_post_id) db.run("UPDATE posts_fts SET title = '' WHERE rowid = ?", t.first_post_id);
-  db.run("UPDATE posts_fts SET title = ? WHERE rowid = ?", t.title, p.id);
+  if (t.first_post_id) S.change(t.first_post_id, { title: "" });
+  S.change(p.id, { title: t.title });
   // A private topic stays with its author, or they would lose sight of it
   db.run("UPDATE topics SET first_post_id = ?, user_id = ?, created_at = ? WHERE id = ?", p.id, isPrivate(t.forum_id) ? t.user_id : p.user_id, p.created_at, id);
 }
@@ -367,11 +368,11 @@ export function movePosts(from: Row, ids: number[], to: Row | { title: string; f
 export function mergeTopics(from: Row, to: Row) {
   db.tx(() => {
     db.run("UPDATE posts SET topic_id = ? WHERE topic_id = ?", to.id, from.id);
-    db.run("UPDATE posts_fts SET title = '' WHERE rowid = ?", from.first_post_id);
+    S.change(from.first_post_id, { title: "" });
     db.run("INSERT OR IGNORE INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", to.id, from.id);
     copyStops(from.id, to.id);
     // Who had read further in one than in the other should rather see a post twice than miss one.
-    db.run("UPDATE topic_reads SET last_post_id = MIN(last_post_id, (SELECT r.last_post_id FROM topic_reads r WHERE r.topic_id = ?1 AND r.user_id = topic_reads.user_id)) WHERE topic_id = ?2 AND user_id IN (SELECT user_id FROM topic_reads WHERE topic_id = ?1)", from.id, to.id);
+    db.run("INSERT INTO topic_reads (user_id, topic_id, last_post_id) SELECT a.user_id, a.topic_id, LEAST(a.last_post_id, b.last_post_id) FROM topic_reads a JOIN topic_reads b ON b.user_id = a.user_id WHERE a.topic_id = ? AND b.topic_id = ? ON CONFLICT (user_id, topic_id) DO UPDATE SET last_post_id = excluded.last_post_id", to.id, from.id);
     for (const t of ["follows", "topic_reads"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, from.id);
     if (db.get("SELECT 1 FROM polls WHERE topic_id = ?", from.id) && !db.get("SELECT 1 FROM polls WHERE topic_id = ?", to.id)) {
       db.run("INSERT INTO polls (topic_id, question, multi, closes_at, most, change, names, later) SELECT ?, question, multi, closes_at, most, change, names, later FROM polls WHERE topic_id = ?", to.id, from.id);
@@ -404,8 +405,8 @@ export function moveTopic(topic: Row, forumId: number) {
 /** Links to public topics show their title in other posts. When topics become private, only the address stays. */
 export function forgetTitles(topicIds: number[]) {
   const known = new Set(topicIds), post = (id: string) => db.value("SELECT topic_id FROM posts WHERE id = ?", Number(id));
-  const about = topicIds.length === 1 ? `"topic ${Math.trunc(topicIds[0])}" OR "post"` : '"topic" OR "post"';
-  for (const p of db.all("SELECT p.id, p.body FROM posts_fts f JOIN posts p ON p.id = f.rowid WHERE posts_fts MATCH ? AND p.body LIKE ?", `body : (${about})`, `%${config.siteUrl}/%`)) {
+  const about = S.sqlFor({ any: true, not: [], all: [topicIds.length === 1 ? ["topic", String(Math.trunc(topicIds[0]))] : ["topic"], ["post"]].map((words) => ({ words, start: false })) });
+  for (const p of db.all(`SELECT p.id, p.body FROM post_search s JOIN posts p ON p.id = s.post_id WHERE ${about.where} AND p.body LIKE ?`, ...about.whereValues, `%${config.siteUrl}/%`)) {
     if ([...String(p.body).matchAll(/\/(topic|post)\/(\d{1,15})/g)].some((m) => known.has(m[1] === "topic" ? Number(m[2]) : post(m[2])))) renderAgain(p.id);
   }
 }
@@ -441,7 +442,7 @@ export function markSeen(user: Row, topicId: number, ids: number[]) {
 export function markRead(userId: number, topicId: number, postId: number) {
   db.run(
     `INSERT INTO topic_reads (user_id, topic_id, last_post_id) VALUES (?, ?, ?) ON CONFLICT (user_id, topic_id)
-     DO UPDATE SET last_post_id = MAX(last_post_id, excluded.last_post_id)`, userId, topicId, postId);
+     DO UPDATE SET last_post_id = GREATEST(topic_reads.last_post_id, excluded.last_post_id)`, userId, topicId, postId);
   db.run(
     `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND post_id <= ?
      AND post_id IN (SELECT id FROM posts WHERE topic_id = ?)`, Date.now(), userId, postId, topicId);
@@ -458,12 +459,13 @@ export function topicList(a: Access, where: string, order: string, limit: number
   const readAll = a.user ? Number(a.user.read_all_id) : Number.MAX_SAFE_INTEGER;
   const list = db.all(
     `SELECT t.*, u.username, u.avatar_at, lu.username last_username, lu.avatar_at last_avatar_at, n.title forum_title, n.icon forum_icon, n.voting, n.kind,
-       (SELECT json_group_array(json_object('name', name, 'color', color)) FROM (SELECT l.name, l.color FROM topic_labels x JOIN labels l ON l.id = x.label_id WHERE x.topic_id = t.id ORDER BY l.name)) labels,
        (SELECT COUNT(*) FROM posts p WHERE p.topic_id = t.id AND p.deleted_at IS NULL
-          AND p.id > MAX(${readAll}, COALESCE(r.last_post_id, 0))) new_count
+          AND p.id > GREATEST(${readAll}, COALESCE(r.last_post_id, 0))) new_count
      FROM topics t JOIN users u ON u.id = t.user_id JOIN users lu ON lu.id = t.last_user_id JOIN nodes n ON n.id = t.forum_id
      LEFT JOIN topic_reads r ON r.topic_id = t.id AND r.user_id = ${uid}
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...values, limit, offset);
+  const labels = Map.groupBy(list.length ? db.all(`SELECT x.topic_id, l.name, l.color FROM topic_labels x JOIN labels l ON l.id = x.label_id WHERE x.topic_id IN ${idList(list.map((t) => t.id))} ORDER BY l.name`) : [], (l) => l.topic_id);
+  for (const t of list) t.labels = labels.get(t.id) ?? [];
   // Where the reader has replied, their own picture stands next to the one who started
   if (uid) for (const t of list) if (t.user_id !== uid && db.get("SELECT 1 FROM posts WHERE topic_id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1", t.id, uid)) t.me = { id: uid, username: a.user!.username, avatar_at: a.user!.avatar_at };
   return list;
@@ -490,20 +492,6 @@ export interface Find {
 }
 export const SEARCH_SORT = ["best", "new", "old", "replies"], SEARCH_STATE = ["solved", "unsolved"], SEARCH_WITHIN = ["titles", "topics"];
 
-/** Words, "exact phrases" and -excluded words, in the language of SQLite. Empty if there is nothing to look for. */
-export function matchFor(q: string, titles = false): string {
-  const want: string[] = [], not: string[] = [];
-  for (const m of [...q.toLowerCase().replace(/[„“”«»]/g, '"').matchAll(/(?<=^|\s)(-?)(?:"([^"]*)"|([^\s"]+))/g)].slice(0, 12)) {
-    const words = (m[2] ?? m[3]).match(/[\p{L}\p{N}]+/gu) ?? [];
-    if (!words.length) continue;
-    // A phrase stays together. In e-mail or v1.2 the parts can stand anywhere, as in any other search
-    const parts = m[2] !== undefined ? [`"${words.join(" ")}"`] : m[1] ? [`"${words.join(" ")}"`] : words.map((w) => w.length > 2 ? `"${w}"*` : `"${w}"`); // "a*" would be nearly every post
-    (m[1] ? not : want).push(...parts);
-  }
-  if (!want.length) return "";
-  const all = want.slice(0, 12).join(" AND ");
-  return (titles ? `{title} : (${all})` : `(${all})`) + (not.length ? ` NOT (${not.join(" OR ")})` : "");
-}
 const day = (s: string | undefined, plus: number): number | undefined => {
   const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s ?? "");
   return m ? new Date(+m[1], +m[2] - 1, +m[3] + plus).getTime() : undefined;
@@ -514,29 +502,16 @@ function withChildren(a: Access, id: number): number[] {
   return a.forums().filter(below);
 }
 
-const fold = (w: string) => w.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-/** The part of a text around the first match, with matches between \x01 and \x02. SQLite's own excerpts take far too long in large forums. */
-export function excerpt(text: string, match: string): string {
-  const parts = [...match.split(" NOT (")[0].matchAll(/"([^"]+)"(\*?)/g)].flatMap((m) => m[1].split(" ").map((w) => [fold(w), m[2] === "*"] as const));
-  const words = [...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)], hit = (w: string) => { const x = fold(w); return parts.some(([p, start]) => start ? x.startsWith(p) : x === p); };
-  const first = Math.max(0, words.findIndex((w) => hit(w[0]))), from = Math.max(0, first - 8), shown = words.slice(from, from + 30);
-  if (!shown.length) return "";
-  let out = from ? "…" : "", at = from ? shown[0].index : 0;
-  for (const w of shown) { if (hit(w[0])) { out += `${text.slice(at, w.index)}\x01${w[0]}\x02`; at = w.index + w[0].length; } }
-  const last = shown.at(-1)!, end = from + 30 < words.length ? last.index + last[0].length : text.length;
-  return out + text.slice(at, Math.min(end, at + 1000)) + (end < text.length ? "…" : "");
-}
-
 /** Only so many matches are sorted and counted, the newest first. Without a limit, a very common word would stop the forum for seconds. */
 const ENOUGH = 10_000;
 
 export function search(a: Access, f: Find, limit: number, offset: number): { total: number; more: boolean; hits: Row[] } {
   const none = { total: 0, more: false, hits: [] };
-  const match = matchFor(f.q ?? "", f.within === "titles"), author = f.author?.trim() ? lookupUser(f.author.trim())?.id ?? 0 : undefined;
+  const match = S.matchFor(f.q ?? "", f.within === "titles"), words = match && S.sqlFor(match), author = f.author?.trim() ? lookupUser(f.author.trim())?.id ?? 0 : undefined;
   if (author === 0 || (!match && author === undefined)) return none;
   const where = ["p.deleted_at IS NULL", "t.deleted_at IS NULL", a.topics, ...(f.forum ? [`+t.forum_id IN ${idList(withChildren(a, f.forum))}`] : [])], values: (string | number)[] = [];
   const add = (sql: string, ...v: (string | number)[]) => { where.push(sql); values.push(...v); };
-  if (match) add("posts_fts MATCH ?", match);
+  if (words) add(words.where, ...words.whereValues);
   if (author) add("p.user_id = ?", author);
   const from = day(f.from, 0), to = day(f.to, 1);
   if (from !== undefined) add("p.created_at >= ?", from);
@@ -544,26 +519,27 @@ export function search(a: Access, f: Find, limit: number, offset: number): { tot
   if (f.label) add("EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ?)", f.label);
   if (f.state === "solved") add("t.solution_id IS NOT NULL"); else if (f.state === "unsolved") add("t.solution_id IS NULL");
   if (f.within) add("p.id = t.first_post_id");
-  const tables = `${match ? "posts_fts CROSS JOIN posts p INDEXED BY posts_light ON p.id = posts_fts.rowid" : "posts p"} CROSS JOIN topics t ON t.id = p.topic_id`;
-  const sort = f.sort === "old" || f.sort === "replies" || f.sort === "new" ? f.sort : match ? "best" : "new", id = match ? "posts_fts.rowid" : "p.id";
-  const key = sort === "best" ? "bm25(posts_fts, 6.0, 1.0)" : sort === "replies" ? "-t.reply_count" : "0";
-  const found = db.all(`SELECT id, COUNT(*) OVER () n FROM (SELECT ${id} id, ${key} k FROM ${tables} WHERE ${where.join(" AND ")} ORDER BY ${id} ${sort === "old" ? "" : "DESC"} LIMIT ${ENOUGH + 1})
-    ORDER BY k, id ${sort === "old" ? "" : "DESC"} LIMIT ? OFFSET ?`, ...values, limit, offset);
+  const tables = `${words ? "post_search s JOIN posts p ON p.id = s.post_id" : "posts p"} JOIN topics t ON t.id = p.topic_id`;
+  const sort = f.sort === "old" || f.sort === "replies" || f.sort === "new" ? f.sort : match ? "best" : "new", id = words ? "s.post_id" : "p.id";
+  const key = sort === "best" ? `-${words!.score}` : sort === "replies" ? "-t.reply_count" : "0";
+  const found = db.all(`SELECT id, COUNT(*) OVER () n FROM (SELECT ${id} id, ${key} k FROM ${tables} WHERE ${where.join(" AND ")} ORDER BY ${id} ${sort === "old" ? "" : "DESC"} LIMIT ${ENOUGH + 1}) x
+    ORDER BY k, id ${sort === "old" ? "" : "DESC"} LIMIT ? OFFSET ?`, ...(sort === "best" ? words!.scoreValues : []), ...values, limit, offset);
   if (!found.length) return none;
   const ids = found.map((r) => r.id as number);
   const rows = new Map(db.all(
-    `SELECT p.id, p.created_at, t.title, t.forum_id, t.reply_count, t.solution_id, (SELECT username FROM users WHERE id = p.user_id) username, f.body
-     FROM posts p JOIN topics t ON t.id = p.topic_id JOIN posts_fts f ON f.rowid = p.id WHERE p.id IN ${idList(ids)}`).map((r) => [r.id, { ...r, snippet: excerpt(readable(r.body), match) }]));
+    `SELECT p.id, p.created_at, t.title, t.forum_id, t.reply_count, t.solution_id, (SELECT username FROM users WHERE id = p.user_id) username, s.body
+     FROM posts p JOIN topics t ON t.id = p.topic_id JOIN post_search s ON s.post_id = p.id WHERE p.id IN ${idList(ids)}`).map((r) => [r.id, { ...r, snippet: S.excerpt(readable(r.body), match) }]));
   return { total: Math.min(found[0].n, ENOUGH), more: found[0].n > ENOUGH, hits: ids.map((id) => rows.get(id)!).filter(Boolean) };
 }
 
 /** Topics about the same thing, judged by the words of a title. */
 export function similar(a: Access, title: string): Row[] {
-  const terms = [...new Set(title.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])].filter((w) => !COMMON.has(w)).slice(0, 10);
+  const terms = [...new Set(S.wordsOf(title).filter((w) => w.length > 2))].filter((w) => !COMMON.has(w)).slice(0, 10);
   if (!terms.length) return [];
+  const words = S.sqlFor({ any: true, titles: true, not: [], all: terms.map((t) => ({ words: [t], start: true })) });
   return db.all(
-    `SELECT t.id, t.title, t.solution_id, t.reply_count FROM posts_fts JOIN topics t ON t.first_post_id = posts_fts.rowid
-     WHERE posts_fts MATCH ? AND ${visibleTopics(a)} ORDER BY bm25(posts_fts, 10.0, 1.0) LIMIT 5`, `title : (${terms.map((t) => `"${t}"*`).join(" OR ")})`);
+    `SELECT t.id, t.title, t.solution_id, t.reply_count FROM post_search s JOIN topics t ON t.first_post_id = s.post_id
+     WHERE ${words.where} AND ${visibleTopics(a)} ORDER BY ${words.score} DESC, t.id DESC LIMIT 5`, ...words.whereValues, ...words.scoreValues);
 }
 const COMMON = new Set("the and for with from this that what which when where how why who are was were has have had does did can could should would not but you your about into after any anyone help need please question problem".split(" "));
 
@@ -591,13 +567,14 @@ export function addMessage(conversationId: number, userId: number, body: string)
 }
 /** Whoever leaves gets no more messages from there. What they wrote stays, and the last one to go takes the conversation along. */
 export function leaveConversation(id: number, userId: number) {
+  const left = () => { db.run("INSERT INTO conversation_left VALUES (?, ?, ?) ON CONFLICT (conversation_id, user_id) DO UPDATE SET left_at = excluded.left_at", id, userId, Date.now()); };
   db.tx(() => {
     db.run("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?", id, userId);
     db.run("DELETE FROM drafts WHERE user_id = ? AND key = ?", userId, `message-${id}`);
-    if (db.get("SELECT 1 FROM conversation_members WHERE conversation_id = ?", id)) return void db.run("INSERT OR REPLACE INTO conversation_left VALUES (?, ?, ?)", id, userId, Date.now());
+    if (db.get("SELECT 1 FROM conversation_members WHERE conversation_id = ?", id)) return left();
     // Not while the team still has to look at one of the messages
     if (!db.get("SELECT 1 FROM other_reports r JOIN messages m ON m.id = r.ref WHERE r.kind = 'message' AND r.handled_at IS NULL AND m.conversation_id = ?", id)) eraseConversation(id);
-    else db.run("INSERT OR REPLACE INTO conversation_left VALUES (?, ?, ?)", id, userId, Date.now());
+    else left();
   });
 }
 export function eraseConversation(id: number) {
@@ -697,8 +674,8 @@ export function highlights(a: Access, days: number, limit: number): Row[] {
   const top = db.all(
     `SELECT topic_id id, COUNT(DISTINCT who) n FROM (
        SELECT p.topic_id, p.user_id who FROM posts p WHERE p.created_at > ${since} AND p.deleted_at IS NULL
-       UNION ALL SELECT p.topic_id, -r.user_id FROM reactions r JOIN posts p ON p.id = r.post_id WHERE r.created_at > ${since} AND p.deleted_at IS NULL)
-     WHERE topic_id IN (SELECT t.id FROM topics t WHERE ${wantedTopics(a)} AND t.last_post_at > ${since}) GROUP BY topic_id HAVING n > 1 ORDER BY n DESC, topic_id DESC LIMIT ?`, limit);
+       UNION ALL SELECT p.topic_id, -r.user_id FROM reactions r JOIN posts p ON p.id = r.post_id WHERE r.created_at > ${since} AND p.deleted_at IS NULL) x
+     WHERE topic_id IN (SELECT t.id FROM topics t WHERE ${wantedTopics(a)} AND t.last_post_at > ${since}) GROUP BY topic_id HAVING COUNT(DISTINCT who) > 1 ORDER BY n DESC, topic_id DESC LIMIT ?`, limit);
   const list = new Map(topicList(a, `t.id IN ${idList(top.map((t) => t.id))}`, "t.id", limit).map((t) => [t.id, t]));
   return top.map((t) => list.get(t.id)!);
 }

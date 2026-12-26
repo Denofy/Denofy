@@ -1,16 +1,13 @@
 /** Makes backups while the forum is running. */
 import { config } from "./config.ts";
-import { db } from "./db.ts";
-import { list, prepare, tidy } from "./backup-files.ts";
+import { list, save, tidy } from "./backup-files.ts";
 import { DAY, HOUR } from "./util.ts";
 
 let running: Promise<string> | undefined;
 export function backup(note = ""): Promise<string> {
   if (!config.backupDir) return Promise.reject(new Error("Backups are turned off."));
   return running ??= (async () => {
-    const file = prepare(note);
-    await db.backup(file.temp);
-    const path = file.done();
+    const path = await save(note);
     tidy();
     return path;
   })().finally(() => { running = undefined; });

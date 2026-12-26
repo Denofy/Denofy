@@ -20,6 +20,7 @@ ok() { printf '\nOK: %s\n' "$1"; }
 version() { basename "$(readlink /opt/denofy/current)"; }
 expect() { [ "$1" = "$2" ] || { echo "Expected $2 but got $1"; exit 1; }; }
 gone() { [ ! -e "$1" ] || { echo "$1 is still there"; exit 1; }; }
+has_database() { [ "$(cd / && setpriv --reuid=postgres --regid=postgres --init-groups psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'denofy'")" = 1 ]; }
 health() { curl -fsS http://127.0.0.1:8000/health | grep -q '"ok":true'; }
 wait_for() { # wait_for <text in the status file>
   for _ in $(seq 120); do ! grep -q "$1" /var/lib/denofy-update/status.json 2>/dev/null || return 0; sleep 1; done
@@ -34,7 +35,7 @@ const [root, dir] = process.argv.slice(2), { build, listIn, newKeys, sign } = aw
 const change = (file, from, to) => { const old = readFileSync(file, "utf8"), text = old.replace(from, () => to); if (text === old) throw new Error(`${file} looks different than expected`); writeFileSync(file, text); };
 for (const f of listIn("FILES")) cpSync(`${root}/${f}`, `${dir}/broken/${f}`, { recursive: true });
 change(`${dir}/broken/src/migrations.ts`, /\];\s*$/, '  "CREATE TABLE from_the_future (id INTEGER)",\n];\n');
-change(`${dir}/broken/src/main.ts`, /^server\.listen/m, 'process.exit(1);\nserver.listen');
+change(`${dir}/broken/src/serve.ts`, /^server\.listen/m, 'process.exit(1);\nserver.listen');
 for (const [version, from] of [["99.0.1", root], ["99.0.2", `${dir}/broken`]]) {
   const to = `${dir}/site/download/v${version}`;
   mkdirSync(to, { recursive: true });
@@ -51,6 +52,7 @@ first=$(node -p 'require("./package.json").version')
 ADMIN_NAME=Boss ADMIN_EMAIL=boss@mail.example ADMIN_PASSWORD=a-long-test-password sh install.sh --domain forum.example.org --no-caddy --yes
 health; expect "$(version)" "$first"
 expect "$(stat -c '%U %a' /etc/denofy.env)" "root 600"
+grep -q '^DATABASE_URL="postgres://denofy@/denofy?host=/var/run/postgresql"$' /etc/denofy.env; has_database
 expect "$(systemctl show -p User --value denofy)" denofy
 denofy members | grep -q "Boss.*Administrators"
 expect "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/setup)" 404
@@ -75,10 +77,10 @@ denofy settings name | grep -q "Still here"
 ok "a broken version was undone"
 
 sh /opt/denofy/current/uninstall.sh --yes
-gone /opt/denofy; [ -f /var/lib/denofy/forum.db ]; [ -f /etc/denofy.env ]
+gone /opt/denofy; [ -d /var/lib/denofy/backups ]; [ -f /etc/denofy.env ]; has_database
 if systemctl is-active --quiet denofy; then echo "Still running"; exit 1; fi
 sh install.sh --domain forum.example.org --no-caddy --yes
 health; denofy settings name | grep -q "Still here"
 sh /opt/denofy/current/uninstall.sh --yes --delete-data
-gone /var/lib/denofy; gone /etc/denofy.env
+gone /var/lib/denofy; gone /etc/denofy.env; ! has_database || { echo "The database is still there"; exit 1; }
 ok "removed, found again, and removed with all data"

@@ -1,9 +1,10 @@
 /** Messages to many members, and consent to news by email. */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:"; process.env.MAIL_DIR = "unused"; // emails stay in the queue
+process.env.MAIL_DIR = "unused"; // emails stay in the queue
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
@@ -107,7 +108,7 @@ test("Private messages: one conversation each, and a tidy inbox for the sender",
 });
 
 test("Batches, a restart in between, stopping and going on", async () => {
-  db.tx(() => { for (let i = 0; i < 90; i++) db.run("INSERT INTO users (username, username_key, email, pass_hash, group_id, created_at, last_seen_at, email_verified_at, news_at) VALUES (?1, ?1, ?1 || '@x.example', 'x', 2, 1, 1, 1, 1)", `many${i}`); });
+  db.tx(() => { for (let i = 0; i < 90; i++) db.run("INSERT INTO users (username, username_key, email, pass_hash, group_id, created_at, last_seen_at, email_verified_at, news_at) VALUES (?1, ?1, ?2, 'x', 2, 1, 1, 1, 1)", `many${i}`, `many${i}@x.example`); });
   const id = await make(news); await admin.post(`/admin/mailings/${id}/send`);
   const t = Date.now() + 100 * 3600_000; saveSettings({ mailingRate: "600" });
   L.sendDue(t); assert.equal(queue().length, 10, "a tenth of an hour's worth per minute"); L.sendDue(t + 5000); assert.equal(queue().length, 10, "not faster than allowed");
@@ -123,9 +124,9 @@ test("Batches, a restart in between, stopping and going on", async () => {
 
 test("If handing over fails, the member is not counted as reached", async () => {
   const id = await make({ ...news, way: "message", kind: "notice" }); await admin.post(`/admin/mailings/${id}/send`);
-  db.exec("CREATE TEMP TRIGGER broken BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  db.exec("ALTER TABLE messages RENAME TO messages_gone");
   assert.throws(() => L.sendDue()); assert.equal(L.progress(id).sent, 0); assert.equal(db.value("SELECT COUNT(*) FROM conversations WHERE mailing_id = ?", id), 0);
-  db.exec("DROP TRIGGER broken"); all(id); assert.equal(L.progress(id).waiting, 0);
+  db.exec("ALTER TABLE messages_gone RENAME TO messages"); all(id); assert.equal(L.progress(id).waiting, 0);
 });
 
 test("Export and deletion", async () => {

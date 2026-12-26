@@ -253,7 +253,7 @@ const maySolve = (c: Ctx, t: Row) => P.maySolve(c.access, t);
 
 export function postUrl(c: Ctx, p: Row, t: Row, date = byDate(c)): string {
   const votes = P.hasAnswers(c.access, t), best = votes && !date;
-  const before: number = best ? db.value(`SELECT n - 1 FROM (SELECT p.id, row_number() OVER (ORDER BY ${F.bestOrder(t)}) n FROM posts p WHERE p.topic_id = ?${shown(c, t)}) WHERE id = ?`, t.id, p.id) ?? 0
+  const before: number = best ? db.value(`SELECT n - 1 FROM (SELECT p.id, row_number() OVER (ORDER BY ${F.bestOrder(t)}) n FROM posts p WHERE p.topic_id = ?${shown(c, t)}) x WHERE id = ?`, t.id, p.id) ?? 0
     : db.value(`SELECT COUNT(*) FROM posts p WHERE topic_id = ? AND id < ?${shown(c, t)}`, t.id, p.id);
   const page = Math.floor(before / config.postsPerPage) + 1, q = [...(votes && date ? ["order=date"] : []), ...(page > 1 ? [`page=${page}`] : [])];
   return `${url("topic", t.id, t.title)}${q.length ? "?" + q.join("&") : ""}#p${p.id}`;
@@ -354,10 +354,11 @@ function quoteOf(c: Ctx, id: number, topicId: number): string {
 
 /** Reads posts of a topic together with everything shown beside them. `where` starts with AND. */
 function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number, number: (p: Row, i: number) => number, order = "p.id") {
+  const chosen = idList(db.all(`SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY ${order} LIMIT ? OFFSET ?`, t.id, limit, offset).map((p) => p.id));
   const posts = db.all(
     `SELECT p.*, u.username, u.avatar_at, u.title, u.bio, u.see_profile, u.post_count, u.created_at joined_at, u.last_seen_at > ${Date.now() - 10 * MIN} AND ${seesOnlineSql(c.access)} online, g.is_staff, g.name group_name
      FROM posts p JOIN users u ON u.id = p.user_id JOIN groups g ON g.id = u.group_id
-     WHERE p.id IN (SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY ${order} LIMIT ? OFFSET ?) ORDER BY ${order}`, t.id, limit, offset);
+     WHERE p.id IN ${chosen} ORDER BY ${order}`);
   const ids = posts.map((p) => p.id as number), from = Math.min(...ids, Infinity), to = Math.max(...ids, 0);
   const blocked = c.user ? F.blockedBy(c.user.id) : new Set<number>();
   const reactions = new Map<number, Row[]>();

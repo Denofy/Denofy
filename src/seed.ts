@@ -37,7 +37,7 @@ const wood = node("forum", "Wood", "Furniture, carving and anything that makes s
 const tools = node("forum", "Tools", "Buying, maintaining, repairing", wood, 1);
 const elec = node("forum", "Electronics", "Soldering, microcontrollers, troubleshooting", work, 2);
 for (const [n, sign] of [[news, "megaphone"], [hello, "hello"], [team, "key"], [wood, "tree"], [tools, "wrench"], [elec, "chip"]] as const) db.run("UPDATE nodes SET icon = ? WHERE id = ?", sign, n);
-db.run("INSERT OR REPLACE INTO settings VALUES ('newsForum', ?)", String(news));
+db.put("settings", ["key"], { key: "newsForum", value: String(news) });
 db.run("UPDATE groups SET color = CASE WHEN is_admin = 1 THEN 1 ELSE 5 END WHERE is_staff = 1 OR is_admin = 1");
 const perm = (n: number, g: number, ...r: number[]) => db.run("INSERT INTO permissions VALUES (?, ?, ?, ?, ?, ?)", n, g, ...r);
 perm(news, 1, 1, 0, 0, 0); perm(news, 2, 1, 0, 1, 0);

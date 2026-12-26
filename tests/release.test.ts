@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -19,7 +20,7 @@ const web = createServer((q, r) => {
 });
 await new Promise<void>((ok) => web.listen(0, "127.0.0.1", ok));
 const base = `http://127.0.0.1:${(web.address() as AddressInfo).port}/releases`;
-Object.assign(process.env, { FORUM_DB: join(dir, "forum.db"), RELEASES_URL: base, RELEASE_KEY: key, PRIVATE_NETWORK: "1", UPDATE_DIR: shared, FORUM_OWN: own });
+Object.assign(process.env, { RELEASES_URL: base, RELEASE_KEY: key, PRIVATE_NETWORK: "1", UPDATE_DIR: shared, FORUM_OWN: own });
 for (const d of ["extensions/copy-code", "extensions/extra", "themes/mine", "languages"]) mkdirSync(join(own, d), { recursive: true });
 writeFileSync(join(own, "extensions/extra/extension.json"), '{ "denofy": 1, "name": "Extra" }');
 writeFileSync(join(own, "extensions/extra/index.ts"), 'import { html, type Extension } from "../../src/extension.ts";\nexport default { setup(api) { api.block("home.top", () => html`<p>EXTRA IS HERE</p>`); } } satisfies Extension;\n');

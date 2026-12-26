@@ -24,8 +24,10 @@ export function releaseFiles(root = ROOT): string[] {
     if (statSync(join(root, path)).isDirectory()) for (const f of readdirSync(join(root, path))) add(`${path}/${f}`);
     else out.push(path);
   };
+  if (!existsSync(join(root, "node_modules/pg"))) throw new Error("The packages are missing. Run: npm ci");
   for (const f of [...listIn("FILES").filter((f) => !own.includes(f)), ...bundled]) add(f);
-  return out.filter((f) => !/(^|\/)\.DS_Store$/.test(f)).sort();
+  // Types are only for whoever changes the source code
+  return out.filter((f) => !/(^|\/)\.DS_Store$|^node_modules\/(\.|@types\/|undici-types\/)|\.d\.[cm]?ts$|\.map$/.test(f)).sort();
 }
 
 /** One file of a .tar, always with the same owner, rights and time, so that everybody gets the same archive from the same source code. */
@@ -33,7 +35,7 @@ function record(path: string, data: Buffer, exec: boolean, time: number): Buffer
   const h = Buffer.alloc(512), put = (s: string, at: number) => h.write(s, at, "latin1");
   let name = path, prefix = "";
   if (name.length > 100) { const i = path.lastIndexOf("/", 154); prefix = path.slice(0, i); name = path.slice(i + 1); }
-  if (!name || name.length > 100 || prefix.length > 155 || !/^[A-Za-z0-9._/-]+$/.test(path)) throw new Error(`This name doesn't work in an archive: ${path}`);
+  if (!name || name.length > 100 || prefix.length > 155 || !/^[A-Za-z0-9._@/-]+$/.test(path)) throw new Error(`This name doesn't work in an archive: ${path}`);
   const octal = (n: number, size: number) => n.toString(8).padStart(size - 1, "0") + "\0";
   put(name, 0); put(octal(exec ? 0o755 : 0o644, 8), 100); put(octal(0, 8), 108); put(octal(0, 8), 116); put(octal(data.length, 12), 124); put(octal(time, 12), 136);
   put("        ", 148); put("0", 156); put("ustar\0" + "00", 257); put(prefix, 345);

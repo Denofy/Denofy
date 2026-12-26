@@ -20,11 +20,11 @@ function fits(f: Filter): string {
     ...(f.minPosts ? [`u.post_count >= ${n(f.minPosts)}`] : []), ...(f.maxPosts !== null ? [`u.post_count <= ${n(f.maxPosts)}`] : [])].join(" AND ");
 }
 /** An email needs a confirmed address, and news need the member's consent on top. */
-const reachable = (m: Row) => m.way === "message" ? "1" : m.kind === "news" ? "u.email_verified_at IS NOT NULL AND u.news_at IS NOT NULL" : "u.email_verified_at IS NOT NULL";
+const reachable = (m: Row) => m.way === "message" ? "1 = 1" : m.kind === "news" ? "u.email_verified_at IS NOT NULL AND u.news_at IS NOT NULL" : "u.email_verified_at IS NOT NULL";
 export interface Count { fit: number; get: number; unconfirmed: number; noConsent: number }
 export function count(m: Row): Count {
-  const r = db.get(`SELECT COUNT(*) fit, COALESCE(SUM(${reachable(m)}), 0) get, COALESCE(SUM(u.email_verified_at IS NULL), 0) unconfirmed, COALESCE(SUM(u.email_verified_at IS NOT NULL AND u.news_at IS NULL), 0) no FROM users u WHERE ${fits(filterOf(m))}`, Date.now(), m.by_id)!;
-  return { fit: r.fit, get: r.get, unconfirmed: m.way === "email" ? r.unconfirmed : 0, noConsent: m.way === "email" && m.kind === "news" ? r.no : 0 };
+  const r = db.get(`SELECT COUNT(*) fit, COUNT(CASE WHEN ${reachable(m)} THEN 1 END) wanted, COUNT(CASE WHEN u.email_verified_at IS NULL THEN 1 END) unconfirmed, COUNT(CASE WHEN u.email_verified_at IS NOT NULL AND u.news_at IS NULL THEN 1 END) no FROM users u WHERE ${fits(filterOf(m))}`, Date.now(), m.by_id)!;
+  return { fit: r.fit, get: r.wanted, unconfirmed: m.way === "email" ? r.unconfirmed : 0, noConsent: m.way === "email" && m.kind === "news" ? r.no : 0 };
 }
 export const mailing = (id: number) => db.get("SELECT m.*, u.username FROM mailings m JOIN users u ON u.id = m.by_id WHERE m.id = ?", id);
 export const mailings = () => db.all("SELECT m.*, u.username, (SELECT COUNT(*) FROM mailing_people p WHERE p.mailing_id = m.id) people, (SELECT COUNT(*) FROM mailing_people p WHERE p.mailing_id = m.id AND p.state = 1) sent FROM mailings m JOIN users u ON u.id = m.by_id ORDER BY m.id DESC LIMIT 100");
@@ -90,5 +90,5 @@ export function sendDue(now = Date.now()) {
 /* ---------- Consent ---------- */
 
 /** News by email are only for members who asked for them. The time is kept as proof. */
-export const setNews = (userId: number, on: boolean) => db.run("UPDATE users SET news_at = CASE WHEN ? THEN COALESCE(news_at, ?) END WHERE id = ?", on ? 1 : 0, Date.now(), userId);
+export const setNews = (userId: number, on: boolean) => db.run("UPDATE users SET news_at = CASE WHEN ? = 1 THEN COALESCE(news_at, ?) END WHERE id = ?", on ? 1 : 0, Date.now(), userId);
 export const offersNews = () => mailEnabled && settings().news === "1";

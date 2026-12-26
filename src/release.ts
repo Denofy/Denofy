@@ -100,7 +100,7 @@ export function readArchive(gz: Uint8Array, top: string, max = MAX_UNPACKED): En
     const type = text(156, 1) || "0", size = number(124, 12), prefix = text(345, 155), full = (prefix ? `${prefix}/` : "") + text(0, 100);
     if (type !== "0" && type !== "5") throw no(`type ${JSON.stringify(type)}: ${JSON.stringify(full)}`);
     const parts = (type === "5" ? full.replace(/\/$/, "") : full).split("/");
-    if (parts[0] !== top || parts.some((p) => !/^[A-Za-z0-9._-]+$/.test(p) || p === "." || p === "..")) throw no(JSON.stringify(full));
+    if (parts[0] !== top || parts.some((p) => !/^[A-Za-z0-9._@-]+$/.test(p) || p === "." || p === "..")) throw no(JSON.stringify(full));
     const path = parts.slice(1).join("/"), key = path.toLowerCase();
     if (type === "5") { if (size) throw no(full); }
     else {

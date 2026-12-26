@@ -29,4 +29,4 @@ export function rename(u: Row, name: string, byId: number | null = null) {
   });
 }
 /** Gives a name free again and forgets that the member had it, however often. */
-export const release = (userId: number, id: number) => db.run("DELETE FROM old_names WHERE user_id = ?1 AND name_key = (SELECT name_key FROM old_names WHERE id = ?2 AND user_id = ?1)", userId, id).changes > 0;
+export const release = (userId: number, id: number) => db.run("DELETE FROM old_names WHERE user_id = ? AND name_key = ?", userId, db.value("SELECT name_key FROM old_names WHERE id = ? AND user_id = ?", id, userId) ?? "").changes > 0;

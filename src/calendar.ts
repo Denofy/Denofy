@@ -170,7 +170,7 @@ export function answer(d: Date1, userId: number, what: Answer | ""): string {
     const e = d.event;
     if (!what) { db.run("DELETE FROM event_answers WHERE event_id = ? AND day = ? AND user_id = ?", e.id, d.day, userId); return ""; }
     if (what === "yes" && e.seats && db.value("SELECT COUNT(*) FROM event_answers WHERE event_id = ? AND day = ? AND answer = 'yes' AND user_id <> ?", e.id, d.day, userId) >= e.seats) return "All places are taken.";
-    db.run(`INSERT INTO event_answers VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET answer = excluded.answer, created_at = excluded.created_at`, e.id, d.day, userId, what, Date.now(), Number(moment(d.from) - Date.now() < SOON));
+    db.run(`INSERT INTO event_answers VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (event_id, day, user_id) DO UPDATE SET answer = excluded.answer, created_at = excluded.created_at`, e.id, d.day, userId, what, Date.now(), Number(moment(d.from) - Date.now() < SOON));
     return "";
   });
 }

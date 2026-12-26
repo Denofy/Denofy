@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 
-const files = readdirSync("tests").filter((f) => f.endsWith(".test.ts")).sort(), rights = ["net", "read", "write", "env", "run", "sys=hostname,ca"].map((r) => `--allow-${r}`);
+const files = readdirSync("tests").filter((f) => f.endsWith(".test.ts")).sort(), rights = ["net", "read", "write", "env", "run", "sys=hostname,ca,uid,osRelease,homedir,userInfo"].map((r) => `--allow-${r}`);
 let failed = 0;
 async function next(): Promise<void> {
   const file = files.shift();

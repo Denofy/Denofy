@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -5,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, listen } from "./browser.ts";
 
-Object.assign(process.env, { FORUM_DB: ":memory:", FORUM_FILES: mkdtempSync(join(tmpdir(), "denofy-permissions-")), GUEST_LIMIT: "0" });
+Object.assign(process.env, { FORUM_FILES: mkdtempSync(join(tmpdir(), "denofy-permissions-")), GUEST_LIMIT: "0" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");

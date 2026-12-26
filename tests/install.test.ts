@@ -1,3 +1,4 @@
+import { another } from "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -6,10 +7,10 @@ import { createServer, type Server } from "node:http";
 import { createServer as tcp, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { build, newKeys, ROOT, sign } from "../tools/release.ts";
 import { VERSION } from "../src/config.ts";
+import { connect } from "../src/db-driver.ts";
 import { Browser, usePort } from "./browser.ts";
 
 /**
@@ -22,6 +23,8 @@ const { pem, key } = newKeys(), [a, b, c] = VERSION.split(".").map(Number), v = 
 const app = join(P, "opt/denofy"), shared = join(P, "var/lib/denofy-update"), data = join(P, "var/lib/denofy"), envFile = join(P, "etc/denofy.env");
 const [uid, gid] = root || skip ? [65534, 65534] : [process.getuid?.() ?? 0, process.getgid?.() ?? 0];
 let web: Server, port = 0, env: Record<string, string> = {}, folder = "";
+/** Where the forum has its database. The installer takes it from the environment. */
+let DATABASE_URL = process.env.DATABASE_URL!;
 const run = (cmd: string, args: string[], more = {}) => new Promise<{ code: number; out: string }>((ok) => {
   const p = spawn(cmd, args, { env: { ...env, ...more }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
@@ -30,14 +33,13 @@ const run = (cmd: string, args: string[], more = {}) => new Promise<{ code: numb
 });
 /** The installer creates the first account from these. */
 let account: Record<string, string> = {};
-const install = (...args: string[]) => run("sh", [join(folder, "install.sh"), "--prefix", P, "--user", spawnSync("id", ["-un", String(uid)], { encoding: "utf8" }).stdout.trim(), "--yes", ...args], account);
+const install = (...args: string[]) => run("sh", [join(folder, "install.sh"), "--prefix", P, "--user", spawnSync("id", ["-un", String(uid)], { encoding: "utf8" }).stdout.trim(), "--yes", ...args], { DATABASE_URL, ...account });
 const denofy = (...args: string[]) => run(join(P, "usr/local/bin/denofy"), args);
 /** What the path unit does once the request is there. */
 const service = () => { const [bin, ...rest] = /^ExecStart=(.*)$/m.exec(readFileSync(join(P, "etc/systemd/system/denofy-update.service"), "utf8"))![1].split(" "); return run(bin, rest); };
 const status = () => JSON.parse(readFileSync(join(shared, "status.json"), "utf8"));
 const current = () => JSON.parse(readFileSync(join(app, "current/package.json"), "utf8")).version;
-const db = <T>(fn: (d: DatabaseSync) => T): T => { const d = new DatabaseSync(join(data, "forum.db")); try { return fn(d); } finally { d.close(); } };
-const step = () => db((d) => Number(Object.values(d.prepare("PRAGMA user_version").get()!)[0]));
+const step = async (): Promise<number> => { const d = await connect(DATABASE_URL); try { return (await d.query("SELECT version FROM schema_version")).rows[0].version; } finally { await d.close(); } };
 const healthy = async () => { try { return (await fetch(`http://127.0.0.1:${port}/health`)).ok; } catch { return false; } };
 
 /** Publishes a version on the pretended server. `change` may alter the source code first. */
@@ -89,16 +91,16 @@ test("install.sh sets up a forum from its source code", { skip }, async () => {
   assert.equal(current(), VERSION);
   assert.equal(statSync(envFile).mode & 0o777, 0o600);
   assert.equal(statSync(data).mode & 0o777, 0o700);
+  const kept = readFileSync(envFile, "utf8"); assert.ok(kept.includes(`DATABASE_URL="${DATABASE_URL}"\nDATA_DIR="${data}"\n`), kept);
   assert.match(readFileSync(envFile, "utf8"), /^BASE_URL="https:\/\/forum\.example\.org"$[\s\S]*^TRUST_PROXY=1$/m);
   if (root) {
     // The forum can neither change its program nor what the administration shows about updates
     for (const f of [app, join(app, "current/"), join(app, "current/src/main.ts"), join(app, "own"), join(app, "own/extensions"), envFile, shared]) assert.equal(statSync(f).uid, 0, f);
-    assert.equal(statSync(join(data, "forum.db")).uid, uid);
+    assert.equal(statSync(data).uid, uid);
     const w = spawnSync("sh", ["-c", `for f in "${app}/current/src/main.ts" "${app}/own/extensions/x" "${shared}/status.json" "${app}/x"; do (echo x >> "$f") 2>/dev/null && echo "$f"; done; echo x > "${shared}/inbox/try" && rm "${shared}/inbox/try" && echo fine`], { uid, gid, encoding: "utf8" });
     assert.equal(w.stdout, "fine\n");
   }
   assert.equal((await new Browser().get("/setup")).status, 404, "nobody else can become the first administrator");
-  assert.equal(statSync(join(data, "forum.db")).mode & 0o077, 0);
   assert.equal((await admin.post("/login", { name: "Boss", password: PW })).status, 303);
   assert.match((await denofy("members")).out, /Boss/);
 });
@@ -145,16 +147,16 @@ test("An update keeps accounts, logins, settings and own extensions", { skip }, 
 
 /** Gets as far as changing the database, then never answers. */
 const broken = (dir: string) => {
-  const m = join(dir, "src/migrations.ts"), main = join(dir, "src/main.ts");
+  const m = join(dir, "src/migrations.ts"), main = join(dir, "src/serve.ts");
   writeFileSync(m, readFileSync(m, "utf8").replace(/\];\s*$/, '  "CREATE TABLE from_the_future (id INTEGER)",\n];\n'));
   writeFileSync(main, readFileSync(main, "utf8").replace(/^server\.listen/m, 'console.log("I give up");\nprocess.exit(1);\nserver.listen'));
 };
 test("If the new version doesn't start, program and database go back", { skip }, async () => {
   publish(v(2), broken);
-  const before = step(), r = await denofy("update", "--yes");
+  const before = await step(), r = await denofy("update", "--yes");
   assert.equal(r.code, 1);
   assert.match(r.out, /the old one is back[\s\S]*I give up/);
-  assert.deepEqual([current(), step(), status().state, status().reason], [v(1), before, "failed", "start"]);
+  assert.deepEqual([current(), await step(), status().state, status().reason], [v(1), before, "failed", "start"]);
   assert.equal(await healthy(), true);
   const page = (await admin.get("/admin/system")).text; // still logged in
   assert.match(page, /The new version didn&#39;t start, so the old one is back|The new version didn't start, so the old one is back/);
@@ -170,14 +172,14 @@ test("A version that can't even be loaded doesn't stop the forum", { skip }, asy
 });
 test("After a power cut in the middle, the old version comes back", { skip }, async () => {
   publish(v(2), broken);
-  const before = step(), p = spawn(join(app, "current/node/bin/node"), ["--disable-warning=ExperimentalWarning", join(app, "current/server/update.ts"), "--yes"], { env, stdio: "ignore" });
+  const before = await step(), p = spawn(join(app, "current/node/bin/node"), ["--disable-warning=ExperimentalWarning", join(app, "current/server/update.ts"), "--yes"], { env, stdio: "ignore" });
   while (readlinkSync(join(app, "current")) !== `releases/${v(2)}`) await wait(20);
-  while (step() === before) await wait(20);
+  while (await step() === before) await wait(20);
   p.kill("SIGKILL");
   await run("systemctl", ["stop", "denofy"]);
   assert.ok(existsSync(join(app, "update-pending.json")) && existsSync(join(app, "update.lock")));
   await service(); // starts with the server
-  assert.deepEqual([current(), step(), status().state, status().reason], [v(1), before, "failed", "interrupted"]);
+  assert.deepEqual([current(), await step(), status().state, status().reason], [v(1), before, "failed", "interrupted"]);
   assert.equal(await healthy(), true);
   assert.ok(!existsSync(join(app, "update-pending.json")) && !existsSync(join(app, "update.lock")));
 });
@@ -226,7 +228,7 @@ test("uninstall.sh keeps the data unless told otherwise, and install.sh finds it
   const un = join(ROOT, "uninstall.sh");
   assert.equal((await run("sh", [un, "--prefix", P, "--yes"])).code, 0);
   assert.ok(!existsSync(join(app, "current")) && !existsSync(join(P, "etc/systemd/system/denofy.service")));
-  assert.ok(existsSync(join(data, "forum.db")) && existsSync(envFile) && existsSync(join(app, "own/extensions/mine")));
+  assert.ok(existsSync(join(data, "backups")) && existsSync(envFile) && existsSync(join(app, "own/extensions/mine")));
   publish(v(5));
   const r = await install("--release"); // this time the signed release
   assert.equal(r.code, 0, r.out);
@@ -237,8 +239,10 @@ test("uninstall.sh keeps the data unless told otherwise, and install.sh finds it
 test("Without an existing forum, install.sh downloads the signed release", { skip }, async () => {
   assert.equal((await run("sh", [join(ROOT, "uninstall.sh"), "--prefix", P, "--yes", "--delete-data"])).code, 0);
   assert.ok(!existsSync(data) && !existsSync(envFile) && !existsSync(app));
+  assert.ok(await step(), "the database on another server stays");
+  DATABASE_URL = await another();
   const alone = join(base, "install.sh"); cpSync(join(ROOT, "install.sh"), alone);
-  const get = (more = {}) => run("sh", [alone, "--prefix", P, "--user", spawnSync("id", ["-un", String(uid)], { encoding: "utf8" }).stdout.trim(), "--yes", "--domain", "forum.example.org", "--port", String(port), "--no-caddy"], more);
+  const get = (more = {}) => run("sh", [alone, "--prefix", P, "--user", spawnSync("id", ["-un", String(uid)], { encoding: "utf8" }).stdout.trim(), "--yes", "--domain", "forum.example.org", "--port", String(port), "--no-caddy"], { DATABASE_URL, ...more });
   const unsigned = await get({ RELEASE_KEY: "" });
   assert.equal(unsigned.code, 1); assert.match(unsigned.out, /aren't signed yet/); assert.equal(existsSync(app), false);
   const forged = await get({ RELEASE_KEY: newKeys().key });
