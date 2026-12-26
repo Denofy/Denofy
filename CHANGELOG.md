@@ -43,6 +43,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **The editor shows the finished text.** Typing `**bold**` or `- list` formats at once. Posts are still stored as Markdown, and the plain field is one click away
 - **Suggestions while typing** `@name` and `:emoji:`
 - **Members:** a card with the most important facts when pointing at a name, choices for every kind of notification (here, by email, on the device), and privacy settings for the profile, being online and private messages. Everybody's choices about emails stay as they were
+- **Animated profile pictures:** members can upload GIFs, up to 2 MB and 1024 × 1024 pixels. They stay animated
 - **Names** can be changed by administrators, and by members if you allow it under **Admin → General**. Old names stay reserved
 - **Filters** for the topics of a forum: last post, author, unanswered or solved, order
 - **Menu at the top or at the left**, whatever the theme has: **Admin → Style**. What doesn't fit at the top is under “More”
