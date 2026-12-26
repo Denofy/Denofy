@@ -45,6 +45,7 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/permissions/copy", label: "Copy permissions" },
     { href: "/admin/permissions", label: "Explain a permission", area: ["forums", "members"] },
     { href: "/admin/labels", label: "Labels" },
+    { href: "/admin/reactions", label: "Reactions" },
     { href: "/admin/feeds", label: "Feeds", area: FULL },
   ] },
   { area: "members", label: "Members", icon: "people", pages: [

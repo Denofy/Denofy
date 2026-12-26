@@ -412,13 +412,14 @@ if (topicForm) {
     if (area) store.set(draftKey(area.dataset.draft), area.value || title.value ? JSON.stringify({ body: area.value, title: title.value, at: Date.now() }) : "");
     location.href = `/new-topic?forum=${e.target.value}`;
   });
-  const at = topicForm.elements.at;
-  if (at) {
-    const zone = (d) => { topicForm.elements.tz.value = d.getTimezoneOffset(); };
-    topicForm.querySelector("label[for=f-at]").textContent = tr("Publish at (your local time)");
-    if (at.value) { const d = new Date(at.value + "Z"); zone(d); at.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
-    at.addEventListener("input", () => { if (at.value) zone(new Date(at.value)); });
-  }
+}
+
+/* Times for publishing: people think in their own time zone */
+for (const at of $$("input[type=datetime-local][name=at]")) {
+  const zone = (d) => { at.form.elements.tz.value = d.getTimezoneOffset(); };
+  at.form.querySelector("label[for=f-at]").textContent = tr("Publish at (your local time)");
+  if (at.value) { const d = new Date(at.value + "Z"); zone(d); at.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+  at.addEventListener("input", () => { if (at.value) zone(new Date(at.value)); });
 }
 
 /* Avatar and cover: crop in the browser, which also strips metadata */

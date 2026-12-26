@@ -69,6 +69,8 @@ const defaults = {
   pictureCache: "500",
   pictureSecret: "",
   mailingRate: "600",
+  /** The reactions as JSON, see forum.ts. Empty = the usual ones. */
+  reactions: "",
   /** Hide a post after this many reports from regular members. 0 = off. */
   hideReports: "3",
   /** Ask a spam database at sign-up: 0 = no, hold = review the posts of hits, refuse. */

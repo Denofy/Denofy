@@ -17,6 +17,7 @@ import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { place, pushed, wants } from "./notices.ts";
 import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
+import { plural } from "./util.ts";
 
 export const REACTIONS: Record<string, { label: string; icon: string }> = {
   thanks: { label: "Thanks", icon: "🙏" },
@@ -25,6 +26,13 @@ export const REACTIONS: Record<string, { label: string; icon: string }> = {
   haha: { label: "Haha", icon: "😄" },
   hmm: { label: "Hmm", icon: "🤔" },
 };
+export interface Reaction { key: string; label: string; icon: string; on: boolean }
+/** The reactions of this forum in their order. Those that are turned off still show up where somebody used them. */
+export function reactions(): Reaction[] {
+  const own = settings().reactions;
+  return own ? JSON.parse(own) : Object.entries(REACTIONS).map(([key, r]) => ({ key, ...r, on: true }));
+}
+export const isReaction = (key: string) => reactions().some((r) => r.key === key && r.on);
 
 /** Finds members by an earlier name, too. */
 export const lookupUser = (name: string) =>
@@ -178,7 +186,7 @@ export function outsideLinks(body: string): string[] {
   });
 }
 
-export interface PollInput { question: string; options: string[]; multi: boolean; days: number }
+export interface PollInput { question: string; options: string[]; multi: boolean; days: number; /** With several answers: at most this many. */ most?: number; change?: boolean; names?: boolean; later?: boolean }
 /** More would only be noise. */
 export const MAX_LABELS = 3;
 export interface TopicExtras { labelIds?: number[]; pending?: boolean; poll?: PollInput; summary?: string; values?: Values; attached?: Attached }
@@ -211,7 +219,7 @@ export function createTopic(forumId: number, userId: number, title: string, body
     refreshTopic(id); refreshForum(forumId); refreshUser(userId);
     follow(userId, id, true); markRead(userId, id, p.id);
     if (x.poll) {
-      db.run("INSERT INTO polls VALUES (?, ?, ?, ?)", id, filterText(x.poll.question), x.poll.multi ? 1 : 0, x.poll.days ? now + x.poll.days * 86400_000 : null);
+      db.run("INSERT INTO polls (topic_id, question, multi, closes_at, most, change, names, later) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, filterText(x.poll.question), x.poll.multi ? 1 : 0, x.poll.days ? now + x.poll.days * 86400_000 : null, x.poll.multi ? x.poll.most ?? 0 : 0, Number(!!x.poll.change), Number(!!x.poll.names), Number(!!x.poll.later));
       for (const o of x.poll.options) db.run("INSERT INTO poll_options (topic_id, text) VALUES (?, ?)", id, filterText(o));
     }
     if (!pending) announce({ id, forum_id: forumId }, p.id, userId, p);
@@ -366,7 +374,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE topic_reads SET last_post_id = MIN(last_post_id, (SELECT r.last_post_id FROM topic_reads r WHERE r.topic_id = ?1 AND r.user_id = topic_reads.user_id)) WHERE topic_id = ?2 AND user_id IN (SELECT user_id FROM topic_reads WHERE topic_id = ?1)", from.id, to.id);
     for (const t of ["follows", "topic_reads"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, from.id);
     if (db.get("SELECT 1 FROM polls WHERE topic_id = ?", from.id) && !db.get("SELECT 1 FROM polls WHERE topic_id = ?", to.id)) {
-      db.run("INSERT INTO polls SELECT ?, question, multi, closes_at FROM polls WHERE topic_id = ?", to.id, from.id);
+      db.run("INSERT INTO polls (topic_id, question, multi, closes_at, most, change, names, later) SELECT ?, question, multi, closes_at, most, change, names, later FROM polls WHERE topic_id = ?", to.id, from.id);
       db.run("UPDATE poll_options SET topic_id = ? WHERE topic_id = ?", to.id, from.id);
       db.run("DELETE FROM polls WHERE topic_id = ?", from.id);
     }
@@ -610,29 +618,34 @@ export const unreadConversations = (userId: number): number =>
 export function checkPoll(p: PollInput): string {
   if (!p.question) return "Give the poll a question.";
   if (p.options.length < 2 || p.options.length > 12) return "A poll needs 2 to 12 different answers.";
+  if (p.multi && p.most && (p.most < 2 || p.most > p.options.length)) return "Allow at least 2 answers, and not more than there are.";
   return "";
 }
-export interface Poll { question: string; multi: boolean; closesAt: number | null; closed: boolean; voters: number; mine: Set<number>; options: Row[] }
+export interface Poll { question: string; multi: boolean; most: number; change: boolean; names: boolean; later: boolean; closesAt: number | null; closed: boolean; voters: number; mine: Set<number>; options: Row[] }
 export function poll(topicId: number, userId = 0): Poll | undefined {
   const p = db.get("SELECT * FROM polls WHERE topic_id = ?", topicId);
   if (!p) return undefined;
   const votes = db.all("SELECT v.* FROM poll_votes v JOIN poll_options o ON o.id = v.option_id WHERE o.topic_id = ?", topicId);
   return {
-    question: p.question, multi: !!p.multi, closesAt: p.closes_at, closed: !!p.closes_at && p.closes_at < Date.now(),
+    question: p.question, multi: !!p.multi, most: p.multi ? p.most : 1, change: !!p.change, names: !!p.names, later: !!p.later, closesAt: p.closes_at, closed: !!p.closes_at && p.closes_at < Date.now(),
     voters: new Set(votes.map((v) => v.user_id)).size,
     mine: new Set(votes.filter((v) => v.user_id === userId).map((v) => v.option_id)),
     options: db.all("SELECT * FROM poll_options WHERE topic_id = ? ORDER BY id", topicId).map((o) => ({ ...o, votes: votes.filter((v) => v.option_id === o.id).length })),
   };
 }
-/** Returns an error message or an empty string. A vote cannot be changed. */
+/** Who voted for what. Only for polls that say so before anybody votes. */
+export const voters = (topicId: number) => db.all("SELECT v.option_id, u.id, u.username FROM poll_votes v JOIN poll_options o ON o.id = v.option_id JOIN polls p ON p.topic_id = o.topic_id AND p.names = 1 JOIN users u ON u.id = v.user_id WHERE o.topic_id = ? ORDER BY u.username_key", topicId);
+/** Returns an error message or an empty string. A vote can only be changed where the poll allows it. */
 export function vote(topicId: number, userId: number, optionIds: number[]): string {
   return db.tx(() => {
     const p = poll(topicId, userId);
     if (!p) return "This poll doesn't exist.";
     if (p.closed) return "This poll has ended.";
-    if (p.mine.size) return "You have already voted.";
+    if (p.mine.size && !p.change) return "You have already voted.";
     const valid = [...new Set(optionIds)].filter((id) => p.options.some((o) => o.id === id));
     if (!valid.length || (!p.multi && valid.length > 1)) return p.multi ? "Choose at least one answer." : "Choose one answer.";
+    if (p.most && valid.length > p.most) return tr`Choose at most ${plural(p.most, "answer", "answers")}.`;
+    for (const o of p.options) db.run("DELETE FROM poll_votes WHERE option_id = ? AND user_id = ?", o.id, userId);
     for (const id of valid) db.run("INSERT INTO poll_votes VALUES (?, ?)", id, userId);
     return "";
   });

@@ -42,6 +42,9 @@ export const mayDelete = (a: Access, p: Row, t: Row) => p.id !== t.first_post_id
 export const mayVote = (a: Access, t: Row) => mayReply(a, t) && a.fine("vote", t.forum_id);
 export const maySolve = (a: Access, t: Row) => !!a.user && a.allows("write") && !t.deleted_at && !inArea(a, t) && (a.user.id === t.user_id || a.can("moderate", t.forum_id));
 
+/** Team members mark what they write in the name of the forum. Whoever moderates there can take the mark away. */
+export const mayMakeOfficial = (a: Access, p: Row, t: Row) => !!a.user && a.isStaff && a.allows("write") && !inArea(a, t) && p.id !== t.first_post_id && !p.deleted_at && !t.deleted_at && (p.official ? p.user_id === a.user.id || a.can("moderate", t.forum_id) : p.user_id === a.user.id);
+
 /** Forums for questions, where answers can get votes. */
 export const hasAnswers = (a: Access, t: Row) => { const n = a.nodes.get(t.forum_id); return !!n?.answers && !n.kind; };
 /** Nobody votes for their own answer. There are only votes for, none against: who thinks an answer is wrong helps more by saying why. */

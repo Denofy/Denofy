@@ -6,10 +6,11 @@ import { db, type Row } from "../db.ts";
 import { countFile } from "../attached.ts";
 import * as D from "../drafts.ts";
 import * as files from "../files.ts";
-import { logAction, similar } from "../forum.ts";
+import { checkBody, logAction, similar } from "../forum.ts";
+import { filesRefused } from "../posting.ts";
 import { HOUR, Limiter, MIN, fmt, fullDate, plural, url } from "../util.ts";
-import { layout, problem, when } from "../views/layout.ts";
-import { topicForm } from "./forums.ts";
+import { editor, layout, problem, when } from "../views/layout.ts";
+import { inTime, NOT_THEN, readTime, timeField, topicForm } from "./forums.ts";
 
 /* ---------- Files ---------- */
 
@@ -127,9 +128,9 @@ get("/drafts", (c) => {
   const u = c.need();
   const list = D.drafts(u.id), later = D.scheduled(u.id);
   return c.html(layout(c, { title: tr("Drafts"), narrow: true, body: html`<h1>Drafts</h1><p>Texts are saved while you type and are there on all your devices. After 90 days they are deleted.</p>
-    ${later.length > 0 && html`<h2>Scheduled topics</h2>${later.map((s) => html`<article class="panel form"><h3>${s.title}</h3><p class="hint">In ${s.forum}, ${fullDate(s.publish_at)} (server time)</p>${problem(s.error)}
+    ${later.length > 0 && html`<h2>Scheduled topics and replies</h2>${later.map((s) => html`<article class="panel form"><h3>${s.topic_id ? tr`Reply to ${s.topic}` : s.title}</h3><p class="hint">In ${s.forum}, ${fullDate(s.publish_at)} (server time)</p>${problem(s.error)}
       <div class="row"><a class="btn quiet" href="/scheduled/${s.id}">Edit</a><form method="post" action="/scheduled/${s.id}/publish"><button class="btn quiet">Publish now</button></form>
-      <form method="post" action="/scheduled/${s.id}/delete" data-confirm="Delete “${s.title}”?"><button class="btn danger">Delete</button></form></div></article>`)}<h2>Drafts</h2>`}
+      <form method="post" action="/scheduled/${s.id}/delete" data-confirm="Delete “${s.topic_id ? s.topic : s.title}”?"><button class="btn danger">Delete</button></form></div></article>`)}<h2>Drafts</h2>`}
     ${list.length ? list.map((d) => { const [name, link] = origin(c, d.key); return html`<article class="panel form">${later.length ? html`<h3>${d.title || name}</h3>` : html`<h2>${d.title || name}</h2>`}<p class="hint">${d.title && `${name}, `}${when(d.updated_at)}</p><p class="pre">${d.body.slice(0, 300)}${d.body.length > 300 && "…"}</p>
       <div class="row">${link && html`<a class="btn quiet" href="${link}">Keep writing</a>`}<form method="post" action="/drafts/delete" data-confirm="Delete this draft?"><input type="hidden" name="key" value="${d.key}"><button class="btn danger">Delete</button></form></div></article>`; }) : html`<p class="empty panel">No drafts.</p>`}` }));
 });
@@ -141,15 +142,26 @@ post("/drafts/delete", async (c) => {
 /* ---------- Scheduled topics ---------- */
 
 const mine = (c: Ctx) => { const s = D.oneScheduled(c.need().id, c.id); if (!s) throw notFound(); return s; };
+const replyForm = (c: Ctx, s: Row, error = "") => layout(c, { title: tr("Scheduled reply"), narrow: true, body: html`<h1>Scheduled reply</h1>${problem(error)}<form method="post" action="/scheduled/${s.id}" class="panel form"><p>In <a href="/topic/${s.topic_id}">${db.value("SELECT title FROM topics WHERE id = ?", s.topic_id)}</a></p>
+  ${editor(s.body, "", tr("Your reply"))}${timeField(s.publish_at)}<div class="row"><button class="btn">Save</button><a class="btn quiet" href="/drafts">Cancel</a></div></form>` });
+post("/scheduled/:id", async (c) => {
+  const s = mine(c), t = db.get("SELECT * FROM topics WHERE id = ?", s.topic_id);
+  if (!t) throw notFound();
+  const f = await c.form(), body = f.text("body"), at = readTime(f), error = checkBody(body) || filesRefused(c.access, body, t.forum_id) || (inTime(at) ? "" : NOT_THEN);
+  if (error) return c.html(replyForm(c, { ...s, body, publish_at: at || s.publish_at }, error), 422);
+  db.run("UPDATE scheduled SET body = ?, publish_at = ?, error = '' WHERE id = ?", body, at, s.id);
+  return c.redirect("/drafts", "Saved.");
+});
 get("/scheduled/:id", (c) => {
   const s = mine(c), x = D.extrasOf(s);
-  return c.html(topicForm(c, { forum: s.forum_id, title: s.title, body: s.body, labels: x.labelIds, question: x.poll?.question, options: x.poll?.options.join("\n"), multi: x.poll?.multi, days: x.poll?.days, at: s.publish_at, scheduled: s.id, summary: x.summary, values: x.values, attached: x.attached }));
+  if (s.topic_id) return c.html(replyForm(c, s));
+  return c.html(topicForm(c, { forum: s.forum_id, title: s.title, body: s.body, labels: x.labelIds, question: x.poll?.question, options: x.poll?.options.join("\n"), multi: x.poll?.multi, most: x.poll?.most, change: x.poll?.change, names: x.poll?.names, later: x.poll?.later, days: x.poll?.days, at: s.publish_at, scheduled: s.id, summary: x.summary, values: x.values, attached: x.attached }));
 });
 post("/scheduled/:id/publish", (c) => {
-  const id = D.publish(mine(c));
-  return id ? c.redirect(`/topic/${id}`, "Published.") : c.redirect("/drafts");
+  const s = mine(c), reply = !!s.topic_id, id = D.publish(s);
+  return id ? c.redirect(`/${reply ? "post" : "topic"}/${id}`, "Published.") : c.redirect("/drafts");
 });
-post("/scheduled/:id/delete", (c) => { db.run("DELETE FROM scheduled WHERE id = ?", mine(c).id); return c.redirect("/drafts", "Scheduled topic deleted."); });
+post("/scheduled/:id/delete", (c) => { db.run("DELETE FROM scheduled WHERE id = ?", mine(c).id); return c.redirect("/drafts", "Deleted."); });
 
 get("/api/similar", (c) => {
   c.need();

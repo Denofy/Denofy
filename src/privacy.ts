@@ -24,7 +24,7 @@ export function exportUser(u: Row) {
       .map((p) => ({ post_id: p.id, ...(p.name ? { version: p.name, link: p.link } : {}), ...(p.stars ? { stars: p.stars } : {}), files: itemsOf(p.id).map((f) => ({ name: f.name, caption: f.note })) })),
     messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
     drafts: db.all("SELECT key, title, body, updated_at FROM drafts WHERE user_id = ?", u.id).map((d) => ({ ...d, updated_at: iso(d.updated_at) })),
-    scheduled_topics: db.all("SELECT title, body, publish_at FROM scheduled WHERE user_id = ?", u.id).map((d) => ({ ...d, publish_at: iso(d.publish_at) })),
+    scheduled_topics: db.all("SELECT s.title, t.title reply_to, s.body, s.publish_at FROM scheduled s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.user_id = ?", u.id).map((d) => ({ ...d, publish_at: iso(d.publish_at) })),
     files: dated(db.all("SELECT * FROM files WHERE user_id = ? AND big_id IS NULL ORDER BY id", u.id).map((f) => ({ name: f.name, size: f.size, address: files.href(f), created_at: f.created_at }))),
     reactions: dated(db.all("SELECT post_id, type, created_at FROM reactions WHERE user_id = ?", u.id)),
     votes: db.all("SELECT p.question, o.text answer FROM poll_votes v JOIN poll_options o ON o.id = v.option_id JOIN polls p ON p.topic_id = o.topic_id WHERE v.user_id = ?", u.id),

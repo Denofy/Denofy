@@ -257,7 +257,7 @@ const reacted = (c: Ctx, type: string) => {
   const u = c.needConfirmed(), { p, t } = postOr404(c), old = db.value("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", p.id, u.id) ?? "";
   if (p.user_id === u.id || p.deleted_at) throw forbidden("You can't react to this post.");
   if (type && !c.access.fine("react", t.forum_id)) throw forbidden("You can't react in this forum.");
-  if (type && !Object.hasOwn(F.REACTIONS, type)) throw new HttpError(422, `Unknown reaction. Possible are ${Object.keys(F.REACTIONS).join(", ")}.`);
+  if (type && type !== old && !F.isReaction(type)) throw new HttpError(422, `Unknown reaction. Possible are ${F.reactions().filter((r) => r.on).map((r) => r.key).join(", ")}.`);
   if (old !== type) F.react(p, u.id, type || old);
   return postRow(c, p.id);
 };

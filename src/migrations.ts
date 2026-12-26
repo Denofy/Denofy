@@ -865,4 +865,14 @@ export const migrations: string[] = [
   CREATE INDEX event_answers_user ON event_answers(user_id);
   CREATE INDEX event_answers_due ON event_answers(day) WHERE answer = 'yes' AND reminded = 0;
   `,
+  /* 21: polls, official answers, scheduled replies */
+  `
+  ALTER TABLE polls ADD COLUMN most INTEGER NOT NULL DEFAULT 0; -- how many answers somebody may choose, 0 = all of them
+  ALTER TABLE polls ADD COLUMN change INTEGER NOT NULL DEFAULT 0; -- votes can be changed until the end
+  ALTER TABLE polls ADD COLUMN names INTEGER NOT NULL DEFAULT 0; -- everybody sees who voted for what
+  ALTER TABLE polls ADD COLUMN later INTEGER NOT NULL DEFAULT 0; -- results only after voting, or at the end
+  ALTER TABLE posts ADD COLUMN official INTEGER NOT NULL DEFAULT 0; -- the team speaks for the forum here
+  CREATE INDEX posts_official ON posts(topic_id) WHERE official = 1;
+  ALTER TABLE scheduled ADD COLUMN topic_id INTEGER REFERENCES topics(id) ON DELETE CASCADE; -- a reply to this topic instead of a new one
+  `,
 ];

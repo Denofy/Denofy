@@ -563,3 +563,9 @@ th.pick, td.pick { display: table-cell; width: 34px; padding-right: 0; } .pick i
 }
 /* The bin */
 .bin-text { max-height: 9em; overflow: auto; } .msg-acts { display: flex; gap: 10px; font-size: .85rem; }
+
+/* Official answers, polls with rules, tables to fill in */
+.post.official { border-color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+.poll .plainly { padding-left: 20px; list-style: disc; } .poll .plainly li { display: list-item; margin-bottom: 6px; }
+.poll li details { grid-column: 1 / -1; font-size: .9rem; } .poll li summary { cursor: pointer; color: var(--soft); width: fit-content; } .poll li details p { margin: 4px 0 0; }
+.inputs :is(th, td) { padding: 6px 8px; vertical-align: middle; } .inputs input:not([type="checkbox"]) { width: 100%; min-width: 64px; margin: 0; } .inputs td:nth-child(3) input { min-width: 140px; }
