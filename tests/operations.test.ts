@@ -17,7 +17,7 @@ const { backup, dailyBackup } = await import("../src/backup.ts");
 const files = await import("../src/backup-files.ts");
 const { migrations } = await import("../src/migrations.ts");
 const { connect } = await import("../src/db-driver.ts");
-const { ASIDE, columnsOf, stepOf, runScript } = await import("../src/tables.ts");
+const { ASIDE, columnsOf, stepOf, runScript, VERSION_TABLE } = await import("../src/tables.ts");
 const { load } = await import("../src/load.ts");
 const { errors, expireErrors } = await import("../src/errors.ts");
 const { network, state } = await import("../src/guard.ts");
@@ -217,7 +217,7 @@ test("Restoring stops halfway: the old forum is still there", async (t) => {
 
 test("Updates: a copy is made first, and newer databases are refused", async () => {
   const url = await another(), d = await connect(url), kind = d.dialect.kind;
-  await runScript(d, "CREATE TABLE schema_version (version INTEGER PRIMARY KEY); INSERT INTO schema_version VALUES (1)");
+  await runScript(d, `${VERSION_TABLE}; INSERT INTO schema_version (version) VALUES (1)`);
   await runScript(d, stepOf(0, kind)); await runScript(d, "INSERT INTO settings VALUES ('name', 'Old forum')");
   const r = run("make-backup.ts", [], { DATABASE_URL: url });
   assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /copy of the old one/);
@@ -227,6 +227,15 @@ test("Updates: a copy is made first, and newer databases are refused", async () 
   // An old backup becomes a new forum
   assert.equal(run("restore.ts", [copy.path], { DATABASE_URL: url }).status, 0);
   assert.equal((await d.query("SELECT version FROM schema_version")).rows[0].version, migrations.length);
-  await d.query("UPDATE schema_version SET version = 999"); await d.close();
+  // A newer version made a table and then gave up
+  await runScript(d, "CREATE TABLE from_the_future (id INTEGER); INSERT INTO from_the_future VALUES (7)");
+  await d.query("UPDATE schema_version SET version = 999, made = made || ' from_the_future'");
   assert.match(run("make-backup.ts", [], { DATABASE_URL: url }).stderr, /newer version/);
+  // The old one takes its place back, and keeps a copy of what was there
+  const back = run("restore.ts", [copy.path], { DATABASE_URL: url }); assert.equal(back.status, 0, back.stderr);
+  assert.equal((await d.query("SELECT version FROM schema_version")).rows[0].version, migrations.length);
+  assert.ok(!(await columnsOf(d)).has("from_the_future"));
+  const last = files.list().filter((f) => f.note.startsWith("before-restore")).map((f) => unpacked(f.path)).find((l) => JSON.parse(l[0]).schema === 999);
+  assert.ok(last?.some((l) => l.includes("from_the_future")));
+  await d.close();
 });

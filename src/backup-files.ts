@@ -92,7 +92,7 @@ export async function save(note = "", dir = config.backupDir, url = config.datab
   rmSync(temp, { force: true });
   try {
     await pipeline(Readable.from((async function* () { for await (const l of lines(url)) yield l + "\n"; })()), createGzip(), createWriteStream(temp, { mode: 0o600 }));
-    await verify(temp);
+    await verify(temp, true);
     renameSync(temp, path);
   } finally { rmSync(temp, { force: true }); }
   return path;
@@ -122,13 +122,13 @@ async function* read(path: string): AsyncGenerator<any> {
     }
   } finally { file.destroy(); text.destroy(); }
 }
-/** The parts of a backup. Throws if it is damaged, but only when it gets there: check it first. */
-export async function open(path: string): Promise<{ head: Head; parts: () => AsyncGenerator<Part> }> {
+/** The parts of a backup. Throws if it is damaged, but only when it gets there: check it first. `newer`: also from a newer version, to look at but not to restore. */
+export async function open(path: string, newer = false): Promise<{ head: Head; parts: () => AsyncGenerator<Part> }> {
   if (!existsSync(path)) throw new Error(`${path} doesn't exist.`);
   let head: Head | undefined;
   try { for await (const x of read(path)) { head = x; break; } } catch { /* said below */ }
   if (head?.denofy !== "backup" || !head.schema) throw new Error("This is not a backup of Denofy.");
-  if (head.format > FORMAT || head.schema > migrations.length) throw new Error("This backup comes from a newer version of Denofy. Update first.");
+  if (head.format > FORMAT || (!newer && head.schema > migrations.length)) throw new Error("This backup comes from a newer version of Denofy. Update first.");
   return { head, async *parts() {
     let part: Part | undefined, count = 0, first = true, end = -1;
     try {
@@ -149,4 +149,4 @@ export async function open(path: string): Promise<{ head: Head; parts: () => Asy
   } };
 }
 /** Reads a backup from front to back. Throws if it can't be used. */
-export async function verify(path: string) { for await (const _ of (await open(path)).parts()); }
+export async function verify(path: string, newer = false) { for await (const _ of (await open(path, newer)).parts()); }

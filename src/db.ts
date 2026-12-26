@@ -10,7 +10,7 @@ import { place, type Param, type Result } from "./db-driver.ts";
 import type { Call, Reply } from "./db-thread.ts";
 import type { Kind } from "./dialect.ts";
 import { migrations } from "./migrations.ts";
-import { ASIDE, stepOf, TABLES } from "./tables.ts";
+import { ASIDE, namesUpTo, stepOf, TABLES, VERSION_TABLE } from "./tables.ts";
 
 export type Row = Record<string, any>;
 export class DbError extends Error {
@@ -92,19 +92,19 @@ function migrate() {
   const lock = TABLES[db.kind];
   db.all(lock[0]);
   try {
-    db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)");
+    db.exec(VERSION_TABLE);
     const current: number = db.value("SELECT version FROM schema_version") ?? 0;
     if (current > migrations.length) throw new Error("This database was used with a newer version of Denofy. Update Denofy, or restore an older backup.");
     if (!current) {
       if (db.value(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = '${ASIDE}schema_version' AND table_schema = ${db.kind === "postgres" ? "current_schema()" : "DATABASE()"}`)) throw new Error("Restoring a backup was interrupted. Start it again: npm run restore");
       if (existsSync(config.oldDb)) throw new Error(`There is a forum in ${config.oldDb}, which first has to move to the database server. Start the forum once, that does it. For a new forum, give this file another name.`);
-      db.run("INSERT OR IGNORE INTO schema_version VALUES (0)");
+      db.run("INSERT OR IGNORE INTO schema_version (version) VALUES (0)");
     } else if (current < migrations.length && config.backupDir) {
       console.log(`Updating the database. A copy of the old one is in ${ask({ do: "save", note: `before-update-${current}`, dir: config.backupDir }, Infinity)!.rows[0].path}`);
     }
     for (let v = current; v < migrations.length; v++) {
       // MySQL can't take back changes of tables. If one fails, its number stays, and the message says where.
-      db.tx(() => { db.exec(stepOf(v, db.kind)); db.run("UPDATE schema_version SET version = ?", v + 1); });
+      db.tx(() => { db.run("UPDATE schema_version SET made = ?", namesUpTo(v + 1, db.kind)); db.exec(stepOf(v, db.kind)); db.run("UPDATE schema_version SET version = ?", v + 1); });
     }
   } finally { db.all(lock[1]); }
 }

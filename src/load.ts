@@ -5,7 +5,7 @@ import { config } from "./config.ts";
 import { isSqlite, open, save, type Head, type Part } from "./backup-files.ts";
 import { connect, type Driver, type Param } from "./db-driver.ts";
 import { migrations } from "./migrations.ts";
-import { alone, ASIDE, columnsOf, lost, made, ours, q, references, runScript, stepOf, TABLES, type Column } from "./tables.ts";
+import { alone, ASIDE, columnsOf, lost, made, namesUpTo, ours, q, references, runScript, stepOf, TABLES, VERSION_TABLE, type Column } from "./tables.ts";
 import { wordColumns, wordValues } from "./words.ts";
 
 export interface Source { head: Pick<Head, "schema" | "steps">; parts: () => AsyncIterable<Part>; /** SQLite was less strict: what doesn't fit is left out. */ loose?: boolean; done?: () => void }
@@ -100,7 +100,7 @@ async function tidyUp(d: Driver) {
 /** Builds the tables as they were at the time of the backup, fills them, and brings them up to date. */
 async function fill(d: Driver, source: Source, fresh: boolean, left: Record<string, number>) {
   const { schema, steps } = source.head, kind = d.dialect.kind, pg = kind === "postgres";
-  await runScript(d, "CREATE TABLE schema_version (version INTEGER PRIMARY KEY); INSERT INTO schema_version VALUES (0)");
+  await runScript(d, `${VERSION_TABLE}; INSERT INTO schema_version (version) VALUES (0)`);
   for (let v = 0; v < schema; v++) await runScript(d, stepOf(v, kind));
   for (const s of steps) await runScript(d, s.code);
   const tables = await ours(d);
@@ -143,7 +143,7 @@ async function fill(d: Driver, source: Source, fresh: boolean, left: Record<stri
   // Since the backup, more people have got them than it knows. An administrator decides about the rest
   await d.query("UPDATE mailings SET state = 'stopped' WHERE state = 'sending'");
   for (let v = schema; v < migrations.length; v++) await runScript(d, stepOf(v, kind));
-  await d.query(`UPDATE schema_version SET version = ${migrations.length}`);
+  await d.query(`UPDATE schema_version SET version = ${migrations.length}, made = '${namesUpTo(migrations.length, kind)}'`);
 }
 async function withoutParent(d: Driver, r: Awaited<ReturnType<typeof references>>[number]) {
   const pg = d.dialect.kind === "postgres", other = `(SELECT ${q(r.target)} FROM (SELECT ${q(r.target)} FROM ${q(r.parent)}) y)`, where = `${q(r.column)} IS NOT NULL AND ${q(r.column)} NOT IN ${other}`;

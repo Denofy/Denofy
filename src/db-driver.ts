@@ -65,10 +65,14 @@ async function postgres(url: string): Promise<Driver> {
 async function mysql(url: string): Promise<Driver> {
   const { createConnection } = await import("mysql2/promise");
   const u = new URL(url), ssl = u.searchParams.get("ssl") ?? u.searchParams.get("sslmode");
+  // MySQL 8 encrypts the password with a key it sends first. Somebody between the two could send another one, but not on the same machine
+  const near = u.searchParams.has("socket") || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname), trusting = near || ["1", "true"].includes(u.searchParams.get("allowPublicKeyRetrieval") ?? "");
   const conn = await createConnection({
     host: u.hostname.replace(/^\[|\]$/g, ""), port: Number(u.port) || 3306, ...(u.searchParams.has("socket") ? { socketPath: u.searchParams.get("socket")! } : {}), user: decodeURIComponent(u.username), password: decodeURIComponent(u.password), database: decodeURIComponent(u.pathname.slice(1)),
-    charset: "utf8mb4", connectTimeout: 10_000, enableKeepAlive: true, decimalNumbers: true, supportBigNumbers: false, maxPreparedStatements: 2000,
+    allowPublicKeyRetrieval: trusting, charset: "utf8mb4", connectTimeout: 10_000, enableKeepAlive: true, decimalNumbers: true, supportBigNumbers: false, maxPreparedStatements: 2000,
     ...(ssl && !["0", "false", "disable"].includes(ssl) ? { ssl: { rejectUnauthorized: ssl !== "no-verify" } } : {}),
+  }).catch((e) => {
+    throw e.code !== "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED" ? e : new Error("MySQL wants an encrypted connection for the password. Add ?ssl=1 to DATABASE_URL. If only you can use the network between the forum and the database, for example one of Docker, ?allowPublicKeyRetrieval=true works as well.");
   });
   let lost: (() => void) | undefined;
   conn.on("error", () => lost?.());

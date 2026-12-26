@@ -29,11 +29,16 @@ export async function columnsOf(d: Driver): Promise<Map<string, Column[]>> {
 }
 /** The names of tables in these pieces of SQL. */
 export const made = (list: string[]) => list.flatMap((s) => [...s.matchAll(/^\s*(?:CREATE TABLE (?:IF NOT EXISTS )?|ALTER TABLE "?\w+"? RENAME TO )"?(\w+)"?/gm)].map((m) => m[1]));
+/** Says which step the tables are at, and their names, for older versions. */
+export const VERSION_TABLE = "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, made TEXT)";
+export const namesUpTo = (v: number, kind: Kind): string => [...new Set(made(migrations.slice(0, v).map((_, i) => stepOf(i, kind))))].join(" ");
 /** The tables of the forum and its extensions. There may be others in the same database, which are none of our business. */
 export async function ours(d: Driver, all?: Map<string, Column[]>): Promise<Map<string, Column[]>> {
   all ??= await columnsOf(d);
   if (!all.has("schema_version")) return new Map();
-  const names = new Set(["schema_version", ...made(migrations.map((_, v) => stepOf(v, d.dialect.kind))), ...made((await stepsOf(d, all)).map((s) => s.code))]);
+  // A newer version may have made tables that this one doesn't know
+  const noted: string = all.get("schema_version")!.some((c) => c.name === "made") ? (await d.query("SELECT made FROM schema_version")).rows[0]?.made ?? "" : "";
+  const names = new Set(["schema_version", ...noted.split(" "), ...made(migrations.map((_, v) => stepOf(v, d.dialect.kind))), ...made((await stepsOf(d, all)).map((s) => s.code))]);
   return new Map([...all].filter(([n]) => names.has(n)));
 }
 export const stepsOf = async (d: Driver, all: Map<string, Column[]>): Promise<{ extension: string; code: string }[]> =>
