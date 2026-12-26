@@ -1,6 +1,7 @@
 /** What members show of themselves, and to whom. The team can look past it, and the settings say so. */
 import { type Access } from "./access.ts";
 import { db, type Row } from "./db.ts";
+import { saveSettings, settings } from "./settings.ts";
 
 export type Circle = "all" | "members" | "follow" | "nobody";
 const CIRCLES: Record<Circle, string> = { all: "Everyone", members: "Members", follow: "Members I follow", nobody: "Nobody" };
@@ -20,3 +21,8 @@ export const mayWrite = (a: Access, u: Row) => !!a.user && within(a, u.id, u.may
 /** The same as seesOnline for lists, with the member as `u`. */
 export const seesOnlineSql = (a: Access): string => a.isStaff ? "1" : !a.user ? "u.see_online = 'all'"
   : `(u.see_online IN ('all', 'members') OR u.id = ${Number(a.user.id)} OR (u.see_online = 'follow' AND EXISTS (SELECT 1 FROM watches w WHERE w.user_id = u.id AND w.kind = 'member' AND w.ref = ${Number(a.user.id)} AND w.level = 1)))`;
+/** Once a minute: remembers when the most members were here at the same time. Only the number, not who. */
+export function countOnline(now = Date.now()) {
+  const n: number = db.value("SELECT COUNT(*) FROM users WHERE last_seen_at > ? AND deleted_at IS NULL", now - 10 * 60_000);
+  if (n > Number(settings().onlineMost)) saveSettings({ onlineMost: String(n), onlineMostAt: String(now) });
+}

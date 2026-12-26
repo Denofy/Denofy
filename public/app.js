@@ -28,6 +28,12 @@ document.addEventListener("keydown", (e) => {
   for (const m of $$("details.menu[open]")) { m.open = false; m.querySelector("summary").focus(); }
 });
 
+/* Folded parts of the forum list. The server reads the cookie, so they are closed from the start next time. */
+for (const d of $$("details[data-fold]")) d.addEventListener("toggle", () => {
+  const closed = $$("details[data-fold]:not([open])").map((x) => x.dataset.fold).join(".");
+  document.cookie = `folded=${closed}; Path=/; SameSite=Lax; Max-Age=${closed ? 31536000 : 0}`;
+});
+
 /* Editor. With the finished text on show, public/rich.js takes over and keeps the text field up to date. */
 const writers = new WeakMap(), richOf = (area) => { const w = writers.get(area); return w?.on ? w : null; };
 /** Adds Markdown at the caret, or below everything else. */

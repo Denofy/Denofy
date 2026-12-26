@@ -22,6 +22,7 @@ import * as stops from "./stops.ts";
 import * as updates from "./updates.ts";
 import { expireErrors, logError } from "./errors.ts";
 import { MIN } from "./util.ts";
+import { countOnline } from "./who.ts";
 
 export function startJobs() {
   let counted = 0;
@@ -33,7 +34,7 @@ export function startJobs() {
     try { await dailyBackup(); } catch (e) { logError("Daily backup", e); }
   };
   const soon = async () => {
-    try { if (Date.now() - counted > MIN) { counted = Date.now(); stats.flush(); } } catch (e) { logError("Statistics", e); }
+    try { if (Date.now() - counted > MIN) { counted = Date.now(); stats.flush(); countOnline(); } } catch (e) { logError("Statistics", e); }
     try { drafts.publishDue(); } catch (e) { logError("Scheduled topics", e); }
     try { community.remindDue(); calendar.remindDue(); } catch (e) { logError("Reminders", e); }
     try { mailings.sendDue(); } catch (e) { logError("Messages to members", e); }

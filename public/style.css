@@ -23,7 +23,7 @@
 [hidden] { display: none !important; }
 html { scroll-padding-top: calc(var(--stuck) + 14px); -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--font); }
-.wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+.wrap { max-width: var(--page, 1160px); margin: 0 auto; padding: 0 20px; }
 main { width: 100%; min-height: 70vh; padding-block: 24px 48px !important; }
 main.narrow { max-width: 760px; }
 h1, h2, h3, .brand { font-family: var(--heads); }
@@ -51,9 +51,9 @@ footer.wrap { padding-block: 40px 28px; color: var(--soft); font-size: .9rem; bo
 @media (min-width: 1100px) {
   :root:has([data-layout="side"]) { --stuck: 61px; }
   [data-layout="side"] .top { top: 0; background: var(--top); } [data-layout="side"] .top .wrap { max-width: none; grid-template: "brand find me" 60px / 232px minmax(0, 1fr) auto; padding: 0 24px; }
-  [data-layout="side"] .main { display: none; } [data-layout="side"] .find { justify-self: center; width: 100%; max-width: 440px; } [data-layout="side"] .sub { margin-left: 256px; } [data-layout="side"] .sub .wrap { max-width: 1144px; padding-inline: 32px; }
+  [data-layout="side"] .main { display: none; } [data-layout="side"] .find { justify-self: center; width: 100%; max-width: 440px; } [data-layout="side"] .sub { margin-left: 256px; } [data-layout="side"] .sub .wrap { max-width: var(--page, 1144px); padding-inline: 32px; }
   [data-layout="side"] .frame { display: grid; grid-template-columns: 256px minmax(0, 1fr); }
-  [data-layout="side"] main { max-width: 1144px; padding-inline: 32px; margin: 0 auto; } [data-layout="side"] main.narrow { max-width: 760px; }
+  [data-layout="side"] main { max-width: var(--page, 1144px); padding-inline: 32px; margin: 0 auto; } [data-layout="side"] main.narrow { max-width: 760px; }
   [data-layout="side"] .side { display: block; position: sticky; top: 61px; align-self: start; height: calc(100vh - 61px); overflow-y: auto; padding: 16px 12px 24px; background: var(--sunk); border-right: 1px solid var(--line); scrollbar-width: thin; }
   .sub + .frame .side { margin-top: -41px; }
   [data-layout="side"] footer.wrap { width: auto; margin: 0 0 0 256px; max-width: none; padding-inline: max(32px, calc((100vw - 256px - 1080px) / 2)); }
@@ -569,3 +569,14 @@ th.pick, td.pick { display: table-cell; width: 34px; padding-right: 0; } .pick i
 .poll .plainly { padding-left: 20px; list-style: disc; } .poll .plainly li { display: list-item; margin-bottom: 6px; }
 .poll li details { grid-column: 1 / -1; font-size: .9rem; } .poll li summary { cursor: pointer; color: var(--soft); width: fit-content; } .poll li details p { margin: 4px 0 0; }
 .inputs :is(th, td) { padding: 6px 8px; vertical-align: middle; } .inputs input:not([type="checkbox"]) { width: 100%; min-width: 64px; margin: 0; } .inputs td:nth-child(3) input { min-width: 140px; }
+
+/* Parts of the forum list that fold up, the reader's own picture in lists, light and dark */
+main details.part.part > summary::before { display: none; } .part > summary { cursor: pointer; gap: 8px; } .forums .kids > a:only-child { display: inline-flex; } .totals + .hint { margin: 12px 0 0; }
+.part > summary h2 { margin: 0; font: inherit; letter-spacing: inherit; color: inherit; } .part > summary::after { content: ""; width: 8px; height: 8px; margin: -4px 3px 0 auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); opacity: .75; }
+.part[open] > summary::after { margin-top: 4px; transform: rotate(225deg); } .part:not([open]) > summary { border-bottom: 1px solid var(--line); border-radius: var(--radius); }
+.part > summary .tally { display: none; min-width: 9px; width: 9px; height: 9px; margin: 0; padding: 0; border-radius: 50%; } .part:not([open]) > summary .tally { display: block; }
+.pair { position: relative; display: block; width: fit-content; height: fit-content; } .pair > .av + .av { position: absolute; right: -6px; bottom: -4px; width: 20px; height: 20px; font-size: .5rem; box-shadow: 0 0 0 2px var(--panel); }
+.looks { display: inline-flex; gap: 2px; margin: 0 0 0 auto; padding: 2px; border: 1px solid var(--line); border-radius: 999px; } .looks + .speak { margin-left: 0; }
+.looks button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; } .looks button:hover { color: var(--ink); } .looks button[aria-pressed="true"] { background: var(--wash); color: var(--accent); } .looks .icon { width: 16px; height: 16px; }
+@media (max-width: 480px) { .looks { margin: 0; } }
+@media print { .looks { display: none; } }

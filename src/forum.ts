@@ -456,7 +456,7 @@ export function logAction(userId: number, action: string, target: string, link =
 export function topicList(a: Access, where: string, order: string, limit: number, offset = 0, values: (string | number)[] = []): Row[] {
   const uid = Number(a.user?.id ?? 0);
   const readAll = a.user ? Number(a.user.read_all_id) : Number.MAX_SAFE_INTEGER;
-  return db.all(
+  const list = db.all(
     `SELECT t.*, u.username, u.avatar_at, lu.username last_username, lu.avatar_at last_avatar_at, n.title forum_title, n.icon forum_icon, n.voting, n.kind,
        (SELECT json_group_array(json_object('name', name, 'color', color)) FROM (SELECT l.name, l.color FROM topic_labels x JOIN labels l ON l.id = x.label_id WHERE x.topic_id = t.id ORDER BY l.name)) labels,
        (SELECT COUNT(*) FROM posts p WHERE p.topic_id = t.id AND p.deleted_at IS NULL
@@ -464,6 +464,9 @@ export function topicList(a: Access, where: string, order: string, limit: number
      FROM topics t JOIN users u ON u.id = t.user_id JOIN users lu ON lu.id = t.last_user_id JOIN nodes n ON n.id = t.forum_id
      LEFT JOIN topic_reads r ON r.topic_id = t.id AND r.user_id = ${uid}
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...values, limit, offset);
+  // Where the reader has replied, their own picture stands next to the one who started
+  if (uid) for (const t of list) if (t.user_id !== uid && db.get("SELECT 1 FROM posts WHERE topic_id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1", t.id, uid)) t.me = { id: uid, username: a.user!.username, avatar_at: a.user!.avatar_at };
+  return list;
 }
 export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND ${a.topics}`;
 /** The same without what a member has muted. */

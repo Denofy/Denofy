@@ -9,7 +9,7 @@ import { type Access, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
 import { Limiter, HOUR, fmt, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, layout, pager, problem, tally, topicRows, userLink, when } from "../views/layout.ts";
+import { avatar, editor, field, layout, pager, problem, select, tally, topicRows, userLink, when } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import { dropDraft } from "../drafts.ts";
@@ -25,15 +25,17 @@ import * as W from "../who.ts";
 import { formerly, reactionsOf, solutionsOf } from "./members.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
+const SORTS: Record<string, [label: string, sql: string]> = { "": ["Most posts", "u.post_count DESC, u.id"], new: ["Newest", "u.id DESC"], name: ["By name", "u.username_key"] };
 get("/members", (c) => {
+  const sort = Object.hasOwn(SORTS, c.q("sort")) ? c.q("sort") : "";
   const q = c.q("name").slice(0, 40);
   const like = `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
   const total: number = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND username_key LIKE ? ESCAPE '\\'", like);
   const list = db.all(
     `SELECT u.*, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id
-     WHERE u.deleted_at IS NULL AND username_key LIKE ? ESCAPE '\\' ORDER BY post_count DESC, u.id LIMIT 30 OFFSET ?`, like, (c.page - 1) * 30);
+     WHERE u.deleted_at IS NULL AND username_key LIKE ? ESCAPE '\\' ORDER BY ${SORTS[sort][1]} LIMIT 30 OFFSET ?`, like, (c.page - 1) * 30);
   return c.html(layout(c, { title: tr("Members"), body: html`<h1>Members</h1>${peopleTabs(c)}
-    <form class="panel form inline">${field({ label: tr("Name"), name: "name", type: "search", value: q })}<button class="btn">Search</button></form>
+    <form class="panel form inline">${field({ label: tr("Name"), name: "name", type: "search", value: q })}${select(tr("Order"), "sort", Object.entries(SORTS).map(([k, [label]]): [string, string] => [k, tr(label)]), sort)}<button class="btn">Search</button></form>
     ${list.length ? html`<ul class="people panel">${list.map((u) => html`<li>${avatar(u as any)}<p>${userLink(u.id, u.username)}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}
       <span>${plural(u.post_count, "post", "posts")}, joined ${shortDate(u.created_at)}</span></p></li>`)}</ul>` : html`<p class="empty panel">Nobody found.</p>`}
     ${pager(c, c.page, Math.ceil(total / 30))}` }));

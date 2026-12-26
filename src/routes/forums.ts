@@ -8,7 +8,7 @@ import { config } from "../config.ts";
 import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, goneTag, feedLink, forumSign, hue, icon, labelTag, forumsAt, layout, pager, problem, select, themeOf, topicRows, userLink, when, type Crumb } from "../views/layout.ts";
+import { avatar, editor, field, goneTag, feedLink, forumSign, hue, icon, labelTag, forumsAt, layout, pager, problem, select, topicRows, userLink, when, type Crumb } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as A from "../areas.ts";
 import { areaList, around, blogHead, comments, extraFields, facts, filterForm, filterOf, readExtras, readingTime, type Extras } from "./areas.ts";
@@ -24,13 +24,13 @@ import { isNewcomer, support, watchMenu, welcome } from "./community.ts";
 import * as C from "../community.ts";
 import { block, emit } from "../hooks.ts";
 import { symbol } from "../icons.ts";
-import { asset, layoutOf } from "../style.ts";
-import { theme } from "../themes.ts";
+import { asset } from "../style.ts";
 import { dropDraft, schedule, scheduleReply } from "../drafts.ts";
 import { ofPost } from "../files.ts";
 import { MAX_ANSWER, sentFor } from "../questions.ts";
 import { stopped as stopFor, stopText } from "../stops.ts";
 import { seesOnlineSql, seesProfile } from "../who.ts";
+import { homeSide } from "../views/side.ts";
 import { filteredTopics, sameList, topicFilter, topicFilterForm } from "./filter.ts";
 import { guest, pictureOf, plain, shorten, topicMeta } from "../seo.ts";
 
@@ -82,31 +82,24 @@ export function forumOverview(c: Ctx): Raw {
   const sections = all.filter((n) => n.type === "category").map((n) => ({ n, forums: visible(n.id) })).filter((x) => x.forums.length), top = visible(null);
   // Magazine, gallery and the like are in the menu already, so the forums come first
   const loose = top.filter((n) => !n.menu), areas = top.filter((n) => n.menu);
-  return html`${loose.length > 0 && html`<section class="block"><h2 class="cap">Forums</h2>${forumRows(c, loose, unread)}</section>`}
-      ${sections.map(({ n, forums }) => html`<section class="block"><h2 class="cap">${n.title}</h2>${forumRows(c, forums, unread)}</section>`)}
-      ${areas.length > 0 && html`<section class="block"><h2 class="cap">More to discover</h2>${forumRows(c, areas, unread)}</section>`}
+  // Which ones are folded up is up to the reader. The script keeps it in a cookie, so nothing jumps when the page loads
+  const folded = c.cookie("folded").split("."), part = (key: string, title: string, list: Row[]) => html`<details class="block part" data-fold="${key}"${!folded.includes(key) && raw(" open")}><summary class="cap"><h2>${title}</h2>${list.some((n) => unread.has(n.id)) && html`<span class="tally" title="${tr("New posts")}"><span class="sr">New posts</span></span>`}</summary>${forumRows(c, list, unread)}</details>`;
+  return html`${loose.length > 0 && part("loose", tr("Forums"), loose)}
+      ${sections.map(({ n, forums }) => part(String(n.id), n.title, forums))}
+      ${areas.length > 0 && part("more", tr("More to discover"), areas)}
       ${!top.length && !sections.length && html`<p class="empty panel">There are no forums here yet.${c.access.areas.has("forums") && html` <a href="/admin/forums">Create the first forum</a>`}</p>`}`;
 }
 /** The first page of the site, or /forums if an own page is there. */
 export function home(c: Ctx) {
   if (needsSetup()) return c.redirect("/setup");
   const s = settings();
-  const active = F.topicList(c.access, F.wantedTopics(c.access), "t.last_post_id DESC", 6);
-  const seen = db.all(`SELECT u.id, u.username, u.avatar_at, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.last_seen_at > ? AND ${seesOnlineSql(c.access)} ORDER BY g.is_staff DESC, u.last_seen_at DESC LIMIT 40`, Date.now() - 10 * MIN);
-  const team = seen.filter((u) => u.is_staff), online = seen.filter((u) => !u.is_staff), banner = asset("banner");
-  const sum = (what: string) => [...c.access.nodes.values()].filter((n) => c.access.can("view", n.id) && !n.private_topics).reduce((a, n) => a + n[what], 0);
-  const members: number = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL");
+  const banner = asset("banner"), side = homeSide(c);
   return c.html(layout(c, { title: s.name, meta: { description: tr(s.tagline), feed: { href: "/feed", title: tr("New topics") },
     data: [{ "@context": "https://schema.org", "@type": "WebSite", name: s.name, url: config.siteUrl + "/" }] }, body: html`
     <div class="intro${banner ? " hero" : ""}">${banner && html`<img src="${banner}" alt="">`}<div><h1>${tr(s.tagline) || s.name}</h1>${s.bannerText && html`<p>${s.bannerText}</p>`}</div>${c.user ? c.access.forums("topic").length > 0 && html`<a class="btn" href="/new-topic">${icon("plus")}New topic</a>` : s.registration === "1" && html`<a class="btn" href="/register">Join in</a>`}</div>${welcome(c)}${block("home.top", c, {})}
-    <div class="split"><div>${newsTiles(c, Number(s.newsForum))}
+    <div class="${side.s ? "split" : ""}"><div>${newsTiles(c, Number(s.newsForum))}
       ${forumOverview(c)}${block("home.bottom", c, {})}
-    </div><aside aria-label="${tr("Latest activity")}">
-      ${active.length > 0 && html`<section class="panel box"><div class="section"><h2>Latest posts</h2><a href="/new">Show all</a></div><ul class="brief">${active.map((t) => html`<li>${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}<p><a href="/post/${t.last_post_id}">${t.title}</a><span>${t.last_username}, ${when(t.last_post_at)}</span></p></li>`)}</ul></section>`}
-      <section class="panel box"><h2>Our community</h2><dl class="totals">${([["people", tr("Members"), members], ["forums", tr("Topics"), sum("topic_count")], ["replies", tr("Posts"), sum("post_count")]] as const).map(([sign, label, n]) => html`<div>${icon(sign)}<dt>${label}</dt><dd>${fmt(n)}</dd></div>`)}</dl></section>
-      ${team.length > 0 && html`<section class="panel box"><h2>Team online</h2><ul class="brief">${team.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span class="rank">${tr(u.group_name)}</span></p></li>`)}</ul></section>`}
-      <section class="panel box"><h2>Online now</h2><p class="online">${online.length ? online.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr(team.length ? "Nobody else is logged in" : "Nobody is logged in")}</p></section>${block("home.aside", c, {})}${layoutOf(theme(themeOf(c))) === "top" && block("side", c, {})}
-    </aside></div>` }));
+    </div>${side}</div>` }));
 }
 
 get("/new", (c) => {

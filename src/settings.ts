@@ -18,6 +18,8 @@ const defaults = {
   corners: "",
   /** Empty = as the theme has it, plain or color. */
   header: "",
+  /** How wide pages get: empty = normal, "wide", or "full" for the whole window. */
+  width: "",
   /** Where the menu is: "top", "side", or empty for the theme's choice. */
   menu: "",
   /** Where the author of a post stands: "flow" = above the text, "column" = beside it, with picture and rank, or empty for the theme's choice. */
@@ -27,6 +29,11 @@ const defaults = {
   bannerText: "",
   /** The latest topics of this forum are shown as tiles on the first page. 0 = none. */
   newsForum: "0",
+  /** What stands beside the forums on the first page, in this order, see views/side.ts. */
+  homeSide: "latest,events,community,team,online",
+  /** Most members who were here at the same time, and when. */
+  onlineMost: "0",
+  onlineMostAt: "0",
   /** An own page as the first page of the site, by number. 0 = the forums. */
   frontPage: "0",
   /** More entries for the menu, one per line: Label | https://… | symbol */

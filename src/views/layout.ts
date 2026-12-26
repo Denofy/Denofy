@@ -114,8 +114,14 @@ function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
       ${list(tr("Help and legal"), [pages.has("rules") && a("/rules", tr("Rules")), a("/contact", tr("Contact")), a("/report", tr("Report illegal content")), pages.has("privacy") && a("/privacy", tr("Privacy")), pages.has("imprint") && a("/imprint", tr("Imprint")), a("/developers", tr("For developers"))])}</nav></div>
     ${block("footer", c, {})}
     <div class="base"><span>© ${new Date().getFullYear()} ${s.name}</span><span>Powered by <a href="https://denofy.com" rel="noopener">Denofy</a>, free software under the MIT License</span>
+    ${theme(themeOf(c)).scheme === "both" && html`<form method="post" action="/look" class="looks"><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}">${Object.entries(LOOKS).map(([k, label]) => html`<button name="look" value="${k}" aria-pressed="${String(lookNow(c) === k)}" title="${tr(label)}" aria-label="${tr("Appearance")}: ${tr(label)}">${icon(k === "auto" ? "device" : k === "light" ? "sun" : "moon")}</button>`)}</form>`}
     ${!c.user && languages.size > 1 && html`<form method="post" action="/language" class="speak"><input type="hidden" name="back" value="${c.path}"><label for="language">Language</label> <select id="language" name="language">${[...languages.values()].map((x) => html`<option value="${x.code}" lang="${x.code}"${x.code === language() && raw(" selected")}>${x.name}</option>`)}</select> <button class="btn quiet small">Change</button></form>`}</div></footer>`;
 }
+
+/** Light, dark or as the device has it. Visitors without an account keep their choice in a cookie. */
+const LOOKS = { auto: "Same as device", light: "Light", dark: "Dark" };
+export const isLook = (s: string) => Object.hasOwn(LOOKS, s);
+const lookNow = (c: Ctx): string => c.user?.theme ?? (isLook(c.cookie("look")) ? c.cookie("look") : "auto");
 
 export function layout(c: Ctx, p: Page): Raw {
   const s = settings();
@@ -146,7 +152,7 @@ export function layout(c: Ctx, p: Page): Raw {
   const talk = TALK.test(c.path) || c.path === forumsAt(c);
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false, only = "") => html`<a href="${x.href}"${only && html` class="${only}"`}${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
-  return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
+  return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${lookNow(c)}" data-size="${u?.font_size ?? "m"}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${p.title === s.name ? p.title : `${p.title} – ${s.name}`}</title>
@@ -244,7 +250,7 @@ export function topicRow(t: Row, withForum = false, choose = false, votes = !!t.
   const fresh = t.new_count > 0;
   const href = url("topic", t.id, t.title) + (fresh ? "?new=1" : ""), last = t.reply_count > 0;
   return html`<li class="topic${fresh ? " fresh" : ""}${t.pinned && !withForum ? " stuck" : ""}${t.deleted_at ? " gone" : ""}">
-    ${avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at })}
+    ${t.me ? html`<span class="pair" title="${tr("You replied here")}">${avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at })}${avatar(t.me, "s")}<span class="sr">You replied here</span></span>` : avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at })}
     <div class="what"><h3>${choose && html`<input type="checkbox" name="topic" value="${t.id}" aria-label="Choose ${t.title}"> `}${labelTags(t)}<a href="${href}">${t.title}</a>${tally(t.new_count)}</h3>
       <p>${t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : ""}${t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : ""}${
         t.solution_id && !t.kind ? html`<span class="tag good">${icon("check")}Solved</span>` : ""}${goneTag(t)}<span class="by">${t.username}, ${when(t.created_at)}</span>
