@@ -14,7 +14,7 @@ import { LEVELS, NEW, REGULAR, nextLevel, trustOf } from "../trust.ts";
 import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { field, layout, pager, problem, select, when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
-import { crumbs, mayChange, mayEdit, postOr404, postUrl, readTime, topicOr404 } from "./forums.ts";
+import { crumbs, mayChange, mayEdit, postOr404, postUrl, readTime, timeField, topicOr404 } from "./forums.ts";
 import { target } from "./moderation.ts";
 
 /* ---------- Many topics at once ---------- */
@@ -283,7 +283,7 @@ const announcePage = (c: Ctx, error = "", text = "") => adminPage(c, tr("Announc
     ${select(tr("Who sees it"), "members", [["0", tr("Everyone")], ["1", tr("Only members who are logged in")]], "0")}
     <fieldset class="pick"><legend>Only for these groups. Without a choice, it is for everyone above</legend>${db.all("SELECT id, name FROM groups ORDER BY id").map((g) => html`<label><input type="checkbox" name="group" value="${g.id}"> ${tr(g.name)}</label>`)}</fieldset>
     ${select(tr("Where"), "place", trPairs(Object.entries(A.PLACES)), "")}${select(tr("Look"), "tone", trPairs(Object.entries(A.TONES)), "")}
-    ${field({ label: tr("Show from (UTC)"), name: "at", type: "datetime-local", hint: tr("Leave empty to show it right away.") })}<input type="hidden" name="tz" value="0">${select(tr("How long"), "days", [[1, plural(1, "day", "days")], [7, plural(7, "day", "days")], [30, plural(30, "day", "days")], [0, tr("Until I delete it")]], 7)}<button class="btn">Publish</button></form>
+    ${timeField(undefined, tr("Leave empty to show it right away."))}${select(tr("How long"), "days", [[1, plural(1, "day", "days")], [7, plural(7, "day", "days")], [30, plural(30, "day", "days")], [0, tr("Until I delete it")]], 7)}<button class="btn">Publish</button></form>
   ${A.all().map((a) => html`<article class="panel form"><div class="note${a.tone && ` ${a.tone}`}"><div class="prose">${raw(a.html)}</div></div><p class="hint">${a.starts_at > Date.now() && html`<b>${tr`Starts ${fullDate(a.starts_at)}`}</b>, `}${a.place && `${tr(A.PLACES[a.place as "home"])}, `}${A.groupsOf(a).length ? A.groupsOf(a).map((id) => tr(db.value("SELECT name FROM groups WHERE id = ?", id) ?? "–")).join(", ") : a.members_only ? tr("Members only") : tr("Everyone")}, ${a.ends_at ? (a.ends_at < Date.now() ? tr`ended ${shortDate(a.ends_at)}` : tr`until ${shortDate(a.ends_at)}`) : tr("no end")}</p>
     <form method="post" action="/admin/announcements/${a.id}/delete"><button class="btn quiet small">Delete</button></form></article>`)}`);
 get("/admin/announcements", (c) => { c.needAdmin(); return c.html(announcePage(c)); });

@@ -54,7 +54,7 @@ We need this data to run the forum for you (Art. 6(1)(b) GDPR) and to keep it sa
 
 ## Cookies
 
-We only use cookies the forum needs: \`sid\` keeps you logged in, \`dev\` recognises your browser so that we can warn you about unknown logins, \`mfa\`, \`trip\` and \`visitor\` are used for some minutes while you log in, \`lang\` and \`closed\` remember the language you chose and the announcements you closed, and \`flash\` shows short messages. There is no tracking and no advertising.
+We only use cookies the forum needs: \`sid\` keeps you logged in, \`dev\` recognises your browser so that we can warn you about unknown logins, \`mfa\`, \`trip\` and \`visitor\` are used for some minutes while you log in, \`lang\`, \`look\`, \`folded\` and \`closed\` remember the language you chose, light or dark, the parts of the first page you folded up and the announcements you closed, \`text\` keeps a reply you wrote before signing up for a day, and \`flash\` shows short messages. There is no tracking and no advertising.
 
 ## Who else gets data
 
@@ -64,7 +64,7 @@ Public posts can be read by everyone and found by search engines. If a post cont
 
 ## How long we keep it
 
-Your account stays until you delete it. You can do that yourself in the settings; your posts then remain without your name unless you choose to remove their text as well. Messages from the contact form and reports without an account are deleted one year after we answered them. Technical error messages are deleted after 30 days. Backups contain earlier versions for up to five weeks.
+Your account stays until you delete it. You can do that yourself in the settings; your posts then remain without your name unless you choose to remove their text as well. Messages from the contact form and reports without an account are deleted one year after we answered them. Technical error messages are deleted after 30 days, and so are notes about failed logins to your account, with time and browser. Backups contain earlier versions for up to five weeks.
 
 ## Your rights
 

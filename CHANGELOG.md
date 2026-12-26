@@ -22,6 +22,18 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Gallery:** albums with captions in the order you like, and a page for every picture
 - **Downloads:** files or links with versions, notes about what is new, ratings, and on request a topic for questions in a forum. You decide whether guests may download
+- **Calendar:** events that can repeat, with places, answers for each day, reminders and files for other calendars. Off until you turn it on under **Admin → Calendar**
+- **Own videos** (MP4 and WebM) play in posts, and pictures open large on top of the page
+- **Write first, sign up afterwards:** visitors can write a reply that waits for a day until they have an account
+- **Bin** for removed topics and posts, to restore them or delete them for good
+- **Merge posts** by the same author, mark a reply as the **official answer**, and publish replies later
+- **Report** private messages and events. The team sees only the reported message. **Leave** a conversation
+- **Reactions** of your own, and **polls** in which votes can be changed, names are visible or results wait
+- **First page:** categories fold up, and you choose what stands beside the forums. Light and dark for everybody at the bottom of the page, the width of the pages under **Admin → Style**, and a list of members to sort
+- **Announcements** for certain groups, pages and times, in four looks
+- **Texts of the interface** can be changed one by one, in every language
+- **Notifications** of new members: you choose what is on from the start
+- **Failed logins** are listed for 30 days, without IP addresses
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
 - All of these use the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
 
@@ -47,6 +59,9 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **Please check**
 
+- Visitors can now write a reply before they sign up. To turn that off: **Admin → Settings**
+- To allow videos in a forum whose list of file types you changed, add `mp4, webm` under **Admin → Settings**, and look at the size limits of your groups
+- Your privacy policy: it should name the cookies `look`, `folded` and `text`, and that failed logins are noted for 30 days. The template for new forums has the words
 - The administration asks for your password again, and after an hour without activity
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
 - Extensions that change the text field of the editor by script: send the event `filled` to it afterwards, so that the finished text follows
