@@ -17,7 +17,7 @@ export const KINDS: NoticeKind[] = [
   { key: "reaction", label: "Reactions to my posts", mail: "reactions" },
   { key: "topic", label: "New topics in forums and labels and from members I follow", mail: "topics" },
   { key: "message", label: "New private messages", mail: "messages", here: false },
-  { key: "reminder", label: "Reminders I set on bookmarks", mail: "reminders" },
+  { key: "reminder", label: "Reminders for bookmarks and for events I take part in", mail: "reminders" },
   { key: "badge", label: "Badges I receive", mail: "badges" },
   { key: "group", label: "Everything else, such as news about my groups and invitations", mail: "groups" },
   { key: "decision", label: "Decisions by the moderators about me", here: false },

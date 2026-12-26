@@ -5,6 +5,7 @@ import * as bin from "./bin.ts";
 import * as drafts from "./drafts.ts";
 import * as files from "./files.ts";
 import { forgetConversations, renderAgain } from "./forum.ts";
+import * as calendar from "./calendar.ts";
 import * as reports from "./reports.ts";
 import * as community from "./community.ts";
 import { pushDue } from "./push.ts";
@@ -34,7 +35,7 @@ export function startJobs() {
   const soon = async () => {
     try { if (Date.now() - counted > MIN) { counted = Date.now(); stats.flush(); } } catch (e) { logError("Statistics", e); }
     try { drafts.publishDue(); } catch (e) { logError("Scheduled topics", e); }
-    try { community.remindDue(); } catch (e) { logError("Reminders", e); }
+    try { community.remindDue(); calendar.remindDue(); } catch (e) { logError("Reminders", e); }
     try { mailings.sendDue(); } catch (e) { logError("Messages to members", e); }
     try { await pushDue(); } catch (e) { logError("Push messages", e); }
     void runJobs();

@@ -168,6 +168,7 @@ export function removeSpammer(u: Row, byId: number) {
     const lonely = db.all("SELECT conversation_id id FROM messages GROUP BY conversation_id HAVING MIN(user_id) = ?1 AND MAX(user_id) = ?1", u.id);
     for (const { id } of lonely) eraseConversation(id);
     db.run("DELETE FROM notifications WHERE actor_id = ?", u.id);
+    db.run("DELETE FROM events WHERE user_id = ?", u.id);
     db.run("UPDATE users SET bio = '', title = '', location = '' WHERE id = ?", u.id);
     ban(u, byId, 0, reason);
   });

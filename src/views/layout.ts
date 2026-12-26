@@ -1,3 +1,4 @@
+import { mayView } from "../calendar.ts";
 import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
 import { asset, barColor, fileLink, layoutOf, postsOf, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
@@ -132,6 +133,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ...inMenu(c.access).filter((x) => x.id !== first?.id).map((x) => ({ href: pageHref(x), label: x.title, sign: x.icon, icon: "dot", on: c.path === pageHref(x) })),
     { href: "/new", label: u ? tr("New") : tr("Latest"), icon: "news", on: ["/new", "/unanswered", "/highlights"].includes(c.path) },
     { href: "/members", label: tr("Members"), icon: "people", on: c.path.startsWith("/member") || c.path === "/groups" },
+    ...(mayView(c.access) ? [{ href: "/calendar", label: tr("Calendar"), sign: "calendar", icon: "dot", on: c.path.startsWith("/calendar") || c.path.startsWith("/event/") }] : []),
     ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
     ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), tool: cases, icon: "shield", on: c.path.startsWith("/mod") }] : []),

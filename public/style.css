@@ -546,3 +546,20 @@ th.pick, td.pick { display: table-cell; width: 34px; padding-right: 0; } .pick i
 .attach li b { display: block; font-size: .88rem; overflow-wrap: anywhere; } .attach li input:not([type]) { margin-top: 5px; width: 100%; } .attach .moves { display: flex; } .attach .drop { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; color: var(--soft); } .attach .drop[hidden] { display: none; }
 @media (max-width: 700px) { .offers li { grid-template-columns: 44px minmax(0, 1fr); padding: 14px; } .offers .face { width: 44px; height: 44px; align-self: start; } .offers .num { grid-column: 2; grid-auto-flow: column; justify-content: start; gap: 16px; } .release { grid-template-columns: minmax(0, 1fr); padding: 18px 16px; } .attach li { grid-template-columns: 56px minmax(0, 1fr); } .attach li img, .attach .kind { width: 56px; height: 42px; } .attach .moves { grid-column: 1 / -1; justify-content: end; } .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 @media (prefers-reduced-motion: reduce) { .wall .pic img, .album img { transition: none; } }
+
+/* Calendar */
+.turn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 14px; } .turn h2 { margin: 0; min-width: 9em; text-align: center; font-size: 1.15rem; }
+.month { width: 100%; border-collapse: collapse; table-layout: fixed; overflow: hidden; } .month th { padding: 8px; color: var(--soft); font-size: .85rem; font-weight: 600; text-align: left; } .month abbr { text-decoration: none; }
+.month td { height: 104px; padding: 6px; border: 1px solid var(--line); vertical-align: top; } .month td.out { background: var(--sunk); } .month td.out .n { opacity: .55; } .month td > p { display: flex; justify-content: space-between; margin: 0 0 4px; font-size: .85rem; } .month .full { display: none; }
+.month .today .n { min-width: 24px; padding: 1px 6px; border-radius: 12px; background: var(--btn); color: var(--btnink); font-weight: 650; text-align: center; } .month .add { width: 24px; border-radius: 6px; color: var(--soft); text-align: center; text-decoration: none; opacity: .6; } .month .add:hover, .month .add:focus-visible { background: var(--wash); color: var(--accent); opacity: 1; }
+.month ul { display: grid; gap: 3px; } .month li a { display: block; overflow: hidden; padding: 2px 6px; border-radius: 5px; background: var(--wash); color: var(--ink); font-size: .82rem; line-height: 1.45; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; } .month li a:hover { text-decoration: underline; } .month time { color: var(--soft); } .month .off a { text-decoration: line-through; opacity: .7; }
+.month + .nothing { display: none; }
+.leaf { display: grid; flex: none; place-content: center; width: 44px; height: 44px; border-radius: var(--small); background: var(--wash); color: var(--soft); font-size: .72rem; line-height: 1.15; text-align: center; } .leaf b { display: block; color: var(--ink); font-size: 1.1rem; }
+.events li { display: flex; gap: 14px; align-items: center; padding: 12px 18px; } .events h3 { margin: 0; font-size: 1rem; } .events h3 a { color: var(--ink); text-decoration: none; } .events h3 a:hover { text-decoration: underline; } .events p { margin: 2px 0 0; color: var(--soft); font-size: .9rem; }
+.event .facts { margin: -20px -20px 18px; border-bottom: 1px solid var(--line); } .who { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 14px; } .who li { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 700px) {
+  .month, .month tbody, .month tr, .month td { display: block; } .month thead, .month td.free, .month td.out { display: none; } .month td { height: auto; padding: 12px 14px; border-width: 0 0 1px; } .month .n { display: none; } .month .full { display: inline; font-weight: 600; } .month .add { display: none; } .month li a { padding: 6px 10px; font-size: .95rem; white-space: normal; }
+  .month + .nothing { display: block; }
+}
+/* The bin */
+.bin-text { max-height: 9em; overflow: auto; } .msg-acts { display: flex; gap: 10px; font-size: .85rem; }

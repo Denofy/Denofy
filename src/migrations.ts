@@ -838,4 +838,31 @@ export const migrations: string[] = [
     left_at INTEGER NOT NULL, PRIMARY KEY (conversation_id, user_id)
   ) WITHOUT ROWID;
   `,
+  /* 20: calendar */
+  `
+  -- Times are what a clock on the wall says ("2027-03-01T19:30", or only the day), in the time zone of the calendar
+  CREATE TABLE events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL, place TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', html TEXT NOT NULL DEFAULT '',
+    starts TEXT NOT NULL, ends TEXT NOT NULL, all_day INTEGER NOT NULL DEFAULT 0,
+    repeats TEXT NOT NULL DEFAULT '' CHECK (repeats IN ('', 'week', 'weeks', 'month', 'year')), repeat_until TEXT NOT NULL DEFAULT '',
+    seats INTEGER NOT NULL DEFAULT 0, -- 0 = as many as like
+    topic_id INTEGER REFERENCES topics(id) ON DELETE SET NULL,
+    cancelled_at INTEGER, created_at INTEGER NOT NULL, edited_at INTEGER
+  );
+  CREATE INDEX events_starts ON events(starts);
+  CREATE INDEX events_user ON events(user_id);
+  CREATE INDEX events_topic ON events(topic_id) WHERE topic_id IS NOT NULL;
+  -- Single days of a repeated event that don't take place
+  CREATE TABLE events_off (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (event_id, day)) WITHOUT ROWID;
+  CREATE TABLE event_answers (
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    day TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    answer TEXT NOT NULL CHECK (answer IN ('yes', 'maybe', 'no')), created_at INTEGER NOT NULL,
+    reminded INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (event_id, day, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX event_answers_user ON event_answers(user_id);
+  CREATE INDEX event_answers_due ON event_answers(day) WHERE answer = 'yes' AND reminded = 0;
+  `,
 ];

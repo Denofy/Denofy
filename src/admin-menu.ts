@@ -58,6 +58,7 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/warnings", label: "Warnings" },
     { href: "/admin/rules", label: "Rules" },
     { href: "/admin/announcements", label: "Announcements" },
+    { href: "/admin/calendar", label: "Calendar" },
   ] },
   { area: FULL, label: "Technology", icon: "wrench", pages: [
     { href: "/admin/pictures", label: "Pictures" },

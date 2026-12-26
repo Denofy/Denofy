@@ -75,6 +75,11 @@ const defaults = {
   spamDb: "0",
   /** Who besides the team may invite others: staff (nobody), regular, members. */
   invites: "staff",
+  /** Who sees the calendar: 0 = nobody, it is off; members, all. And who besides the team adds events: staff (nobody), regular, members. */
+  calendar: "0",
+  calendarAdd: "regular",
+  /** The clock the calendar goes by. */
+  timeZone: "UTC",
   /** Shown to new members on the first page, with a link to the forum for introductions. */
   welcomeText: "Good to have you here. Have a look around, and don't be shy: nobody was born an expert.",
   introForum: "0",
