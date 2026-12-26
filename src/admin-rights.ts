@@ -41,6 +41,26 @@ export function setException(userId: number, place: number, name: AnyRight, valu
   db.run("DELETE FROM member_rights WHERE user_id = ? AND COALESCE(node_id, 0) = ? AND name = ?", userId, place, name);
   if (value !== undefined) db.run("INSERT INTO member_rights (user_id, node_id, name, value) VALUES (?, ?, ?, ?)", userId, place || null, name, value);
 }
+/** Members with exceptions in one place, with what is set for them. */
+export function exceptionsAt(place: number): { id: number; username: string; list: [AnyRight, number][] }[] {
+  const all = new Map<number, { id: number; username: string; list: [AnyRight, number][] }>();
+  for (const r of db.all("SELECT r.name, r.value, u.id, u.username FROM member_rights r JOIN users u ON u.id = r.user_id WHERE COALESCE(r.node_id, 0) = ? ORDER BY u.username_key, r.rowid", place)) {
+    if (!all.has(r.id)) all.set(r.id, { id: r.id, username: r.username, list: [] });
+    all.get(r.id)!.list.push([r.name, r.value]);
+  }
+  return [...all.values()];
+}
+/** What a new forum or category can start with. Everything else is set afterwards. Nothing here gives anybody more. */
+export const STARTS: Record<string, string> = { "": "Everybody, as in the category or forum above", news: "Everybody reads and replies, only the team starts topics", members: "Only members, not guests", team: "Only the team" };
+export function startWith(a: Access, nodeId: number, how: string) {
+  const right: Right | undefined = how === "news" ? "topic" : how === "members" || how === "team" ? "view" : undefined;
+  if (right) for (const g of db.all("SELECT * FROM groups WHERE is_admin = 0 AND is_staff = 0")) {
+    if (how === "members" ? g.id !== GUEST : g.id === GUEST && right !== "view") continue;
+    // Limited administrators must not lock themselves out of what they have just made
+    if (g.id === a.group.id && how === "team") continue;
+    setValue(g.id, nodeId, right, 0);
+  }
+}
 /** A forum or category gives up everything of its own and follows what is above it. Exceptions for members stay. */
 export function takeOver(nodeId: number) {
   db.run("DELETE FROM permissions WHERE node_id = ?", nodeId);

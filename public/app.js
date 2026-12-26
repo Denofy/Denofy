@@ -825,6 +825,14 @@ for (const table of $$("table.inputs")) {
 /* Long forms say that something isn't saved yet */
 for (const bar of $$(".savebar")) bar.closest("form").addEventListener("input", () => { bar.querySelector("[data-unsaved]").hidden = false; });
 
+/* Choosing another group or forum must not lose what was chosen before */
+for (const form of $$("form[data-guard]")) {
+  let open = false;
+  form.addEventListener("input", () => { open = true; });
+  form.addEventListener("submit", (e) => { if (!e.defaultPrevented) open = false; });
+  addEventListener("beforeunload", (e) => { if (open) e.preventDefault(); });
+}
+
 /* The links to the parts of a long page show where one is */
 const jump = document.querySelector(".jump");
 if (jump) {

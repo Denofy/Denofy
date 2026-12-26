@@ -10,7 +10,7 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
 const { Access } = await import("../src/access.ts");
-const { menu, pageAt, addAdminPage, areasAt } = await import("../src/admin-menu.ts");
+const { menu, entryAt, pageAt, addAdminPage, areasAt } = await import("../src/admin-menu.ts");
 const { inLanguage } = await import("../src/i18n.ts");
 const { isLastAdmin } = await import("../src/privacy.ts");
 const { publish, schedule } = await import("../src/drafts.ts");
@@ -109,10 +109,10 @@ test("With two-factor login, the password alone doesn't open it", async () => {
 /* ---------- Menu and search ---------- */
 
 test("Every page of the administration has its place in the menu", async () => {
-  const page = await boss.get("/admin/themes");
-  for (const g of menu()) for (const p of g.pages) { assert.ok(page.text.includes(`href="${p.href}"`), p.href); assert.equal((await boss.get(p.href)).status, 200, p.href); }
+  const page = await boss.get("/admin/themes"), permissions = await boss.get("/admin/permissions");
+  for (const g of menu()) for (const p of g.pages) { assert.ok((p.under ? permissions : page).text.includes(`href="${p.href}`), p.href); assert.equal((await boss.get(p.href)).status, 200, p.href); }
   assert.equal(pageAt("/admin/forums/7/fields")!.page.href, "/admin/forums");
-  assert.equal(pageAt("/admin/permissions/copy")!.page.href, "/admin/permissions/copy");
+  assert.equal(pageAt("/admin/permissions/copy")!.page.href, "/admin/permissions/copy"); assert.equal(entryAt("/admin/permissions/copy")!.href, "/admin/permissions");
   assert.equal(pageAt("/admin/formsomething"), undefined);
   assert.deepEqual(areasAt("/admin/unknown"), ["full"]);
   const undo = addAdminPage("/admin/shop", "My shop");
@@ -124,7 +124,7 @@ test("The search finds fields by label, hint and answer, and leads to them", asy
   assert.ok((await find("menu entries")).some(([h]) => h === "/admin/home#f-menuLinks"));
   assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin/settings#f-spamDb"));
   assert.ok((await find("User-Agent")).some(([h]) => h === "/admin/settings#f-blockedAgents"), "in the hint");
-  assert.ok((await find("permissions of")).some(([h]) => h === "/admin/groups/2/rights"));
+  assert.ok((await find("pin topics")).some(([h]) => h === "/admin/permissions#p-pin"));
   assert.ok((await find("two-factor")).some(([h]) => h === "/admin/members"), "a column of a table");
   assert.ok((await find("two hours nonsense")).length === 0);
   assert.ok((await find("MB per file")).some(([h]) => h.startsWith("/admin/groups/2/limits#")));
@@ -247,7 +247,7 @@ test("Administrators of forums can't open what they can't see", async () => {
   const mod = (g: number) => db.value("SELECT moderate FROM permissions WHERE node_id = ? AND group_id = ?", open, g);
   assert.deepEqual([mod(people), mod(2), mod(3)], [0, 0, 1], "can't be switched on, but what was there stays");
   assert.equal((await lim.post("/admin/permissions/copy", { from: String(open), to: String(team) })).status, 422);
-  assert.match((await lim.get(`/admin/permissions?name=Ben&forum=${team}&right=view`)).text, /Choose a forum/);
+  assert.match((await lim.get(`/admin/permissions/check?name=Ben&forum=${team}&right=view`)).text, /Choose a forum/);
   await lim.post("/admin/forums/new", { type: "forum", title: "By Lim", "r-2-view": "on", "r-2-moderate": "on" });
   const n = db.get("SELECT * FROM nodes WHERE title = 'By Lim'")!;
   assert.deepEqual(Object.values(db.get("SELECT view, moderate FROM permissions WHERE node_id = ? AND group_id = 2", n.id)!), [1, 0]);
@@ -365,7 +365,8 @@ test("Finer rights are set on the pages", async () => {
   await boss.post("/admin/groups/2/rights", { react: "0", minutes: "15" });
   await boss.post(`/admin/forums/${open}/rights`, { "2-react": "1", "3-poll": "0" });
   assert.deepEqual(db.all("SELECT group_id, node_id, name, value FROM fine_rights ORDER BY name, node_id").map((r) => Object.values(r).join()), ["2,,minutes,15", `3,${open},poll,0`, "2,,react,0", `2,${open},react,1`]);
-  assert.match((await boss.get(`/admin/forums/${open}/rights`)).text, /1 setting of its own/);
+  assert.equal((await boss.get(`/admin/forums/${open}/rights`)).location, `/admin/permissions?place=${open}&who=2`);
+  assert.match((await boss.get(`/admin/permissions?place=${open}&who=2`)).text, /name="2-react" value="1" checked/);
   await boss.post("/admin/groups/2/rights", { react: "", minutes: "" }); await boss.post(`/admin/forums/${open}/rights`, { "2-react": "", "3-poll": "" });
   assert.equal(db.value("SELECT COUNT(*) FROM fine_rights"), 0);
   assert.equal((await boss.post("/admin/groups/1/rights", { react: "1" })).status, 404);
@@ -404,8 +405,8 @@ test("The explanation always agrees with what really happens", async () => {
   assert.match(text("Ben", open, "reply").why, /banned/); db.run("UPDATE users SET banned_at = NULL WHERE username = 'Ben'");
   saveSettings({ approval: "10" }); assert.match(text("Anna", open, "reply").why, /wait for a moderator/); saveSettings({ approval: "0" });
   only({ minutes: 60 }); assert.match(text("Anna", open, "edit").why, /Only for 1 hour/); only({});
-  const page = await boss.get(`/admin/permissions?name=anna&forum=${open}&right=topic`);
-  assert.match(page.text, /<h2[^>]*>Yes<\/h2>/); assert.match((await boss.get(`/admin/permissions?name=Nobody&forum=${open}&right=topic`)).text, /No member named Nobody/);
+  const page = await boss.get(`/admin/permissions/check?name=anna&forum=${open}&right=topic`);
+  assert.match(page.text, /<h2[^>]*>Yes<\/h2>/); assert.match((await boss.get(`/admin/permissions/check?name=Nobody&forum=${open}&right=topic`)).text, /No member named Nobody/);
 });
 
 test("Without the right to start messages, neither profile nor card offers it", async () => {

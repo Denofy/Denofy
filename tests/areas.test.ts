@@ -40,8 +40,8 @@ before(async () => {
 after(() => { server.close(); server.closeAllConnections(); });
 
 test("Members can't write articles unless they may, and the form says so before", async () => {
-  assert.match((await admin.get("/admin/forums/new?kind=articles")).text, /name="r-2-topic"[^>]*aria-label="Members: Start topics"[^>]*><option value="">Standard: Yes<\/option><option value="1">Yes<\/option><option value="0" selected>/);
-  assert.match((await admin.get("/admin/forums/new?kind=blogs")).text, /name="r-2-topic"[^>]*aria-label="Members: Start topics"[^>]*><option value="" selected>Standard: Yes</);
+  assert.match((await admin.get("/admin/forums/new?kind=articles")).text, /<option value="news" selected>/);
+  assert.match((await admin.get("/admin/forums/new?kind=blogs")).text, /name="access"><option value="" selected>/);
   assert.equal((await b.Anna.post("/new-topic", { forum: String(news), title: "Not allowed", body: "Text" })).status, 403);
   assert.doesNotMatch((await b.Anna.get(`/forum/${news}`)).text, /New article/);
 });

@@ -181,13 +181,39 @@ test("The form of a forum stores yes, no, never and nothing", async () => {
   await boss.post(`/admin/forums/${open}`, { title: "Open", parent: String(cat), rights: "1", inherit: "on", ...every(""), "r-2-topic": "0", "r-2-reply": "-1", "r-3-moderate": "1", "r-1-topic": "1" });
   assert.deepEqual([AR.valuesOf(2, open), AR.valuesOf(3, open), AR.valuesOf(1, open).topic], [{ topic: 0, reply: -1 }, { moderate: 1 }, 0]);
   assert.equal(db.value("SELECT inherit FROM nodes WHERE id = ?", open), 1);
-  const page = (await boss.get(`/admin/forums/${open}`)).text; assert.match(page, /name="r-2-reply"[^>]*>(?:<option[^>]*>[^<]*<\/option>){3}<option value="-1" selected>/); assert.match(page, /name="inherit" checked|name="inherit"[^>]* checked/);
+  const page = (await boss.get(`/admin/permissions?place=${open}&who=2`)).text; assert.match(page, new RegExp('name="2-reply" value="-1" checked')); assert.match(page, /set here follows “Rooms”/);
   await boss.post(`/admin/forums/${cat}`, { type: "category", title: "Rooms", rights: "1", ...every(""), "r-2-view": "0" });
-  assert.deepEqual(AR.valuesOf(2, cat), { view: 0 }); assert.match((await boss.get(`/admin/forums/${open}`)).text, /As in Rooms: No/);
+  assert.deepEqual(AR.valuesOf(2, cat), { view: 0 }); assert.match((await boss.get(`/admin/permissions?place=${open}&who=2`)).text, /No<\/span> · as in “Rooms”/);
   assert.equal(access("Anna").can("view", open), false); assert.equal((await anna.get(`/forum/${open}`)).status, 404);
   // A form without the table, as from a script of before, changes nothing about a category
   await boss.post(`/admin/forums/${cat}`, { type: "category", title: "Rooms" }); assert.deepEqual(AR.valuesOf(2, cat), { view: 0 });
   assert.equal((await boss.post(`/admin/forums/${open}/plain`)).status, 303); assert.deepEqual(AR.valuesOf(2, open), {});
+});
+
+test("Changing a forum leaves its permissions alone, and new ones start with a simple choice", async () => {
+  AR.setValue(2, open, "topic", 0); AR.setValue(2, open, "pin", 1); const had = AR.valuesOf(2, open);
+  const form = (await boss.get(`/admin/forums/${open}`)).text; assert.match(form, /name="keep" value="1"/); assert.match(form, /<dt>Start topics<\/dt><dd>Moderators/); assert.doesNotMatch(form, /name="r-2/);
+  await boss.post(`/admin/forums/${open}`, { type: "forum", title: "Open", parent: String(cat), keep: "1" });
+  assert.deepEqual(AR.valuesOf(2, open), had); assert.equal(db.value("SELECT inherit FROM nodes WHERE id = ?", open), 1);
+  const start = async (access: string) => { await boss.post("/admin/forums/new", { type: "forum", title: "Started", parent: String(cat), access }); const id: number = db.value("SELECT MAX(id) FROM nodes"), who = [null, "Anna", "Mod"].map((n) => n ? access2(n) : new Access(null)); const out = who.map((a) => (["view", "topic", "reply"] as const).map((r) => a.can(r, id) ? r[0] : "-").join("")); db.run("DELETE FROM nodes WHERE id = ?", id); return out; }, access2 = access;
+  assert.deepEqual([await start(""), await start("news"), await start("members"), await start("team")], [["v--", "vtr", "vtr"], ["v--", "v-r", "vtr"], ["---", "vtr", "vtr"], ["---", "---", "vtr"]]);
+});
+test("Following can be turned off and on, and guests can only be given reading", async () => {
+  AR.setValue(2, cat, "reply", 0); assert.equal(access("Anna").can("reply", open), false);
+  assert.equal((await boss.post(`/admin/forums/${open}/follow`, { to: "0", who: "3" })).location, `/admin/permissions?place=${open}&who=3`); assert.equal(access("Anna").can("reply", open), true);
+  await boss.post(`/admin/forums/${open}/follow`, { to: "1" }); assert.equal(access("Anna").can("reply", open), false);
+  assert.equal((await boss.post(`/admin/forums/${cat}/follow`, { to: "1" })).status, 422);
+  await boss.post(`/admin/forums/${open}/rights`, { "1-view": "0", "1-reply": "1", "1-pin": "1" }); assert.deepEqual(AR.valuesOf(1, open), { view: 0 });
+});
+test("Every place opens for every group, and people see what they may change", async () => {
+  for (const place of [0, cat, open, sub]) for (const who of ["1", "2", "3", String(hosts), "members", `u${uid("Ben")}`]) assert.equal((await boss.get(`/admin/permissions?place=${place}&who=${who}`)).status, 200, `${place} ${who}`);
+  for (const q of ["place=999", "who=4", "who=u999", "who=x"]) assert.equal((await boss.get(`/admin/permissions?${q}`)).status, 404, q);
+  AR.setValue(2, open, "reply", -1); assert.match((await boss.get(`/admin/permissions?place=${open}&who=u${uid("Ben")}`)).text, /Never<\/span> · from the groups/, "a yes wouldn't help");
+  // Lim looks after forums, not after members
+  const disabled = async (q: string) => /<fieldset class="plain" disabled>/.test((await lim.get(`/admin/permissions?${q}`)).text);
+  assert.deepEqual([await disabled("place=0&who=2"), await disabled(`place=${open}&who=2`)], [true, false]);
+  assert.equal((await lim.get(`/admin/permissions?place=${open}&who=u${uid("Ben")}`)).status, 403);
+  assert.equal((await lim.get("/admin/permissions?place=0&member=Ben")).status, 422, "says nothing about who exists"); assert.equal((await lim.post("/admin/groups/2/rights", { poll: "0" })).status, 403);
 });
 
 /* ---------- Exceptions ---------- */
@@ -195,18 +221,19 @@ test("The form of a forum stores yes, no, never and nothing", async () => {
 test("A member moderates one forum, with what is below it", async () => {
   assert.equal((await boss.post(`/admin/forums/${open}/members`, { name: "Ben", do: "moderate" })).status, 303);
   assert.deepEqual([open, sub, other].map((n) => access("Ben").can("lock", n)), [true, true, false]);
-  assert.match((await boss.get(`/admin/forums/${open}/rights`)).text, /Ben<\/a><span>[^<]*Moderate: Yes/);
+  assert.match((await boss.get(`/admin/permissions?place=${open}&who=members`)).text, /Ben<\/a><span>[^<]*Moderate: Yes/);
   assert.equal((await ben.get("/mod")).status, 200); assert.equal((await anna.get("/mod")).status, 403);
   const t = write(), far = write("Far away", other); assert.equal(await act(ben, t, "lock"), 303); assert.equal(await act(ben, far, "lock"), 403);
   assert.equal((await ben.post(`/member/${uid("Anna")}/ban`, { reason: "x" })).status, 403, "only the forum");
   assert.equal((await boss.post(`/admin/forums/${open}/members`, { user: String(uid("Ben")), do: "remove" })).status, 303); assert.equal(access("Ben").moderatesAny, false);
 });
 test("Exceptions are set on the page of the member", async () => {
-  const at = `/admin/members/${uid("Ben")}/rights`;
-  assert.equal((await boss.get(at)).status, 200); assert.equal((await boss.get(`${at}?place=${open}`)).status, 200); assert.equal((await boss.get(`${at}?place=999`)).status, 404);
-  assert.equal((await boss.post(at, { place: String(open), reply: "-1", pin: "1", topic: "0" })).location, `${at}?place=${open}`);
+  const at = `/admin/members/${uid("Ben")}/rights`, there = (place: number) => `/admin/permissions?place=${place}&who=u${uid("Ben")}`;
+  assert.equal((await boss.get(at)).location, there(0)); assert.equal((await boss.get(`${at}?place=${open}`)).location, there(open)); assert.equal((await boss.get(`${at}?place=999`)).status, 404);
+  assert.equal((await boss.get(there(open))).status, 200); assert.equal((await boss.get(`/admin/permissions?place=0&member=ben`)).location, there(0)); assert.equal((await boss.get("/admin/permissions?place=0&member=Nobody-here")).status, 422);
+  assert.equal((await boss.post(at, { place: String(open), reply: "-1", pin: "1", topic: "0" })).location, there(open));
   assert.deepEqual(AR.exceptionsOf(uid("Ben"), open), { reply: -1, pin: 1 });
-  assert.match((await boss.get(at)).text, /Reply: Never/); assert.match((await boss.get(`/admin/members/${uid("Ben")}`)).text, /2 settings/);
+  assert.match((await boss.get(there(open))).text, /name="reply" value="-1" checked/); assert.match((await boss.get(`/admin/permissions?place=${sub}&who=members`)).text, /Ben<\/a><span>Open · Reply: Never/); assert.match((await boss.get(`/admin/members/${uid("Ben")}`)).text, /2 settings/);
   await boss.post(at, { place: String(open), reply: "", pin: "" }); assert.deepEqual(AR.exceptionsOf(uid("Ben"), open), {});
   assert.equal((await boss.post(`/admin/members/${uid("Boss")}/rights`, { reply: "-1" })).status, 422, "nothing holds back full administrators");
   assert.equal((await boss.post(`/admin/forums/${open}/members`, { name: "Nobody-here", do: "moderate" })).status, 422);
@@ -292,7 +319,7 @@ test("The overview shows the same as what counts", async () => {
   AR.setValue(2, open, "reply", -1); AR.setValue(3, open, "pin", 0); AR.setException(uid("Ben"), open, "lock", 1);
   const page = (await boss.get(`/admin/permissions/overview?place=${open}`)).text.replace(/ data-th="[^"]*"/g, ""), row = (l: string) => [...new RegExp(`<th scope="row">${l}</th>(.*?)</tr>`).exec(page)![1].matchAll(/<td>(.*?)<\/td>/g)].map((m) => m[1].replace(/<span class="sr">.*?<\/span>/g, "").replace(/<[^>]+>/g, ""));
   assert.deepEqual(row("Reply").slice(0, 3), ["–", "Never", "Yes"]); assert.deepEqual(row("Pin topics").slice(0, 3), ["–", "No", "No"]); assert.deepEqual(row("Read").slice(0, 3), ["Yes", "Yes", "Yes"]);
-  assert.match(page, /Ben<\/a><span>Open · Lock/); assert.match((await boss.get("/admin/permissions/overview")).text, /Warn members/);
+  assert.match((await boss.get("/admin/permissions/overview")).text, /Warn members/);
   // Administrators of forums don't learn of hidden ones
   AR.setValue(hosts, other, "view", 0); assert.equal((await lim.get(`/admin/permissions/overview?place=${other}`)).status, 404); assert.doesNotMatch((await lim.get("/admin/permissions/overview")).text, /Other</);
 });
