@@ -50,10 +50,10 @@ export function otherReports(c: Ctx): Raw {
     ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}
     ${r.kind === "message" ? html`<blockquote class="prose">${r.html ? raw(r.html) : tr("The message doesn't exist any more.")}</blockquote><p class="hint">You see only this message. The rest of the conversation stays private.</p>` : html`<p><a href="/event/${r.ref}">Look at the event</a></p>`}
     <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.</p>${teamBox(c, `other:${r.id}`)}
-    <div class="row"><a class="btn quiet" href="/member/${r.author_id}/warn">Warn ${r.author}</a><form method="post" action="/mod/other/${r.id}"><button class="btn" name="action" value="acted">Close: we took action</button> <button class="btn quiet" name="action" value="kept">Close: nothing wrong</button></form></div></article>`; })}`}`;
+    <div class="row">${c.access.team("warn") && html`<a class="btn quiet" href="/member/${r.author_id}/warn">Warn ${r.author}</a>`}<form method="post" action="/mod/other/${r.id}"><button class="btn" name="action" value="acted">Close: we took action</button> <button class="btn quiet" name="action" value="kept">Close: nothing wrong</button></form></div></article>`; })}`}`;
 }
 post("/mod/other/:id", async (c) => {
-  const me = c.needStaff(), r = Rep.find(c.access, c.id);
+  const me = c.needTeam("cases"), r = Rep.find(c.access, c.id);
   if (!r) throw notFound("This case doesn't exist or is already closed.");
   Rep.close(r, me.id, (await c.form()).str("action") === "acted", db.value("SELECT username FROM users WHERE id = ?", r.author_id));
   if (r.kind === "message") F.forgetConversations();

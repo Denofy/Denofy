@@ -110,7 +110,7 @@ export function caseList(c: Ctx) {
       <div class="field"><label for="c-${x.id}">Answer${x.kind === "illegal" ? tr(", with reasons") : ""}</label><textarea id="c-${x.id}" name="answer" rows="4" maxlength="5000" required></textarea></div><button class="btn">Send answer</button></form></article>`)}`;
 }
 post("/mod/case/:id", async (c) => {
-  const me = c.needStaff();
+  const me = c.needTeam("cases");
   const x = C.waitingCase(c.access, c.id);
   if (!x) throw notFound("This doesn't exist or was already answered.");
   const f = await c.form();

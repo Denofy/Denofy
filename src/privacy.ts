@@ -1,6 +1,6 @@
 /** Data export and account deletion (GDPR Art. 15, 17 and 20). */
 import { randomBytes } from "node:crypto";
-import { Access } from "./access.ts";
+import { Access, LABELS, type AnyRight } from "./access.ts";
 import { itemsOf } from "./attached.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
@@ -30,6 +30,7 @@ export function exportUser(u: Row) {
     votes: db.all("SELECT p.question, o.text answer FROM poll_votes v JOIN poll_options o ON o.id = v.option_id JOIN polls p ON p.topic_id = o.topic_id WHERE v.user_id = ?", u.id),
     followed_topics: titled(db.all("SELECT t.id, t.title, t.forum_id, t.user_id author_id FROM follows f JOIN topics t ON t.id = f.topic_id WHERE f.user_id = ?", u.id)),
     groups: dated(db.all("SELECT g.name, x.created_at FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ?", u.id)),
+    own_permissions: db.all("SELECT r.name, r.value, n.title place FROM member_rights r LEFT JOIN nodes n ON n.id = r.node_id WHERE r.user_id = ?", u.id).map((r) => ({ permission: LABELS[r.name as AnyRight] ?? r.name, allowed: r.value > 0, place: r.place ?? "everywhere" })),
     group_requests: dated(db.all("SELECT g.name, r.text, r.created_at FROM group_requests r JOIN groups g ON g.id = r.group_id WHERE r.user_id = ?", u.id)),
     profile_fields: db.all("SELECT f.title, v.value FROM profile_values v JOIN profile_fields f ON f.id = v.field_id WHERE v.user_id = ?", u.id),
     badges: dated(db.all("SELECT b.title, x.reason, x.created_at FROM user_badges x JOIN badges b ON b.id = x.badge_id WHERE x.user_id = ?", u.id)),
@@ -75,7 +76,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     db.run(
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', skin = '',
          avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, here_off = '', push_off = 'decision', see_profile = 'all', see_online = 'all', may_write = 'members', last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
-    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "old_names", "topic_stops", "mailing_people", "event_answers", "failed_logins"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "old_names", "topic_stops", "mailing_people", "event_answers", "failed_logins", "member_rights"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.
     db.run("DELETE FROM cases WHERE user_id = ? AND kind = 'contact'", u.id);

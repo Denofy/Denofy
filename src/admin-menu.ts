@@ -43,6 +43,7 @@ export const MENU: MenuGroup[] = [
   ] },
   { area: "forums", label: "Forums", icon: "forums", pages: [
     { href: "/admin/forums", label: "Forums", find: ["/admin/forums/new"] },
+    { href: "/admin/permissions/overview", label: "All permissions", area: ["forums", "members"] },
     { href: "/admin/permissions/copy", label: "Copy permissions" },
     { href: "/admin/permissions", label: "Explain a permission", area: ["forums", "members"] },
     { href: "/admin/labels", label: "Labels" },

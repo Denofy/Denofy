@@ -227,7 +227,7 @@ post("/account", async (c) => {
   const f = await c.form();
   const theme = ["auto", "light", "dark"].includes(f.str("theme")) ? f.str("theme") : "auto";
   const values = C.fields().filter((x) => f.has(`pf-${x.id}`)).map((x) => ({ x, v: x.kind === "long" ? f.text(`pf-${x.id}`).slice(0, 1000) : f.str(`pf-${x.id}`, x.kind === "link" ? 300 : 100) }));
-  if (!c.access.isStaff && checkText(`${f.str("title", 40)} ${f.str("location", 60)} ${f.text("bio")} ${values.map((x) => x.v).join(" ")}`)) return c.html(accountPage(c, REFUSED), 422);
+  if (!c.access.team("fast") && checkText(`${f.str("title", 40)} ${f.str("location", 60)} ${f.text("bio")} ${values.map((x) => x.v).join(" ")}`)) return c.html(accountPage(c, REFUSED), 422);
   const wrong = values.map(({ x, v }) => C.checkValue(x, v)).find(Boolean);
   if (wrong) return c.html(accountPage(c, wrong), 422);
   for (const { x, v } of values) C.setValue(u.id, x.id, v);

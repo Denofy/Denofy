@@ -184,9 +184,9 @@ export function object(d: Row, text: string) {
 }
 
 /** Team members never see or decide objections to do with themselves. */
-const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_at IS NULL AND d.user_id <> ${Number(a.user!.id)} AND (${a.isStaff ? "d.kind IN ('warning', 'ban') OR (d.kind IN ('post', 'topic') AND d.post_id IS NULL) OR (d.kind = 'reply' AND d.topic_id IS NULL) OR" : ""}
-  (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("moderate"))}) OR
-  (d.kind = 'reply' AND (SELECT t.forum_id FROM topics t WHERE t.id = d.topic_id) IN ${idList(a.forums("moderate"))}))`;
+const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_at IS NULL AND d.user_id <> ${Number(a.user!.id)} AND (${a.team("ban") ? "d.kind = 'ban' OR" : ""} ${a.team("warn") ? "d.kind = 'warning' OR (d.kind IN ('post', 'topic') AND d.post_id IS NULL) OR (d.kind = 'reply' AND d.topic_id IS NULL) OR" : ""}
+  (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("approve"))}) OR
+  (d.kind = 'reply' AND (SELECT t.forum_id FROM topics t WHERE t.id = d.topic_id) IN ${idList(a.forums("approve"))}))`;
 export const objections = (a: Access) => db.all(
   `SELECT d.*, u.username, b.username by_name, (SELECT p.body FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id AND ${a.topics}) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 50`);
 export const objectionFor = (a: Access, id: number) => db.get(`SELECT d.* FROM decisions d WHERE d.id = ? AND ${objectionWhere(a)}`, id);
@@ -213,13 +213,13 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
 
 /* ---------- What is waiting ---------- */
 
-const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("moderate"))}`;
-const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("moderate"))} AND p.id IN (SELECT id FROM posts WHERE pending = 1 UNION SELECT first_post_id FROM topics WHERE pending = 1)
+const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("approve"))}`;
+const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("approve"))} AND p.id IN (SELECT id FROM posts WHERE pending = 1 UNION SELECT first_post_id FROM topics WHERE pending = 1)
   AND ((p.pending = 1 AND t.deleted_at IS NULL) OR (t.pending = 1 AND p.id = t.first_post_id))`;
 export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ? AND ${reportWhere(a)}`, id);
 export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ? AND ${waitingWhere(a)}`, id);
 export const openReports = (a: Access) => db.all(
-  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id
+  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id
    JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)} ORDER BY r.id LIMIT 100`);
 export const waitingPosts = (a: Access) => db.all(
   `SELECT p.id, p.html, p.created_at, p.user_id, u.username, t.id topic_id, t.title, t.pending topic_pending FROM posts p JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = p.user_id

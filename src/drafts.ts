@@ -47,7 +47,7 @@ export function extrasOf(s: Row): Extras {
 function publishReply(s: Row, a: Access | undefined): number {
   let t = db.get("SELECT * FROM topics WHERE id = ?", s.topic_id);
   while (t?.merged_into) t = db.get("SELECT * FROM topics WHERE id = ?", t.merged_into);
-  if (!a || !t || t.deleted_at || !mayReply(a, t) || !a.can("moderate", t.forum_id) || filesRefused(a, s.body, t.forum_id)) {
+  if (!a || !t || t.deleted_at || !mayReply(a, t) || !a.can("schedule", t.forum_id) || filesRefused(a, s.body, t.forum_id)) {
     db.run("UPDATE scheduled SET error = 'You can no longer reply there.' WHERE id = ?", s.id);
     return 0;
   }
@@ -61,7 +61,7 @@ export function publish(s: Row): number {
   const user = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", s.user_id);
   const a = user && !isBanned(user) ? new Access(user) : undefined;
   if (s.topic_id) return publishReply(s, a);
-  if (!a?.can("topic", s.forum_id) || !a.can("moderate", s.forum_id)) {
+  if (!a?.can("topic", s.forum_id) || !a.can("schedule", s.forum_id)) {
     db.run("UPDATE scheduled SET error = 'You no longer have the rights to publish this.' WHERE id = ?", s.id);
     return 0;
   }

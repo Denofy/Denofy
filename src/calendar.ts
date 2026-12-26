@@ -25,9 +25,9 @@ export const mayView = (a: Access): boolean => { const who = settings().calendar
 export function mayAdd(a: Access): boolean {
   if (!a.user || a.mustConfirm || !mayView(a)) return false;
   const who = settings().calendarAdd;
-  return a.isStaff || (!a.user.held && (who === "members" || (who === "regular" && trustOf(a.user) >= REGULAR)));
+  return a.team("events") || (!a.user.held && (who === "members" || (who === "regular" && trustOf(a.user) >= REGULAR)));
 }
-export const mayChange = (a: Access, e: Row): boolean => !!a.user && mayView(a) && (a.isStaff || (e.user_id === a.user.id && !a.user.held));
+export const mayChange = (a: Access, e: Row): boolean => !!a.user && mayView(a) && (a.team("events") || (e.user_id === a.user.id && !a.user.held));
 
 /* ---------- Times ---------- */
 

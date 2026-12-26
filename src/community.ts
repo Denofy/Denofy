@@ -120,7 +120,7 @@ export const fields = () => db.all("SELECT * FROM profile_fields ORDER BY positi
 /** Field values this person may see. */
 export const valuesFor = (a: Access, userId: number, inPosts = false) => !seesProfile(a, db.get("SELECT id, see_profile FROM users WHERE id = ?", userId)!) ? [] : db.all(
   `SELECT f.*, v.value FROM profile_values v JOIN profile_fields f ON f.id = v.field_id
-   WHERE v.user_id = ? AND (f.audience = 'all' OR (f.audience = 'members' AND ? = 1) OR ? = 1)${inPosts ? " AND f.in_posts = 1" : ""} ORDER BY f.position, f.id`, userId, a.user ? 1 : 0, a.isStaff || a.user?.id === userId ? 1 : 0);
+   WHERE v.user_id = ? AND (f.audience = 'all' OR (f.audience = 'members' AND ? = 1) OR ? = 1)${inPosts ? " AND f.in_posts = 1" : ""} ORDER BY f.position, f.id`, userId, a.user ? 1 : 0, a.team("private") || a.user?.id === userId ? 1 : 0);
 /** Checks one entered value. Returns an error message or an empty string. */
 export function checkValue(f: Row, v: string): string {
   if (!v) return "";
@@ -139,14 +139,14 @@ const OPEN = 5;
 export function mayInvite(a: Access): boolean {
   if (!a.user || a.mustConfirm || a.mustAgree) return false;
   const who = settings().invites;
-  return a.isStaff || who === "members" || (who === "regular" && trustOf(a.user) >= REGULAR);
+  return a.team("invite") || who === "members" || (who === "regular" && trustOf(a.user) >= REGULAR);
 }
 export const invitesOf = (userId: number) => db.all("SELECT i.*, g.name group_name FROM invites i LEFT JOIN groups g ON g.id = i.group_id WHERE i.user_id = ? ORDER BY i.id DESC LIMIT 100", userId);
 export const isOpen = (i: Row, now = Date.now()) => i.uses < i.max_uses && i.expires_at > now;
 export function createInvite(a: Access, o: { note: string; uses: number; days: number; groupId: number | null }): string {
-  if (!a.isStaff && invitesOf(a.user!.id).filter((i) => isOpen(i)).length >= OPEN) return tr`You already have ${OPEN} open invitations. Withdraw one first.`;
+  if (!a.team("invite") && invitesOf(a.user!.id).filter((i) => isOpen(i)).length >= OPEN) return tr`You already have ${OPEN} open invitations. Withdraw one first.`;
   db.run("INSERT INTO invites (token, user_id, group_id, note, max_uses, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    newToken().slice(0, 24), a.user!.id, a.isAdmin ? o.groupId : null, o.note, a.isStaff ? o.uses : 1, Date.now(), Date.now() + o.days * DAY);
+    newToken().slice(0, 24), a.user!.id, a.isAdmin ? o.groupId : null, o.note, a.team("invite") ? o.uses : 1, Date.now(), Date.now() + o.days * DAY);
   return "";
 }
 export function invite(token: string): Row | undefined {

@@ -498,6 +498,10 @@ thead th { color: var(--soft); font-weight: 500; font-size: var(--t2); } tbody t
 .node { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px; } .tree ul ul .node { padding-left: 44px; } .tree ul ul ul .node { padding-left: 72px; } .tree ul ul ul ul .node { padding-left: 100px; }
 .node:hover { background: color-mix(in srgb, var(--ink) 2.5%, transparent); } .node > a { color: var(--ink); font-weight: 600; text-decoration: none; } .node > a:hover { color: var(--accent); } .node > .hint { margin-left: auto; } .node .sign-f { width: 32px; height: 32px; border-radius: var(--small); font-size: var(--t5); } .node .sign-f .icon { width: 17px; height: 17px; }
 .node.cat { background: var(--sunk); }
+/* All permissions at a glance */
+.matrix { table-layout: fixed; min-width: 620px; } .matrix thead th:first-child { width: 34%; } .matrix thead th { white-space: normal; overflow-wrap: anywhere; } .matrix tbody th { font-weight: 400; text-align: left; } .matrix td { padding: 8px; }
+.says { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: var(--t3); } .says.yes { color: light-dark(#1d7a3d, #7fd99b); } .says.no { color: var(--soft); } .says.never { color: var(--bad); }
+.rights td select { max-width: 190px; padding-right: 30px; text-overflow: ellipsis; } .pairs { align-items: end; } .people + .form { margin-top: 16px; } .pairs + h3, .fold .form > h3 { margin: 12px 0 16px; }
 /* A button that opens the form for something new */
 .adder { margin: 0 0 20px; } .adder > summary { width: fit-content; list-style: none; } .adder > summary::-webkit-details-marker { display: none; } .adder > summary .icon { transition: rotate .14s; } .adder[open] > summary { margin-bottom: 12px; background: var(--panel); color: var(--ink); border-color: var(--line); } .adder[open] > summary .icon { rotate: 45deg; } .adder > .form { margin: 0; }
 /* The button of a long form stays in sight */
@@ -505,7 +509,7 @@ thead th { color: var(--soft); font-weight: 500; font-size: var(--t2); } tbody t
 .jump a[aria-current] { background: var(--wash); color: var(--accent); }
 /* Tables as small blocks on phones */
 @media (max-width: 700px) {
-  .admin-body .scroll:has([data-th]) { overflow: visible; } .admin-body table:has([data-th]), .admin-body table:has([data-th]) tbody { display: block; } .admin-body table:has([data-th]) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-body .scroll:has([data-th]) { overflow: visible; } .matrix { min-width: 0; } .admin-body table:has([data-th]), .admin-body table:has([data-th]) tbody { display: block; } .admin-body table:has([data-th]) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .admin-body table:has([data-th]) tr { display: block; position: relative; padding: 12px 16px; } .admin-body table:has([data-th]) tr + tr { border-top: 1px solid var(--line); } .admin-body table:has([data-th]) :is(td, tbody th) { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; padding: 4px 0; border: 0; text-align: right; overflow-wrap: anywhere; } .admin-body table:has([data-th]) :is(td, tbody th)[data-th]:not(:first-child, .pick + td)::before { content: attr(data-th); flex: none; max-width: 45%; color: var(--soft); font-size: var(--t2); font-weight: 400; text-align: left; } .admin-body table:has([data-th]) :is(td, tbody th):empty { display: none; }
   .admin-body table:has([data-th]) :is(td:first-child, .pick + td, tbody th:first-child) { justify-content: flex-start; font-weight: 600; text-align: left; } .admin-body table.inputs td input:not([type="checkbox"]) { flex: 0 1 60%; } .admin-body table:has([data-th]) td.pick { position: absolute; right: 12px; top: 8px; width: auto; } .admin-body table:has([data-th]) td.pick:empty { display: none; }
 }

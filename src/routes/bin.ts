@@ -14,7 +14,9 @@ import { layout, pager, userLink, when } from "../views/layout.ts";
 const PER_PAGE = 30;
 const kindOf = (s: string): B.Kind => s === "post" ? "post" : "topic";
 const link = (kind: B.Kind, x: Row) => kind === "topic" ? url("topic", x.id, x.title) : `/post/${x.id}`;
-const need = (c: Ctx) => { const u = c.need(); if (!c.access.moderatesAny) throw forbidden(); return u; };
+const need = (c: Ctx) => { const u = c.need(); if (!c.access.forums("remove").length && !c.access.moderatesAny) throw forbidden(); return u; };
+/** Deleting for good asks administrators for their password again, like everything in the administration. */
+const mayErase = (c: Ctx, forumId: number) => c.access.can("erase", forumId);
 
 get("/mod/bin", (c) => {
   need(c);
@@ -28,7 +30,7 @@ get("/mod/bin", (c) => {
       <p class="hint">${tr`Written by ${x.author} in ${x.forum}.`} ${x.by_name ? html`Removed by ${userLink(x.deleted_by, x.by_name)}, ${when(x.deleted_at)}.` : html`Removed ${when(x.deleted_at)}.`} ${kind === "topic" && x.reply_count > 0 && tr`With ${plural(x.reply_count, "reply", "replies")}.`}
         ${x.reason && html`<br>Reason: ${x.reason}`}${!!x.objected && html`<br><b>The author objects.</b> <a href="/mod">Answer first</a>`}</p></li>`)}</ul>
       ${pager(c, c.page, Math.ceil(counts[kind] / PER_PAGE))}
-      <div class="row"><button class="btn" name="action" value="restore">Restore</button>${c.access.isAdmin && html`<button class="btn danger" name="action" value="erase">Delete for good</button>`}</div></form>`
+      <div class="row"><button class="btn" name="action" value="restore">Restore</button>${list.some((x) => mayErase(c, x.forum_id)) && html`<button class="btn danger" name="action" value="erase">Delete for good</button>`}</div></form>`
     : html`<p class="empty panel">The bin is empty.</p>`}` }));
 });
 
@@ -40,10 +42,11 @@ const surePage = (c: Ctx, kind: B.Kind, list: Row[]): Raw => layout(c, { title: 
 
 post("/mod/bin", async (c) => {
   const me = need(c), f = await c.form(), kind = kindOf(f.str("kind")), action = f.str("action");
-  if (action === "erase") c.needAdmin([FULL]);
+  if (action === "erase" && c.access.isAdmin) c.needAdmin([FULL]);
   const list = [...new Set(f.ints("id"))].slice(0, 200).map((id) => B.find(c.access, kind, id)).filter((x): x is Row => !!x), back = `/mod/bin${kind === "post" ? "?show=post" : ""}`;
   if (!list.length) throw new HttpError(422, "Choose at least one entry.");
   if (action === "erase") {
+    if (list.some((x) => !mayErase(c, x.forum_id))) throw forbidden();
     if (list.some((x) => x.objected)) throw new HttpError(422, "Somebody objects to one of these decisions. Answer that first.");
     if (!f.has("sure")) return c.html(surePage(c, kind, list));
     db.tx(() => { for (const x of list) { B.erase(kind, x.id); F.logAction(me.id, kind === "topic" ? "Topic deleted for good" : "Post deleted for good", x.title, "", x.forum_id); } });

@@ -18,7 +18,7 @@ import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { symbol } from "../icons.ts";
 import { avatar, chosenSymbol, field, layout, pager, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
 import { adder, adminPage } from "../views/admin.ts";
-import { mustMayChange, mustMayGive } from "../admin-rights.ts";
+import { mustMayChange, mustMayGive, mustMayLift } from "../admin-rights.ts";
 import { crumbs, postOr404, topicOr404 } from "./forums.ts";
 
 /* ---------- Lists ---------- */
@@ -184,11 +184,11 @@ post("/admin/groups/:id/members", async (c) => {
   const g = groupOr404(c), f = await c.form(), action = f.str("action"), here = `/admin/groups/${g.id}`;
   mustMayGive(c.access, g);
   if (g.is_staff) throw forbidden("Team groups are given under “Members”.");
-  const u = f.has("user") ? db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", f.int("user")) : F.lookupUser(f.str("name", 60));
+  const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", f.has("user") ? f.int("user") : F.lookupUser(f.str("name", 60))?.id ?? 0);
   if (!u) throw new HttpError(422, "There is no member with this name.");
   mustMayChange(c.access, u);
   if (action === "add") { C.joinGroup(u.id, g.id); C.alert(u.id, () => tr`You are now in the group “${g.name}”`, "/groups"); }
-  else if (action === "remove") C.leaveGroup(u.id, g.id);
+  else if (action === "remove") { mustMayLift(c.access, g); C.leaveGroup(u.id, g.id); }
   else if (action === "decline") { if (db.run("DELETE FROM group_requests WHERE user_id = ? AND group_id = ?", u.id, g.id).changes) C.alert(u.id, () => tr`Your request to join “${g.name}” was declined`, "/groups"); }
   else throw new HttpError(400, "Unknown action.");
   const username = db.value("SELECT username FROM users WHERE id = ?", u.id);
@@ -202,10 +202,10 @@ const mayInvite = (c: Ctx) => { const u = c.need(); if (!C.mayInvite(c.access)) 
 const invitesPage = (c: Ctx, error = "") => {
   const u = mayInvite(c), list = C.invitesOf(u.id);
   const groups = c.access.isAdmin ? db.all("SELECT id, name FROM groups WHERE is_staff = 0 AND areas = '' AND builtin = 0 ORDER BY name") : [];
-  return layout(c, { title: tr("Invitations"), narrow: true, body: html`<h1>Invitations</h1><p>Create a link and send it to someone you know. ${c.access.isStaff ? "" : tr("Each link works once.")} The team can see who invited whom.</p>${problem(error)}
+  return layout(c, { title: tr("Invitations"), narrow: true, body: html`<h1>Invitations</h1><p>Create a link and send it to someone you know. ${c.access.team("invite") ? "" : tr("Each link works once.")} The team can see who invited whom.</p>${problem(error)}
     ${settings().registration === "0" && html`<p class="note bad">Sign-up is closed at the moment, so nobody can use an invitation.</p>`}
-    <form method="post" action="/invites" class="panel form">${field({ label: tr("For whom"), name: "note", hint: tr("Only for you, to keep track."), attrs: 'maxlength="80"' })}${select(tr("Valid for"), "days", [[7, plural(7, "day", "days")], [30, plural(30, "day", "days")], ...(c.access.isStaff ? [[365, tr("A year")] as [number, string]] : [])], 7)}
-      ${c.access.isStaff && field({ label: tr("How many people can use it"), name: "uses", type: "number", value: 1, attrs: 'min="1" max="1000"' })}${groups.length > 0 && select(tr("Puts them in the group"), "group", [["", tr("None")], ...groups.map((g): [number, string] => [g.id, g.name])], "")}<button class="btn">Create invitation</button></form>
+    <form method="post" action="/invites" class="panel form">${field({ label: tr("For whom"), name: "note", hint: tr("Only for you, to keep track."), attrs: 'maxlength="80"' })}${select(tr("Valid for"), "days", [[7, plural(7, "day", "days")], [30, plural(30, "day", "days")], ...(c.access.team("invite") ? [[365, tr("A year")] as [number, string]] : [])], 7)}
+      ${c.access.team("invite") && field({ label: tr("How many people can use it"), name: "uses", type: "number", value: 1, attrs: 'min="1" max="1000"' })}${groups.length > 0 && select(tr("Puts them in the group"), "group", [["", tr("None")], ...groups.map((g): [number, string] => [g.id, g.name])], "")}<button class="btn">Create invitation</button></form>
     ${list.map((i) => html`<article class="panel form"><h2>${i.note || tr("Invitation")}</h2>${C.isOpen(i) ? html`<div class="field"><label for="i-${i.id}">Link</label><input id="i-${i.id}" readonly value="${config.siteUrl}/invite/${i.token}"></div>` : html`<p><span class="tag">${i.uses >= i.max_uses ? tr("Used") : tr("Expired")}</span></p>`}
       <p class="hint">Used ${fmt(i.uses)} of ${plural(i.max_uses, "time", "times")}, valid until ${shortDate(i.expires_at)}.${i.group_name && tr` Group: ${i.group_name}.`}</p><form method="post" action="/invites/${i.id}/delete"><button class="btn quiet small">${C.isOpen(i) ? tr("Withdraw") : tr("Delete")}</button></form></article>`)}` });
 };
@@ -214,7 +214,7 @@ post("/invites", async (c) => {
   mayInvite(c);
   const f = await c.form();
   const group = db.value("SELECT id FROM groups WHERE id = ? AND is_staff = 0 AND areas = '' AND builtin = 0", f.int("group")) ?? null;
-  const error = C.createInvite(c.access, { note: f.str("note", 80), uses: Math.min(Math.max(1, f.int("uses")), 1000), days: Math.min(Math.max(1, f.int("days")), c.access.isStaff ? 365 : 30), groupId: group });
+  const error = C.createInvite(c.access, { note: f.str("note", 80), uses: Math.min(Math.max(1, f.int("uses")), 1000), days: Math.min(Math.max(1, f.int("days")), c.access.team("invite") ? 365 : 30), groupId: group });
   return error ? c.html(invitesPage(c, error), 422) : c.redirect("/invites", "Here is your link.");
 });
 post("/invites/:id/delete", (c) => { db.run("DELETE FROM invites WHERE id = ? AND user_id = ?", c.id, c.need().id); return c.redirect("/invites", "Done."); });
@@ -284,7 +284,7 @@ post("/admin/ranks", async (c) => {
   return c.redirect("/admin/badges", "Ranks saved.");
 });
 post("/member/:id/badge", async (c) => {
-  const me = c.needStaff(), f = await c.form(), u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id), b = db.get("SELECT * FROM badges WHERE id = ?", f.int("badge"));
+  const me = c.needTeam("badges"), f = await c.form(), u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id), b = db.get("SELECT * FROM badges WHERE id = ?", f.int("badge"));
   if (!u || !b) throw notFound("Choose a badge.");
   const here = url("member", u.id, u.username);
   if (f.str("action") === "remove") { db.run("DELETE FROM user_badges WHERE user_id = ? AND badge_id = ?", u.id, b.id); F.logAction(me.id, `Badge taken away: ${b.title}`, u.username, here); return c.redirect(here, "Badge removed."); }
@@ -293,10 +293,10 @@ post("/member/:id/badge", async (c) => {
   return c.redirect(here, "Badge given.");
 });
 export function badgeView(c: Ctx, u: Row): Raw {
-  const list = C.badgesOf(u.id), rest = c.access.isStaff ? db.all("SELECT * FROM badges ORDER BY title").filter((b) => !list.some((x) => x.id === b.id)) : [];
+  const list = C.badgesOf(u.id), rest = c.access.team("badges") ? db.all("SELECT * FROM badges ORDER BY title").filter((b) => !list.some((x) => x.id === b.id)) : [];
   if (!list.length && !rest.length) return html``;
   return html`<section><h2>Badges</h2>${list.length > 0 && html`<ul class="badges">${list.map((b) => html`<li class="panel"><span class="sign-f" aria-hidden="true">${symbol(b.icon)}</span><p><b>${tr(b.title)}</b><span>${b.reason || tr(b.description)}</span><small>${shortDate(b.created_at)}</small></p>
-      ${c.access.isStaff && html`<form method="post" action="/member/${u.id}/badge"><input type="hidden" name="badge" value="${b.id}"><button class="act" name="action" value="remove">Remove<span class="sr"> ${tr(b.title)}</span></button></form>`}</li>`)}</ul>`}
+      ${c.access.team("badges") && html`<form method="post" action="/member/${u.id}/badge"><input type="hidden" name="badge" value="${b.id}"><button class="act" name="action" value="remove">Remove<span class="sr"> ${tr(b.title)}</span></button></form>`}</li>`)}</ul>`}
     ${rest.length > 0 && html`<details class="give"><summary>Give a badge</summary><form method="post" action="/member/${u.id}/badge" class="panel form inline">${select(tr("Badge"), "badge", rest.map((b): [number, string] => [b.id, tr(b.title)]), "")}${field({ label: tr("Reason, public"), name: "reason", id: "f-badge-reason", attrs: 'maxlength="150"' })}<button class="btn">Give</button></form></details>`}</section>`;
 }
 

@@ -117,7 +117,7 @@ function read(f: Form): K.EventInput {
 /** Also what the rules of the forum say about texts. A topic only counts if the member can see it. */
 function wrong(c: Ctx, x: K.EventInput, old?: Row): string {
   if (x.topicId && x.topicId !== old?.topic_id) { const t = db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL AND pending = 0", x.topicId); if (!t || !c.access.sees(t)) return "This topic doesn't exist."; }
-  return K.check(x) || (x.body.length > 10_000 ? "The text is too long." : !c.access.isStaff && checkText(`${x.title}\n${x.place}\n${x.body}`) ? REFUSED : "");
+  return K.check(x) || (x.body.length > 10_000 ? "The text is too long." : !c.access.team("fast") && checkText(`${x.title}\n${x.place}\n${x.body}`) ? REFUSED : "");
 }
 function needAdd(c: Ctx): Row {
   const u = c.needConfirmed();
@@ -129,7 +129,7 @@ get("/calendar/new", (c) => { needAdd(c); const day = c.q("day"); return c.html(
 post("/calendar/new", async (c) => {
   const u = needAdd(c), x = read(await c.form()), error = wrong(c, x), key = String(u.id);
   if (error) return c.html(eventForm(c, x, "/calendar/new", "/calendar", error), 422);
-  if (limit.blocked(key) && !c.access.isStaff) throw new HttpError(429, "That's a lot of events for one day. Try again tomorrow.");
+  if (limit.blocked(key) && !c.access.team("events")) throw new HttpError(429, "That's a lot of events for one day. Try again tomorrow.");
   limit.hit(key);
   return c.redirect(`/event/${K.add(u.id, x)}`, "Event added.");
 });
