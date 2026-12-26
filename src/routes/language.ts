@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { get, notFound, post, safePath } from "../http.ts";
 import { db } from "../db.ts";
-import { languages } from "../i18n.ts";
+import { languages, wordsOf } from "../i18n.ts";
 import { isLook } from "../views/layout.ts";
 
 const SCRIPTS = ["app", "card", "rich", "suggest"];
@@ -12,7 +12,7 @@ export const scriptTexts = [...new Set([...SCRIPTS.map((f) => readFileSync(new U
 get("/words/:file", (c) => {
   const l = languages.get(c.params.file.replace(/\.js$/, ""));
   if (!l || !c.params.file.endsWith(".js")) throw notFound();
-  const words = Object.fromEntries(scriptTexts.filter((t) => typeof l.words[t] === "string").map((t) => [t, l.words[t]]));
+  const all = wordsOf(l.code) ?? {}, words = Object.fromEntries(scriptTexts.filter((t) => Object.hasOwn(all, t) && typeof all[t] === "string").map((t) => [t, all[t]]));
   return { status: 200, headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=300" }, body: `window.words = ${JSON.stringify(words)};\n` };
 });
 post("/look", async (c) => {

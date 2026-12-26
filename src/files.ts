@@ -5,7 +5,7 @@
 import { tr } from "./i18n.ts";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { Access } from "./access.ts";
 import { config } from "./config.ts";
@@ -14,6 +14,7 @@ import { readImage, type Image } from "./images.ts";
 import { showsMessage } from "./reports.ts";
 import { settings } from "./settings.ts";
 import { DAY, fmt1 } from "./util.ts";
+import { readVideo } from "./videos.ts";
 
 export const MB = 1024 * 1024;
 /** Unused files disappear after this time, deleted ones stay in the trash as long as there are backups that need them. */
@@ -32,6 +33,8 @@ const path = (f: Row) => join(config.filesDir, f.key.slice(0, 2).toLowerCase(), 
 const trash = (f: Row) => join(config.filesDir, "trash", `${f.key}.${f.ext}`);
 export const href = (f: Row) => `/file/${f.key}.${f.ext}`;
 export const isImage = (f: Row) => f.mime.startsWith("image/");
+export const isVideo = (f: Row) => f.mime.startsWith("video/");
+const VIDEO_TYPES = ["mp4", "webm"];
 /** What to put into a text to show or link the file. */
 export const markdown = (f: Row) => `${isImage(f) ? "!" : ""}[${f.name.replace(/[\[\]\n]/g, "")}](${href(f)})`;
 export const size = (n: number) => n < MB / 10 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${fmt1(n / MB)} MB`;
@@ -54,6 +57,8 @@ export function store(a: Access, rawName: string, data: Buffer, unlimited = fals
   } else if (IMAGE_TYPES.includes(ext)) return "This is not a valid image.";
   else if (["heic", "heif", "avif", "tif", "tiff", "bmp"].includes(ext)) return "This image format isn't supported. Save it as JPEG or PNG first.";
   else if (!fileTypes().includes(ext)) return tr`Files of this type aren't allowed. Allowed are images${fileTypes().length ? `, ${fileTypes().join(", ")}` : ""}.`;
+  const video = !image && VIDEO_TYPES.includes(ext) ? readVideo(data) : null;
+  if (video) { ext = video.ext; data = video.data; } else if (VIDEO_TYPES.includes(ext)) return "This is not a video that browsers can play. Save it as MP4 or WebM.";
   if (!unlimited && data.length > a.fileMb * MB) return tr`The file is too large. The limit is ${a.fileMb} MB.`;
   if (!unlimited && usedBy(a.user!.id) + data.length > a.quotaMb * MB) return "Your storage is full. Delete files you no longer need under “My files”.";
   const f: Row = { key: randomBytes(16).toString("base64url"), ext };
@@ -62,7 +67,7 @@ export function store(a: Access, rawName: string, data: Buffer, unlimited = fals
   try {
     const now = Date.now();
     const { id } = db.run("INSERT INTO files (key, ext, user_id, name, mime, size, width, height, created_at, used_at, big_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      f.key, ext, a.user!.id, name, image?.mime ?? "application/octet-stream", data.length, image?.width ?? null, image?.height ?? null, now, now, big?.id ?? null);
+      f.key, ext, a.user!.id, name, image?.mime ?? video?.mime ?? "application/octet-stream", data.length, image?.width ?? null, image?.height ?? null, now, now, big?.id ?? null);
     return db.get("SELECT * FROM files WHERE id = ?", id)!;
   } catch (e) { rmSync(path(f), { force: true }); throw e; }
 }
@@ -70,6 +75,15 @@ export function store(a: Access, rawName: string, data: Buffer, unlimited = fals
 /** After a backup was restored, files deleted since then are still in the trash. */
 export async function read(f: Row): Promise<Buffer | null> {
   for (const p of [path(f), trash(f)]) try { return await readFile(p); } catch { /* try the next place */ }
+  return null;
+}
+
+/** One piece of a file, so that a video can start before all of it is there. */
+export async function piece(f: Row, from: number, to: number): Promise<Buffer | null> {
+  for (const p of [path(f), trash(f)]) try {
+    const h = await open(p);
+    try { const b = Buffer.alloc(to - from + 1), { bytesRead } = await h.read(b, 0, b.length, from); return b.subarray(0, bytesRead); } finally { await h.close(); }
+  } catch { /* try the next place */ }
   return null;
 }
 

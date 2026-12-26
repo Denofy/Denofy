@@ -39,6 +39,7 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/themes", label: "Themes" },
     { href: "/admin/style", label: "Style" },
     { href: "/admin/pages", label: "Pages", find: ["/admin/pages/own/new"] },
+    { href: "/admin/texts", label: "Texts of the interface", area: FULL, silent: true },
   ] },
   { area: "forums", label: "Forums", icon: "forums", pages: [
     { href: "/admin/forums", label: "Forums", find: ["/admin/forums/new"] },
@@ -52,6 +53,7 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/members", label: "Members" },
     { href: "/admin/groups", label: "Groups", find: ["/admin/groups/2/rights", "/admin/groups/2/limits"] },
     { href: "/admin/fields", label: "Profile fields" },
+    { href: "/admin/notices", label: "Notifications" },
     { href: "/admin/mailings", label: "Messages", area: FULL },
     { href: "/admin/badges", label: "Badges", also: ["/admin/ranks"] },
   ] },

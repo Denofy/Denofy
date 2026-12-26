@@ -875,4 +875,20 @@ export const migrations: string[] = [
   CREATE INDEX posts_official ON posts(topic_id) WHERE official = 1;
   ALTER TABLE scheduled ADD COLUMN topic_id INTEGER REFERENCES topics(id) ON DELETE CASCADE; -- a reply to this topic instead of a new one
   `,
+  /* 22: announcements for some, texts of guests, own words, failed logins */
+  `
+  ALTER TABLE announcements ADD COLUMN tone TEXT NOT NULL DEFAULT ''; -- good, warn or bad, otherwise plain
+  ALTER TABLE announcements ADD COLUMN place TEXT NOT NULL DEFAULT ''; -- home or forums, otherwise everywhere
+  ALTER TABLE announcements ADD COLUMN groups TEXT NOT NULL DEFAULT ''; -- ids with commas between them, empty = everyone
+  ALTER TABLE announcements ADD COLUMN starts_at INTEGER;
+  -- What somebody wrote before signing up. Waits for a day and becomes a draft of the new member
+  CREATE TABLE guest_texts (token_hash TEXT PRIMARY KEY, topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE, body TEXT NOT NULL, created_at INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE INDEX guest_texts_time ON guest_texts(created_at);
+  -- Words of the interface the administrators changed
+  CREATE TABLE own_texts (language TEXT NOT NULL, key TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY (language, key)) WITHOUT ROWID;
+  -- Without the address of whoever tried, and without names that don't exist here: those could be mistyped passwords
+  CREATE TABLE failed_logins (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, step TEXT NOT NULL CHECK (step IN ('password', 'code')), device TEXT NOT NULL, created_at INTEGER NOT NULL);
+  CREATE INDEX failed_logins_time ON failed_logins(created_at);
+  CREATE INDEX failed_logins_user ON failed_logins(user_id);
+  `,
 ];

@@ -286,3 +286,28 @@ test("Export and account deletion include files and drafts", async () => {
   assert.equal(files.byKey(link(loose).slice(6, 28)), undefined);
   assert.equal(db.value("SELECT COUNT(*) FROM drafts WHERE body LIKE 'Ben%'"), 0);
 });
+
+const box = (type: string, data: Buffer) => { const h = Buffer.alloc(8); h.writeUInt32BE(data.length + 8); h.write(type, 4, "latin1"); return Buffer.concat([h, data]); };
+const mp4 = () => Buffer.concat([box("ftyp", Buffer.from("isom0000isommp42")), box("moov", Buffer.concat([box("mvhd", Buffer.alloc(40, 1)), box("udta", Buffer.from("GPS +51.5-000.1/")), box("trak", box("meta", Buffer.from("Canon GPS")))])), box("mdat", Buffer.alloc(3000, 7))]);
+
+test("Videos: checked by content, without the place, played in pieces, and only for those who may see the post", async () => {
+  await admin.post("/admin/groups/2/limits", { file: "8", quota: "50" });
+  await admin.post("/admin", { name: "F", editMinutes: "0", linkPreviews: "1", fileTypes: "pdf, txt, mp4, webm" });
+  for (const bad of [Buffer.from("no video at all, only a text that is long enough"), mp4().subarray(0, 60), box("ftyp", Buffer.alloc(40))]) assert.match((await upload(anna, "a.mp4", bad)).text, /not a video/);
+  const m = await mark(anna, "trip.mp4", mp4()), href = link(m);
+  const f = files.byKey(/file\/([\w-]+)/.exec(href)![1])!, stored = (await files.read(f))!;
+  assert.equal(f.mime, "video/mp4");
+  assert.equal(stored.length, mp4().length);
+  assert.doesNotMatch(stored.toString("latin1"), /GPS|Canon/);
+  const t = F.createTopic(open, uid("Anna"), "A trip", `Look\n\n${m}`);
+  const page = await guest.get(`/topic/${t}`);
+  assert.match(page.text, /<video class="clip" src="\/file\/[\w-]+\.mp4"[^>]* controls/);
+  assert.match(page.headers["content-security-policy"], /media-src 'self'/);
+  const part = await guest.send("GET", href, undefined, { range: "bytes=10-19" });
+  assert.deepEqual([part.status, part.headers["content-range"], part.headers["content-type"]], [206, `bytes 10-19/${f.size}`, "video/mp4"]);
+  assert.equal((await guest.send("GET", href, undefined, { range: `bytes=${f.size}-` })).status, 416);
+  assert.equal((await guest.get(href)).status, 200);
+  F.createTopic(hidden, uid("Boss"), "Secret video", await mark(admin, "s.mp4", mp4()));
+  const secret = files.href(db.get("SELECT * FROM files WHERE name = 's.mp4'")!);
+  assert.equal((await ben.send("GET", secret, undefined, { range: "bytes=0-9" })).status, 404);
+});

@@ -39,7 +39,7 @@ function filesPage(c: Ctx, error = "", fresh?: Row) {
   return layout(c, { title: tr("My files"), body: html`<h1>My files</h1>${problem(error)}
     ${fresh && html`<div class="note ok" role="status"><p>Uploaded. Copy this into your text:</p><pre>${files.markdown(fresh)}</pre></div>`}
     ${file_mb > 0 && html`<form method="post" action="/files" enctype="multipart/form-data" class="panel form"><div class="field"><label for="f-file">Upload a file</label><input id="f-file" name="file" type="file" required aria-describedby="h-file">
-      <small id="h-file">Up to ${file_mb} MB. Images${files.fileTypes().map((t) => `, ${t}`).join("")}. Place, time and camera are removed from photos, but not from other files.</small></div><button class="btn">Upload</button></form>`}
+      <small id="h-file">Up to ${file_mb} MB. Images${files.fileTypes().map((t) => `, ${t}`).join("")}. Place, time and camera are removed from photos, and the place from MP4 videos, but nothing from other files.</small></div><button class="btn">Upload</button></form>`}
     <p>${files.size(files.usedBy(u.id))} of ${fmt(quota_mb)} MB used.</p>
     ${list.length ? html`<h2>${plural(total, "file", "files")}</h2><ul class="files">${list.map((f) => html`<li class="panel">${files.isImage(f) ? html`<img src="${files.href(f)}" alt="" loading="lazy">` : html`<span class="kind">${f.ext}</span>`}
       <div><a href="${files.href(f)}">${f.name}</a><p class="hint">${files.size(f.size)}, ${when(f.created_at)}. ${f.post ? html`<a href="/post/${f.post}">Used in a post</a>` : f.used ? tr("Used in a message") : tr("Not used. Deleted after a week")}</p><code>${files.markdown(f)}</code></div>
@@ -63,6 +63,8 @@ post("/files", async (c) => {
   return script ? c.json({ markdown: files.markdown(r), key: r.key, name: r.name, href: files.href(r), image: files.isImage(r) }) : c.redirect(`/files?new=${r.key}`);
 });
 
+/** At most this much of a video at once. */
+const PIECE = 2 * files.MB;
 get("/file/:name", async (c) => {
   const [key, ext] = c.params.name.split(".");
   const f = files.byKey(key);
@@ -72,15 +74,24 @@ get("/file/:name", async (c) => {
   }
   if (!f || f.ext !== ext || !files.mayOpen(c.access, f)) throw notFound("This file doesn't exist, or you're not allowed to see it.");
   const etag = `"${f.key}"`;
-  const headers = {
+  const headers: Record<string, string> = {
     "Content-Type": f.mime, "Cache-Control": "private, no-cache", ETag: etag, "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     "Content-Disposition": `${files.isImage(f) ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name.toWellFormed()).replace(/['()*]/g, (x: string) => "%" + x.charCodeAt(0).toString(16))}`,
   };
   if (c.req.headers["if-none-match"] === etag) return { status: 304, headers, body: "" };
+  // Players ask for one piece after the other
+  const range = files.isVideo(f) ? /^bytes=(\d{1,15})-(\d{0,15})$/.exec(c.req.headers.range ?? "") : null;
+  if (range) {
+    const from = Number(range[1]), to = Math.min(range[2] ? Number(range[2]) : Infinity, from + PIECE - 1, f.size - 1);
+    if (from >= f.size || to < from) return { status: 416, headers: { "Content-Range": `bytes */${f.size}`, "Content-Type": "text/plain; charset=utf-8" }, body: "" };
+    const part = await files.piece(f, from, to);
+    if (!part) throw notFound("This file is missing on the server.");
+    return { status: 206, headers: { ...headers, "Accept-Ranges": "bytes", "Content-Range": `bytes ${from}-${from + part.length - 1}/${f.size}` }, body: part };
+  }
   const body = await files.read(f);
   if (!body) throw notFound("This file is missing on the server.");
   if (c.req.method === "GET" && c.user?.id !== f.user_id) countFile(f, String(c.user?.id ?? c.ip));
-  return { status: 200, headers, body };
+  return { status: 200, headers: files.isVideo(f) ? { ...headers, "Accept-Ranges": "bytes" } : headers, body };
 });
 post("/file/:key/delete", (c) => {
   const u = c.need();

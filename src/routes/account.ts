@@ -23,6 +23,9 @@ import { reauth, reauthFields } from "./reauth.ts";
 import { passkeyButton, serviceButtons } from "./connect.ts";
 import { offersNews, setNews } from "../mailings.ts";
 import { newsBox } from "./mailings.ts";
+import { Access } from "../access.ts";
+import { note as noteFailure } from "../failed-logins.ts";
+import * as G from "../guest-texts.ts";
 
 export function signIn(c: Ctx, userId: number) {
   const old = c.cookie("sid");
@@ -30,6 +33,7 @@ export function signIn(c: Ctx, userId: number) {
   const device = deviceName(String(c.req.headers["user-agent"] ?? ""));
   const token = startSession(userId, device);
   c.setCookie("sid", token, SESSION_DAYS * 86400);
+  if (c.cookie("text")) { G.handOver(c.cookie("text"), userId); c.setCookie("text", "", 0); }
   c.setCookie("dev", rememberDevice(db.get("SELECT * FROM users WHERE id = ?", userId)!, c.cookie("dev"), device), 365 * 86400);
   return token;
 }
@@ -50,7 +54,8 @@ get("/login", (c) => {
 post("/login", async (c) => {
   const f = await c.form();
   const next = safePath(f.str("next", 4000));
-  const { user, error, objection } = await login(f.str("name"), f.secret("password"), c.ip, c.cookie("dev"));
+  const { user, error, objection, failed } = await login(f.str("name"), f.secret("password"), c.ip, c.cookie("dev"));
+  if (failed) noteFailure(failed.id, "password", String(c.req.headers["user-agent"] ?? ""));
   if (!user) return c.html(loginPage(c, next, f.str("name"), error, objection), 422);
   if (user.totp_at) {
     c.setCookie("mfa", startChallenge(user.id), 600);
@@ -124,7 +129,9 @@ post("/register", async (c) => {
   if (rulesPublished()) agree(id);
   emit("user.registered", { userId: id });
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
+  const text = G.waitingAt(c.cookie("text"));
   signIn(c, id);
+  if (text) return c.redirect(text, new Access(db.get("SELECT * FROM users WHERE id = ?", id)!).mustConfirm ? tr`Welcome, ${v.username}! Confirm your email address, then you can post your text. It is under “Drafts”.` : tr`Welcome, ${v.username}! Your text is ready to be posted.`);
   return c.redirect("/", tr`Welcome, ${v.username}!`);
 });
 

@@ -16,6 +16,7 @@ import { albums, attachedFields, attachedTags, attachedView, downloadBox, onlyBy
 import * as X from "../attached.ts";
 import * as M from "../moderation.ts";
 import * as P from "../posting.ts";
+import * as G from "../guest-texts.ts";
 import { bestFirst, byDate, orderTabs, voteButton } from "./answers.ts";
 import { questionFields } from "./questions.ts";
 import { stopNote } from "./stops.ts";
@@ -25,7 +26,7 @@ import * as C from "../community.ts";
 import { block, emit } from "../hooks.ts";
 import { symbol } from "../icons.ts";
 import { asset } from "../style.ts";
-import { dropDraft, schedule, scheduleReply } from "../drafts.ts";
+import { draft as draftOf, dropDraft, schedule, scheduleReply } from "../drafts.ts";
 import { ofPost } from "../files.ts";
 import { MAX_ANSWER, sentFor } from "../questions.ts";
 import { stopped as stopFor, stopText } from "../stops.ts";
@@ -374,6 +375,11 @@ function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number,
 }
 const numberOf = (c: Ctx, t: Row, id: number): number => db.value(`SELECT COUNT(*) FROM posts p WHERE p.topic_id = ? AND p.id <= ?${shown(c, t)}`, t.id, id) - shift(c, t);
 
+/** Visitors can write first and sign up afterwards. */
+const guestForm = (t: Row, kind: string, text = "", error = "") => html`<section id="reply"><h2>${kind ? tr("Write a comment") : tr("Reply")}</h2>${problem(error)}<form method="post" action="/topic/${t.id}/first" class="panel form">
+  <div class="field"><label for="f-first">${kind ? tr("Your comment") : tr("Your reply")}</label><textarea id="f-first" name="body" rows="5" maxlength="${config.maxPostLength}" required aria-describedby="h-first">${"\n"}${text}</textarea>
+    <small id="h-first">Write first, then sign up. We keep your text for a day and nobody else sees it until you post it.</small></div>
+  <div class="row"><button class="btn" name="to" value="register">Sign up and post</button><button class="btn quiet" name="to" value="login">I have an account</button></div></form></section>`;
 function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page, given = 0): Raw {
   const mod = c.access.can("moderate", t.forum_id), node = c.access.nodes.get(t.forum_id)!, kind: string = node.kind;
   const writer = c.req.method === "GET" && c.q("by") ? db.get("SELECT id, username FROM users WHERE id = ?", Number(c.q("by")) || 0) : undefined;
@@ -440,6 +446,7 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page, give
       : stop ? html`<section id="reply" class="panel form stop"><h2>${icon("lock")} ${stopText(stop)}</h2><p><b>Reason:</b> <span class="pre">${stop.reason}</span></p>${stop.decision_id && html`<p><a href="/decision/${stop.decision_id}">Details, and how to object</a></p>`}</section>`
       : kind && (t.locked || t.comments_off) ? html`<p class="empty panel">Comments are closed.</p>`
       : t.locked ? html`<p class="empty panel">This topic is locked. New replies are not possible.</p>`
+      : !c.user && G.mayWriteFirst(t) ? guestForm(t, kind, draft, error)
       : !c.user ? html`<p class="empty panel">${kind ? html`<a href="/login?next=${encodeURIComponent(here)}">Log in</a> to comment.` : html`<a href="/login?next=${encodeURIComponent(here)}">Log in</a> to reply.`}</p>`
       : html`<p class="empty panel">${kind ? tr("You can't comment here.") : tr("You can't reply in this forum.")}</p>`}${block("topic.bottom", c, { topic: t })}${open && feedLink(`/topic/${t.id}/feed`, kind ? tr("Feed of new comments") : tr("Feed of new replies"))}</div></div>` });
 }
@@ -452,7 +459,7 @@ get("/topic/:id", (c) => {
     return c.redirect(postUrl(c, next, t, P.hasAnswers(c.access, t)));
   }
   if (c.user?.id !== t.user_id) db.run("UPDATE topics SET view_count = view_count + 1 WHERE id = ?", t.id);
-  return c.html(topicPage(c, t, c.q("quote") && c.user ? quoteOf(c, Number(c.q("quote")) || 0, t.id) : ""));
+  return c.html(topicPage(c, t, c.q("quote") && c.user ? quoteOf(c, Number(c.q("quote")) || 0, t.id) : c.q("draft") && c.user ? draftOf(c.user.id, `topic-${t.id}`)?.body ?? "" : ""));
 });
 /** Posts that were written while the page was open. */
 get("/api/posts/:id", (c) => {
@@ -474,6 +481,16 @@ get("/api/quote/:id", (c) => {
   c.need();
   const { t } = postOr404(c);
   return c.json({ text: quoteOf(c, c.id, t.id) });
+});
+post("/topic/:id/first", async (c) => {
+  const t = topicOr404(c, c.id), f = await c.form(), body = f.text("body");
+  if (c.user) return c.redirect(`${url("topic", t.id, t.title)}#reply`);
+  if (!G.mayWriteFirst(t)) throw forbidden("You can't reply here.");
+  const error = !body.trim() ? "Write something first." : body.length > config.maxPostLength ? "This text is too long." : G.guestTexts.blocked(c.net) ? "That was a lot in a short time. Try again in an hour." : "";
+  if (error) return c.html(topicPage(c, t, body, error), 422);
+  G.guestTexts.hit(c.net);
+  c.setCookie("text", G.keep(t.id, body, c.cookie("text")), 86400);
+  return c.redirect(f.str("to") === "login" ? `/login?next=${encodeURIComponent(`${url("topic", t.id, t.title)}?draft=1#reply`)}` : "/register");
 });
 post("/topic/:id/reply", async (c) => {
   const u = c.need();

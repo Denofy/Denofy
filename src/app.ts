@@ -31,6 +31,7 @@ import "./routes/api.ts";
 import "./routes/developers.ts";
 import "./routes/connect.ts";
 import "./routes/language.ts";
+import "./routes/texts.ts";
 import "./routes/style.ts";
 import "./routes/themes.ts";
 import "./routes/extensions.ts";

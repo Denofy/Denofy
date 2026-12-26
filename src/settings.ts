@@ -43,6 +43,10 @@ const defaults = {
   footerLinks: "",
   socialLinks: "",
   registration: "1",
+  /** Visitors can write a reply first and sign up afterwards. */
+  guestWriting: "1",
+  /** What new members hear about from the start, see notices.ts: kinds that are off, as here:… mail:… push:… */
+  noticesOff: "push:decision",
   /** How many approved posts a member needs before new ones appear right away. 0 = off. */
   approval: "0",
   /** Members must confirm their address before posting. Only applies when email is set up. */
@@ -67,7 +71,7 @@ const defaults = {
   /** Minutes members can change or delete their own posts. 0 = always. */
   editMinutes: "0",
   /** Besides images. */
-  fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods",
+  fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods, mp4, webm",
   linkPreviews: "1",
   /** Members can agree to news by email, see mailings.ts. */
   news: "0",

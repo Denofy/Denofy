@@ -11,10 +11,10 @@ import * as R from "../rules.ts";
 import * as A from "../announcements.ts";
 import { mergePosts } from "../bin.ts";
 import { LEVELS, NEW, REGULAR, nextLevel, trustOf } from "../trust.ts";
-import { fmt, plural, shortDate, url } from "../util.ts";
+import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { field, layout, pager, problem, select, when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
-import { crumbs, mayChange, mayEdit, postOr404, postUrl, topicOr404 } from "./forums.ts";
+import { crumbs, mayChange, mayEdit, postOr404, postUrl, readTime, topicOr404 } from "./forums.ts";
 import { target } from "./moderation.ts";
 
 /* ---------- Many topics at once ---------- */
@@ -280,15 +280,20 @@ post("/admin/rules/:id/delete", (c) => {
 const announcePage = (c: Ctx, error = "", text = "") => adminPage(c, tr("Announcements"), html`${problem(error)}
   <form method="post" class="panel form"><h2>New announcement</h2><p>Appears at the top of every page until someone closes it. The three newest are shown.</p>
     <div class="field"><label for="f-text">Text</label><textarea id="f-text" name="text" rows="3" maxlength="1000" required aria-describedby="h-text">${"\n"}${text}</textarea><small id="h-text">You can use Markdown, for example for links.</small></div>
-    ${select(tr("Who sees it"), "members", [["0", tr("Everyone")], ["1", tr("Only members who are logged in")]], "0")}${select(tr("How long"), "days", [[1, plural(1, "day", "days")], [7, plural(7, "day", "days")], [30, plural(30, "day", "days")], [0, tr("Until I delete it")]], 7)}<button class="btn">Publish</button></form>
-  ${A.all().map((a) => html`<article class="panel form"><div class="prose">${raw(a.html)}</div><p class="hint">${a.members_only ? tr("Members only") : tr("Everyone")}, ${a.ends_at ? (a.ends_at < Date.now() ? tr`ended ${shortDate(a.ends_at)}` : tr`until ${shortDate(a.ends_at)}`) : tr("no end")}</p>
+    ${select(tr("Who sees it"), "members", [["0", tr("Everyone")], ["1", tr("Only members who are logged in")]], "0")}
+    <fieldset class="pick"><legend>Only for these groups. Without a choice, it is for everyone above</legend>${db.all("SELECT id, name FROM groups ORDER BY id").map((g) => html`<label><input type="checkbox" name="group" value="${g.id}"> ${tr(g.name)}</label>`)}</fieldset>
+    ${select(tr("Where"), "place", trPairs(Object.entries(A.PLACES)), "")}${select(tr("Look"), "tone", trPairs(Object.entries(A.TONES)), "")}
+    ${field({ label: tr("Show from (UTC)"), name: "at", type: "datetime-local", hint: tr("Leave empty to show it right away.") })}<input type="hidden" name="tz" value="0">${select(tr("How long"), "days", [[1, plural(1, "day", "days")], [7, plural(7, "day", "days")], [30, plural(30, "day", "days")], [0, tr("Until I delete it")]], 7)}<button class="btn">Publish</button></form>
+  ${A.all().map((a) => html`<article class="panel form"><div class="note${a.tone && ` ${a.tone}`}"><div class="prose">${raw(a.html)}</div></div><p class="hint">${a.starts_at > Date.now() && html`<b>${tr`Starts ${fullDate(a.starts_at)}`}</b>, `}${a.place && `${tr(A.PLACES[a.place as "home"])}, `}${A.groupsOf(a).length ? A.groupsOf(a).map((id) => tr(db.value("SELECT name FROM groups WHERE id = ?", id) ?? "–")).join(", ") : a.members_only ? tr("Members only") : tr("Everyone")}, ${a.ends_at ? (a.ends_at < Date.now() ? tr`ended ${shortDate(a.ends_at)}` : tr`until ${shortDate(a.ends_at)}`) : tr("no end")}</p>
     <form method="post" action="/admin/announcements/${a.id}/delete"><button class="btn quiet small">Delete</button></form></article>`)}`);
 get("/admin/announcements", (c) => { c.needAdmin(); return c.html(announcePage(c)); });
 post("/admin/announcements", async (c) => {
   c.needAdmin();
   const f = await c.form(), text = f.text("text").slice(0, 1000);
   if (!text) return c.html(announcePage(c, "Write a text first."), 422);
-  A.add(text, f.str("members") === "1", Math.min(Math.max(0, f.int("days")), 365));
+  const from = f.str("at") ? readTime(f) : undefined;
+  if (Number.isNaN(from)) return c.html(announcePage(c, "Choose a date and a time.", text), 422);
+  A.add({ text, members: f.str("members") === "1", days: Math.min(Math.max(0, f.int("days")), 365), tone: f.str("tone"), place: f.str("place"), groups: f.ints("group").filter((id) => db.get("SELECT 1 FROM groups WHERE id = ?", id)), from });
   return c.redirect("/admin/announcements", "Published.");
 });
 post("/admin/announcements/:id/delete", (c) => { c.needAdmin(); db.run("DELETE FROM announcements WHERE id = ?", c.id); return c.redirect("/admin/announcements", "Deleted."); });

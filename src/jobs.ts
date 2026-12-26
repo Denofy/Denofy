@@ -23,11 +23,13 @@ import * as updates from "./updates.ts";
 import { expireErrors, logError } from "./errors.ts";
 import { MIN } from "./util.ts";
 import { countOnline } from "./who.ts";
+import * as guestTexts from "./guest-texts.ts";
+import * as failedLogins from "./failed-logins.ts";
 
 export function startJobs() {
   let counted = 0;
   const round = async () => {
-    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); bin.cleanUp(); reports.cleanUp(); forgetConversations(); } catch (e) { logError("Cleaning up", e); }
+    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); bin.cleanUp(); guestTexts.cleanUp(); failedLogins.cleanUp(); reports.cleanUp(); forgetConversations(); } catch (e) { logError("Cleaning up", e); }
     try { community.promote(); community.awardBadges(); } catch (e) { logError("Groups and badges", e); }
     try { queueWeekly(); } catch (e) { logError("Weekly letter", e); }
     try { await updates.daily(); } catch (e) { logError("Looking for a new version", e); }

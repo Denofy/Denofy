@@ -40,7 +40,7 @@ export const lookupUser = (name: string) =>
     ?? db.get("SELECT u.id, u.username FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL LIMIT 1", nameKey(name))) as { id: number; username: string } | undefined;
 export const render = (body: string) => renderMarkdown(body, lookupUser, { card: cardOf, own: ownTitle, file: (key) => {
   const f = files.byKey(key);
-  return f && { name: f.name, size: files.size(f.size), image: files.isImage(f), width: f.width, height: f.height };
+  return f && { name: f.name, size: files.size(f.size), image: files.isImage(f), video: files.isVideo(f), width: f.width, height: f.height };
 } });
 /** Shows newly found link titles in a post that is already there. */
 export function renderAgain(postId: number) {

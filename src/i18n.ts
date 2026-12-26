@@ -29,7 +29,20 @@ export function learn(folder: string) {
     const file = `${folder}/${l.code}.json`;
     if (existsSync(file)) l.words = { ...JSON.parse(readFileSync(file, "utf8")), ...l.words };
   }
-  done.clear();
+  done.clear(); merged.clear();
+}
+
+/** What the administrators changed, see own-texts.ts. */
+let changes = new Map<string, Record<string, string>>();
+export function changeWords(all: Map<string, Record<string, string>>) { changes = all; merged.clear(); done.clear(); }
+const merged = new Map<string, Record<string, Entry>>();
+/** All words of a language. English only has those that were changed. */
+export function wordsOf(code: string): Record<string, Entry> | undefined {
+  const own = changes.get(code), words = languages.get(code)?.words;
+  if (!own) return code === "en" ? undefined : words;
+  let all = merged.get(code);
+  if (!all) merged.set(code, all = { ...words, ...own });
+  return all;
 }
 
 const current = new AsyncLocalStorage<string>();
@@ -43,7 +56,7 @@ export function fromBrowser(accept = ""): string {
   return "";
 }
 
-const words = (): Record<string, Entry> | undefined => { const l = language(); return l === "en" ? undefined : languages.get(l)!.words; };
+const words = () => wordsOf(language());
 const own = (w: Record<string, Entry>, key: string): string | undefined => { const e = Object.hasOwn(w, key) ? w[key] : undefined; return typeof e === "string" ? e || undefined : e?.other; };
 const HOLE = /\{(\d+)\}/g;
 
@@ -133,12 +146,13 @@ export interface Template { strings: string[]; order: number[] }
 /** The template in the current language, or undefined for English. */
 export function translated(strings: TemplateStringsArray): Template | undefined {
   const code = language();
-  if (code === "en") return undefined;
+  const w = wordsOf(code);
+  if (!w) return undefined;
   let cache = done.get(code);
   if (!cache) done.set(code, cache = new WeakMap());
   let t = cache.get(strings);
   if (!t) {
-    const w = languages.get(code)!.words, parts = eachText(strings, (key) => own(w, key)).split(/\uE000(\d+)\uE001/);
+    const parts = eachText(strings, (key) => own(w, key)).split(/\uE000(\d+)\uE001/);
     cache.set(strings, t = { strings: parts.filter((_, i) => i % 2 === 0), order: parts.filter((_, i) => i % 2).map(Number) });
   }
   return t;
