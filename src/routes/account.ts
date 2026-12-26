@@ -9,7 +9,8 @@ import {
   SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword, forgetDevices, otherLogins, removeOtherLogins, confirmAdmin,
 } from "../auth.ts";
 import { emit } from "../hooks.ts";
-import { readImage } from "../images.ts";
+import { MB } from "../files.ts";
+import { readImage, type Image } from "../images.ts";
 import { hasTheme, themes } from "../themes.ts";
 import { deleteUser, exportUser, isLastAdmin } from "../privacy.ts";
 import { mailEnabled } from "../config.ts";
@@ -26,6 +27,9 @@ import { newsBox } from "./mailings.ts";
 import { Access } from "../access.ts";
 import { note as noteFailure } from "../failed-logins.ts";
 import * as G from "../guest-texts.ts";
+
+/** What an animated avatar may have. */
+const GIF_MB = 2, GIF_SIDE = 1024;
 
 export function signIn(c: Ctx, userId: number) {
   const old = c.cookie("sid");
@@ -189,7 +193,7 @@ const accountPage = (c: Ctx, error = "") => {
   return layout(c, { title: tr("Settings"), narrow: true, body: html`${accountHead(c)}${problem(error)}
   <section class="panel form"><h2>Avatar</h2>
     <div class="row">${avatar(u as any, "l")}<div data-avatar><label class="btn quiet" for="avatar">Choose image</label>
-      <input class="sr" id="avatar" type="file" accept="image/png,image/jpeg,image/webp"><p class="hint" role="status">Will be cropped to 256 × 256 pixels.</p></div>
+      <input class="sr" id="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-gif="${GIF_MB}"><p class="hint" role="status">Will be cropped to 256 × 256 pixels. GIFs stay animated and may have up to ${GIF_MB} MB and ${GIF_SIDE} × ${GIF_SIDE} pixels.</p></div>
     ${u.avatar_at && html`<form method="post" action="/account/avatar/remove"><button class="btn quiet">Remove</button></form>`}</div>
     <h2 class="gap">Cover</h2>${u.cover_at && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="Your cover" width="1200" height="300">`}<div class="row"><div><label class="btn quiet" for="cover">Choose image</label>
       <input class="sr" id="cover" type="file" accept="image/png,image/jpeg,image/webp"><p class="hint" role="status">A wide picture at the top of your profile, cropped to 1200 × 300 pixels.</p></div>${u.cover_at && html`<form method="post" action="/account/cover/remove"><button class="btn quiet">Remove cover</button></form>`}</div></section>
@@ -266,14 +270,16 @@ post("/account/delete", async (c) => {
 });
 
 /** Goes by the content, not by what the browser claims, and leaves out where and when a photo was taken. */
-function picture(b: Buffer): { mime: string; data: Buffer } | undefined {
-  try { const x = readImage(b); return x && x.mime !== "image/gif" ? x : undefined; } catch { return undefined; }
+function picture(b: Buffer): Image | undefined {
+  try { return readImage(b) ?? undefined; } catch { return undefined; }
 }
 const NO_PICTURE = () => tr("Please choose a PNG, JPEG or WebP image.");
 post("/account/avatar", async (c) => {
   const u = c.need();
-  const x = picture(await c.raw(600_000));
-  if (!x) return c.json({ error: NO_PICTURE() }, 422);
+  const x = picture(await c.raw(GIF_MB * MB));
+  if (!x) return c.json({ error: tr("Please choose a PNG, JPEG, WebP or GIF image.") }, 422);
+  // GIFs arrive as they are, because cropping in the browser would stop them. A small file can still unpack to a huge picture.
+  if (x.mime === "image/gif" && Math.max(x.width, x.height) > GIF_SIDE) return c.json({ error: tr`This GIF is too large. It may have up to ${GIF_SIDE} × ${GIF_SIDE} pixels.` }, 422);
   db.tx(() => {
     db.run("INSERT INTO avatars VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET mime = excluded.mime, data = excluded.data", u.id, x.mime, x.data);
     db.run("UPDATE users SET avatar_at = ? WHERE id = ?", Date.now(), u.id);
@@ -288,7 +294,7 @@ post("/account/avatar/remove", (c) => {
 });
 post("/account/cover", async (c) => {
   const u = c.need(), x = picture(await c.raw(1_500_000));
-  if (!x) return c.json({ error: NO_PICTURE() }, 422);
+  if (!x || x.mime === "image/gif") return c.json({ error: NO_PICTURE() }, 422);
   db.tx(() => {
     db.run("INSERT INTO covers VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET mime = excluded.mime, data = excluded.data", u.id, x.mime, x.data);
     db.run("UPDATE users SET cover_at = ? WHERE id = ?", Date.now(), u.id);

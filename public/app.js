@@ -517,19 +517,21 @@ for (const at of $$("input[type=datetime-local][name=at]")) {
   at.addEventListener("input", () => { if (at.value) zone(new Date(at.value)); });
 }
 
-/* Avatar and cover: crop in the browser, which also strips metadata */
+/* Avatar and cover: crop in the browser, which also strips metadata. Animated avatars stay as they are, the server cleans them */
 for (const [id, width, height] of [["avatar", 256, 256], ["cover", 1200, 300]]) {
   const file = document.querySelector(`#${id}`);
   file?.addEventListener("change", async () => {
     const status = file.parentElement.querySelector("[role=status]");
-    if (!file.files[0]) return;
+    const chosen = file.files[0], gif = file.dataset.gif && chosen?.type === "image/gif";
+    if (!chosen) return;
     try {
+      if (gif && chosen.size > file.dataset.gif * 1048576) throw new Error(tr("“{0}” is larger than {1} MB.", chosen.name, file.dataset.gif));
       status.textContent = tr("Uploading…");
-      const img = await createImageBitmap(file.files[0]);
+      const img = await createImageBitmap(chosen);
       const scale = Math.min(img.width / width, img.height / height), w = width * scale, h = height * scale;
       const canvas = Object.assign(document.createElement("canvas"), { width, height });
       canvas.getContext("2d").drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, 0, 0, width, height);
-      const blob = await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.85));
+      const blob = gif ? chosen : await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.85));
       const r = await fetch(`/account/${id}`, { method: "POST", body: blob, headers: { Accept: "application/json" } });
       if (!r.ok) throw new Error((await r.json()).error);
       location.reload();

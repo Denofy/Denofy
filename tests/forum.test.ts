@@ -172,6 +172,24 @@ test("Avatar: real images only", async () => {
   assert.equal((await guest.get(`/avatar/${uid("Anna")}`)).headers["content-type"], "image/jpeg");
 });
 
+test("Avatar: GIFs stay animated, but not of any size", async () => {
+  const frame = Buffer.from([0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0]);
+  const gif = (side: number, ...more: Buffer[]) => { const head = Buffer.from("GIF89a\0\0\0\0\x80\0\0", "latin1"); head.writeUInt16LE(side, 6); head.writeUInt16LE(side, 8); return Buffer.concat([head, Buffer.alloc(6), Buffer.from([0x21, 0xff, 11]), Buffer.from("NETSCAPE2.0"), Buffer.from([3, 1, 0, 0, 0]), ...more, frame, frame, Buffer.from([0x3b])]); };
+  const send = (what: string, b: Buffer) => anna.send("POST", `/account/${what}`, b, { accept: "application/json" });
+  const note = (n: number) => Buffer.concat([Buffer.from([0x21, 0xfe]), ...Array.from({ length: n }, () => Buffer.concat([Buffer.from([3]), Buffer.from("GPS")])), Buffer.from([0])]);
+  assert.match((await anna.get("/account")).text, /id="avatar"[^>]*image\/gif[^>]*data-gif="2"/);
+  assert.equal((await send("avatar", gif(1024, note(1)))).status, 200);
+  const shown = await guest.get(`/avatar/${uid("Anna")}`);
+  assert.equal(shown.headers["content-type"], "image/gif");
+  assert.deepEqual(db.get("SELECT data FROM avatars WHERE user_id = ?", uid("Anna"))!.data, new Uint8Array(gif(1024))); // both frames and the loop, without the comment
+  const big = await send("avatar", gif(1025));
+  assert.equal(big.status, 422); assert.match(big.text, /1024 × 1024/);
+  assert.equal((await send("avatar", gif(10, note(600_000)))).status, 413);
+  assert.equal((await send("avatar", gif(10).subarray(0, 50))).status, 422);
+  assert.equal((await send("cover", gif(10))).status, 422);
+  assert.equal((await guest.get(`/avatar/${uid("Anna")}`)).headers["content-type"], "image/gif");
+});
+
 test("Bans and password links end existing sessions", async () => {
   assert.equal((await mod.post(`/member/${uid("Boss")}/ban`, { days: "0", reason: "x" })).status, 403);
   assert.equal((await ben.post(`/member/${uid("Anna")}/ban`, { days: "0", reason: "x" })).status, 403);
