@@ -1,9 +1,12 @@
 /** Regular work in the background. */
 import { dailyBackup } from "./backup.ts";
 import { cleanUp } from "./cases.ts";
+import * as bin from "./bin.ts";
 import * as drafts from "./drafts.ts";
 import * as files from "./files.ts";
-import { renderAgain } from "./forum.ts";
+import { forgetConversations, renderAgain } from "./forum.ts";
+import * as calendar from "./calendar.ts";
+import * as reports from "./reports.ts";
 import * as community from "./community.ts";
 import { pushDue } from "./push.ts";
 import { queueWeekly } from "./mails.ts";
@@ -19,20 +22,23 @@ import * as stops from "./stops.ts";
 import * as updates from "./updates.ts";
 import { expireErrors, logError } from "./errors.ts";
 import { MIN } from "./util.ts";
+import { countOnline } from "./who.ts";
+import * as guestTexts from "./guest-texts.ts";
+import * as failedLogins from "./failed-logins.ts";
 
 export function startJobs() {
   let counted = 0;
   const round = async () => {
-    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); } catch (e) { logError("Cleaning up", e); }
+    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); bin.cleanUp(); guestTexts.cleanUp(); failedLogins.cleanUp(); reports.cleanUp(); forgetConversations(); } catch (e) { logError("Cleaning up", e); }
     try { community.promote(); community.awardBadges(); } catch (e) { logError("Groups and badges", e); }
     try { queueWeekly(); } catch (e) { logError("Weekly letter", e); }
     try { await updates.daily(); } catch (e) { logError("Looking for a new version", e); }
     try { await dailyBackup(); } catch (e) { logError("Daily backup", e); }
   };
   const soon = async () => {
-    try { if (Date.now() - counted > MIN) { counted = Date.now(); stats.flush(); } } catch (e) { logError("Statistics", e); }
+    try { if (Date.now() - counted > MIN) { counted = Date.now(); stats.flush(); countOnline(); } } catch (e) { logError("Statistics", e); }
     try { drafts.publishDue(); } catch (e) { logError("Scheduled topics", e); }
-    try { community.remindDue(); } catch (e) { logError("Reminders", e); }
+    try { community.remindDue(); calendar.remindDue(); } catch (e) { logError("Reminders", e); }
     try { mailings.sendDue(); } catch (e) { logError("Messages to members", e); }
     try { await pushDue(); } catch (e) { logError("Push messages", e); }
     void runJobs();

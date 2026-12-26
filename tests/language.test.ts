@@ -62,7 +62,7 @@ test("Browsers say which language they want", () => {
 const forgotten = (page: string): string[] => {
   const attributes = [...page.matchAll(/\s(?:aria-label|title|placeholder|alt|data-confirm)="([^"]*)"/g)].map((m) => m[1]);
   const body = page.replace(/<(script|style|svg|pre|code|time|textarea)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]*\blang="[^"]*"[^>]*>[^<]*/g, " ").replace(/<\/?(?:a|b|strong|em|i|br|q|mark|abbr)\b[^>]*>/g, "").replace(/<[^>]+>/g, "\n");
-  return [...body.split("\n"), ...attributes].map((t) => t.replace(/⟦[^⟦⟧]*⟧/g, " ").replace(/&#?\w+;/g, " ").replace(/\S*zz\S*|English|Deutsch|\byy\b|\bDenofy\b|\d+\.\d+\.\d+|https?:\/\/\S*|pdf, .*ods|\b\d+ [kM]B\b|Discord|OpenID|(?:\p{L}+ )?\d{1,2},? \d{4}( at [\d: APM]+)?/giu, " ").trim())
+  return [...body.split("\n"), ...attributes].map((t) => t.replace(/⟦[^⟦⟧]*⟧/g, " ").replace(/&#?\w+;/g, " ").replace(/\S*zz\S*|English|Deutsch|\byy\b|\bDenofy\b|\d+\.\d+\.\d+|https?:\/\/\S*|pdf, .*(?:ods|webm)|\b\d+ [kM]B\b|Discord|OpenID|(?:\p{L}+ )?\d{1,2},? \d{4}( at [\d: APM]+)?/giu, " ").trim())
     .filter((t) => /\p{L}{2}/u.test(t) && !/^\/[a-z]+$/.test(t) && !/^\d{1,2}\.? \p{L}+\.? \d{4}\W*$/u.test(t));
 };
 

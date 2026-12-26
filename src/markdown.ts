@@ -8,7 +8,7 @@ import { highlight } from "./highlight.ts";
  * public/markdown.js reads the same language in the browser. Change both together.
  */
 export type MentionLookup = (name: string) => { id: number; username: string } | undefined;
-export interface FileInfo { name: string; size: string; image: boolean; width: number | null; height: number | null }
+export interface FileInfo { name: string; size: string; image: boolean; video?: boolean; width: number | null; height: number | null }
 /** What the renderer can ask about the world. Everything is optional. */
 export interface Lookups {
   file?: (key: string) => FileInfo | undefined;
@@ -43,12 +43,13 @@ function link(href: string, inner: string): string {
   return `<a href="${esc(href)}"${external ? ' rel="nofollow ugc noopener" target="_blank"' : ""}>${inner}</a>`;
 }
 
-/** An uploaded file: images are shown, everything else becomes a link with name and size. */
+/** An uploaded file: images and videos are shown, everything else becomes a link with name and size. */
 function fileLink(href: string, label: string, st: State): string {
   const key = FILE.exec(href)?.[1];
   const f = key && st.x.file?.(key);
   if (!f) return "";
   st.files.add(key);
+  if (f.video) return `<video class="clip" src="${esc(href)}" title="${esc(label || f.name)}" controls playsinline preload="metadata"><a href="${esc(href)}">${esc(label || f.name)}</a></video>`;
   if (!f.image) return `<a class="file" href="${esc(href)}">${esc(label || f.name)} <small>${esc(f.size)}</small></a>`;
   return `<a class="pic" href="${esc(href)}"><img src="${esc(href)}" alt="${esc(label)}"${f.width ? ` width="${f.width}" height="${f.height}"` : ""} loading="lazy"></a>`;
 }

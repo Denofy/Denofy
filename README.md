@@ -84,6 +84,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 - **Articles** by the editors and **blogs** by members, with comments
 - **Gallery** with albums and captions, **downloads** with versions, ratings and a topic for questions
 - **Databases** with your own fields, as a table or cards
+- **Calendar** with repeated events, places, answers and reminders
 - **Own pages** from blocks, one of them as the first page of your site
 </details>
 
@@ -94,6 +95,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 - Follow or mute forums, labels and members. Bookmarks with reminders, an optional weekly letter
 - For every kind of notification: here, by email, on the device, or not at all
 - Groups that people join openly, on request, or automatically by rules everyone can read
+- Visitors can write a reply first and sign up afterwards
 - First steps for newcomers, invitations, and a hint to the team when a first topic stays unanswered
 </details>
 
@@ -102,6 +104,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 
 - Pin, lock, move, split and merge, many at once. Slow mode, reports, approval, warnings with points, bans, log
 - Cases the team shares and discusses where only it can read
+- A bin from which everything removed can come back, merging of posts, official answers
 - Trusted members can improve wiki posts, and their reports hide a post until a moderator decides
 - Against spam: questions at sign-up, rules for words, links, names and address ranges, a spammer removed in one step
 </details>
@@ -112,6 +115,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 - Permissions per group and forum, with an explanation of why somebody may do something
 - Limited administrators, who look after the design but don't see the members, for example
 - A theme in blue and green, each light and dark, a style editor for colours, fonts, logo and CSS, and [your own themes](docs/THEMES.md) as a single file
+- Your own words for every text of the interface, your own reactions, announcements for certain groups, pages or times
 - Statistics without tracking: how fast questions get replies, whether new members stay
 - Rules with consent, privacy policy, imprint, reports of illegal content without an account
 - Updates with one click that go back by themselves if the new version doesn't start. Works as soon as releases are signed

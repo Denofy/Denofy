@@ -4,10 +4,11 @@ import { Access, idList } from "./access.ts";
 import { waitingCount } from "./cases.ts";
 import { isBanned } from "./auth.ts";
 import { db, type Row } from "./db.ts";
-import { hide, logAction, setPostDeleted, setTopicDeleted } from "./forum.ts";
+import { eraseConversation, hide, logAction, setPostDeleted, setTopicDeleted } from "./forum.ts";
 import { tellUser } from "./live.ts";
 import { sendAnswer, sendDecision } from "./mails.ts";
 import { wants } from "./notices.ts";
+import { openCount } from "./reports.ts";
 import { languageOf, settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { DAY, longDate, newToken, plural, url } from "./util.ts";
@@ -121,7 +122,7 @@ export function removePost(post: Row, topic: Row, byId: number, reason: string) 
 }
 export function removeTopic(topic: Row, byId: number, reason: string) {
   db.tx(() => {
-    setTopicDeleted(topic, true);
+    setTopicDeleted(topic, true, byId);
     if (topic.user_id !== byId) decide({ userId: topic.user_id, byId, kind: "topic", reason, postId: topic.first_post_id, topicId: topic.id });
     closeReports("post_id IN (SELECT id FROM posts WHERE topic_id = ?)", topic.id, byId);
     logAction(byId, "Topic deleted", reason ? `${topic.title}: ${reason}` : topic.title, url("topic", topic.id, topic.title), topic.forum_id);
@@ -156,7 +157,7 @@ export function removeSpammer(u: Row, byId: number) {
   const reason = "Spam";
   db.tx(() => {
     for (const t of db.all("SELECT * FROM topics WHERE user_id = ? AND (deleted_at IS NULL OR pending > 0)", u.id)) {
-      setTopicDeleted(t, true);
+      setTopicDeleted(t, true, byId);
       closeReports("post_id IN (SELECT id FROM posts WHERE topic_id = ?)", t.id, byId);
     }
     for (const p of db.all("SELECT p.* FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND t.deleted_at IS NULL AND (p.deleted_at IS NULL OR p.pending > 0)", u.id)) {
@@ -165,12 +166,9 @@ export function removeSpammer(u: Row, byId: number) {
     }
     // Conversations in which nobody ever answered
     const lonely = db.all("SELECT conversation_id id FROM messages GROUP BY conversation_id HAVING MIN(user_id) = ?1 AND MAX(user_id) = ?1", u.id);
-    for (const { id } of lonely) {
-      db.run("DELETE FROM conversation_members WHERE conversation_id = ?", id);
-      db.run("DELETE FROM messages WHERE conversation_id = ?", id);
-      db.run("DELETE FROM conversations WHERE id = ?", id);
-    }
+    for (const { id } of lonely) eraseConversation(id);
     db.run("DELETE FROM notifications WHERE actor_id = ?", u.id);
+    db.run("DELETE FROM events WHERE user_id = ?", u.id);
     db.run("UPDATE users SET bio = '', title = '', location = '' WHERE id = ?", u.id);
     ban(u, byId, 0, reason);
   });
@@ -186,7 +184,7 @@ export function object(d: Row, text: string) {
 }
 
 /** Team members never see or decide objections to do with themselves. */
-const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_at IS NULL AND d.user_id <> ${Number(a.user!.id)} AND (${a.isStaff ? "d.kind IN ('warning', 'ban') OR" : ""}
+const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_at IS NULL AND d.user_id <> ${Number(a.user!.id)} AND (${a.isStaff ? "d.kind IN ('warning', 'ban') OR (d.kind IN ('post', 'topic') AND d.post_id IS NULL) OR (d.kind = 'reply' AND d.topic_id IS NULL) OR" : ""}
   (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("moderate"))}) OR
   (d.kind = 'reply' AND (SELECT t.forum_id FROM topics t WHERE t.id = d.topic_id) IN ${idList(a.forums("moderate"))}))`;
 export const objections = (a: Access) => db.all(
@@ -229,4 +227,4 @@ export const waitingPosts = (a: Access) => db.all(
 export const openCases = (a: Access): number =>
   db.value(`SELECT COUNT(DISTINCT r.post_id) FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE ${reportWhere(a)}`) +
   db.value(`SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id WHERE ${waitingWhere(a)}`) +
-  db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`) + waitingCount(a);
+  db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`) + waitingCount(a) + openCount(a);

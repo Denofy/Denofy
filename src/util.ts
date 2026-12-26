@@ -47,6 +47,11 @@ export const fmt = (n: number) => format("number", (l) => new Intl.NumberFormat(
 export const plural = (n: number, one: string, many: string) => `${fmt(n)} ${counted(n, one, many)}`;
 
 const time = (t: number) => format("time", (l) => new Intl.DateTimeFormat(l, { hour: "2-digit", minute: "2-digit" })).format(t);
+/** Times of the calendar, which are the same for everybody. See calendar.ts. */
+export const wallDate = (t: number) => format("walld", (l) => new Intl.DateTimeFormat(l, { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })).format(t);
+export const wallTime = (t: number) => format("wallt", (l) => new Intl.DateTimeFormat(l, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })).format(t);
+export const wallMonth = (t: number) => format("wallm", (l) => new Intl.DateTimeFormat(l, { month: "long", year: "numeric", timeZone: "UTC" })).format(t);
+export const weekday = (t: number, long = false) => format(long ? "wdl" : "wds", (l) => new Intl.DateTimeFormat(l, { weekday: long ? "long" : "short", timeZone: "UTC" })).format(t);
 export const fullDate = (t: number) => format("full", (l) => new Intl.DateTimeFormat(l, { dateStyle: "long", timeStyle: "short" })).format(t);
 export const longDate = (t: number) => format("long", (l) => new Intl.DateTimeFormat(l, { dateStyle: "long" })).format(t);
 export const shortDate = (t: number) => format("date", (l) => new Intl.DateTimeFormat(l, { day: "numeric", month: "short", year: "numeric" })).format(t);

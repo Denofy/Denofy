@@ -18,6 +18,8 @@ const defaults = {
   corners: "",
   /** Empty = as the theme has it, plain or color. */
   header: "",
+  /** How wide pages get: empty = normal, "wide", or "full" for the whole window. */
+  width: "",
   /** Where the menu is: "top", "side", or empty for the theme's choice. */
   menu: "",
   /** Where the author of a post stands: "flow" = above the text, "column" = beside it, with picture and rank, or empty for the theme's choice. */
@@ -27,6 +29,11 @@ const defaults = {
   bannerText: "",
   /** The latest topics of this forum are shown as tiles on the first page. 0 = none. */
   newsForum: "0",
+  /** What stands beside the forums on the first page, in this order, see views/side.ts. */
+  homeSide: "latest,events,community,team,online",
+  /** Most members who were here at the same time, and when. */
+  onlineMost: "0",
+  onlineMostAt: "0",
   /** An own page as the first page of the site, by number. 0 = the forums. */
   frontPage: "0",
   /** More entries for the menu, one per line: Label | https://… | symbol */
@@ -36,6 +43,10 @@ const defaults = {
   footerLinks: "",
   socialLinks: "",
   registration: "1",
+  /** Visitors can write a reply first and sign up afterwards. */
+  guestWriting: "1",
+  /** What new members hear about from the start, see notices.ts: kinds that are off, as here:… mail:… push:… */
+  noticesOff: "push:decision",
   /** How many approved posts a member needs before new ones appear right away. 0 = off. */
   approval: "0",
   /** Members must confirm their address before posting. Only applies when email is set up. */
@@ -55,10 +66,12 @@ const defaults = {
   blockAi: "1",
   /** More programs to refuse, by part of their name, one per line. */
   blockedAgents: "",
+  /** Days until removed topics and posts are deleted for good. 0 = never. */
+  binDays: "0",
   /** Minutes members can change or delete their own posts. 0 = always. */
   editMinutes: "0",
   /** Besides images. */
-  fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods",
+  fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods, mp4, webm",
   linkPreviews: "1",
   /** Members can agree to news by email, see mailings.ts. */
   news: "0",
@@ -67,12 +80,19 @@ const defaults = {
   pictureCache: "500",
   pictureSecret: "",
   mailingRate: "600",
+  /** The reactions as JSON, see forum.ts. Empty = the usual ones. */
+  reactions: "",
   /** Hide a post after this many reports from regular members. 0 = off. */
   hideReports: "3",
   /** Ask a spam database at sign-up: 0 = no, hold = review the posts of hits, refuse. */
   spamDb: "0",
   /** Who besides the team may invite others: staff (nobody), regular, members. */
   invites: "staff",
+  /** Who sees the calendar: 0 = nobody, it is off; members, all. And who besides the team adds events: staff (nobody), regular, members. */
+  calendar: "0",
+  calendarAdd: "regular",
+  /** The clock the calendar goes by. */
+  timeZone: "UTC",
   /** Shown to new members on the first page, with a link to the forum for introductions. */
   welcomeText: "Good to have you here. Have a look around, and don't be shy: nobody was born an expert.",
   introForum: "0",

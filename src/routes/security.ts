@@ -12,6 +12,7 @@ import { sendNewCodes } from "../mails.ts";
 import { plural } from "../util.ts";
 import { field, layout, problem, when } from "../views/layout.ts";
 import { signIn } from "./account.ts";
+import { note as noteFailure } from "../failed-logins.ts";
 import { reauth, reauthFields } from "./reauth.ts";
 import { connectSection, passkeySection } from "./connect.ts";
 
@@ -27,7 +28,7 @@ post("/login/code", async (c) => {
   if (!u || isBanned(u)) return c.redirect("/login", "That took too long. Please log in again.");
   const f = await c.form();
   const error = checkCode(u, f.str("code", 40));
-  if (error) return c.html(codePage(c, error), 422);
+  if (error) { noteFailure(u.id, "code", String(c.req.headers["user-agent"] ?? "")); return c.html(codePage(c, error), 422); }
   endChallenge(c.cookie("mfa"));
   c.setCookie("mfa", "", 0);
   signIn(c, u.id);

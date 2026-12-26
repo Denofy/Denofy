@@ -816,4 +816,79 @@ export const migrations: string[] = [
   CREATE INDEX topics_support ON topics(support_topic_id) WHERE support_topic_id IS NOT NULL;
   CREATE INDEX nodes_support ON nodes(support_id) WHERE support_id IS NOT NULL;
   `,
+  /* 19: bin, reported messages */
+  `
+  ALTER TABLE topics ADD COLUMN deleted_by INTEGER REFERENCES users(id); -- posts have had this from the start
+  CREATE INDEX topics_bin ON topics(deleted_at) WHERE deleted_at IS NOT NULL;
+  CREATE INDEX posts_bin ON posts(deleted_at) WHERE deleted_at IS NOT NULL;
+  -- What members report besides posts: private messages and events. Only what is reported gets shown to the team
+  CREATE TABLE other_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL, ref INTEGER NOT NULL, -- message or event, and its number
+    user_id INTEGER NOT NULL REFERENCES users(id), author_id INTEGER NOT NULL REFERENCES users(id),
+    reason TEXT NOT NULL, created_at INTEGER NOT NULL,
+    handled_at INTEGER, handled_by INTEGER REFERENCES users(id), outcome TEXT NOT NULL DEFAULT '',
+    UNIQUE (kind, ref, user_id)
+  );
+  CREATE INDEX other_reports_open ON other_reports(kind, ref) WHERE handled_at IS NULL;
+  -- Who is no longer part of a conversation. Their messages stay for the others
+  CREATE TABLE conversation_left (
+    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    left_at INTEGER NOT NULL, PRIMARY KEY (conversation_id, user_id)
+  ) WITHOUT ROWID;
+  `,
+  /* 20: calendar */
+  `
+  -- Times are what a clock on the wall says ("2027-03-01T19:30", or only the day), in the time zone of the calendar
+  CREATE TABLE events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL, place TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', html TEXT NOT NULL DEFAULT '',
+    starts TEXT NOT NULL, ends TEXT NOT NULL, all_day INTEGER NOT NULL DEFAULT 0,
+    repeats TEXT NOT NULL DEFAULT '' CHECK (repeats IN ('', 'week', 'weeks', 'month', 'year')), repeat_until TEXT NOT NULL DEFAULT '',
+    seats INTEGER NOT NULL DEFAULT 0, -- 0 = as many as like
+    topic_id INTEGER REFERENCES topics(id) ON DELETE SET NULL,
+    cancelled_at INTEGER, created_at INTEGER NOT NULL, edited_at INTEGER
+  );
+  CREATE INDEX events_starts ON events(starts);
+  CREATE INDEX events_user ON events(user_id);
+  CREATE INDEX events_topic ON events(topic_id) WHERE topic_id IS NOT NULL;
+  -- Single days of a repeated event that don't take place
+  CREATE TABLE events_off (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (event_id, day)) WITHOUT ROWID;
+  CREATE TABLE event_answers (
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    day TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    answer TEXT NOT NULL CHECK (answer IN ('yes', 'maybe', 'no')), created_at INTEGER NOT NULL,
+    reminded INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (event_id, day, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX event_answers_user ON event_answers(user_id);
+  CREATE INDEX event_answers_due ON event_answers(day) WHERE answer = 'yes' AND reminded = 0;
+  `,
+  /* 21: polls, official answers, scheduled replies */
+  `
+  ALTER TABLE polls ADD COLUMN most INTEGER NOT NULL DEFAULT 0; -- how many answers somebody may choose, 0 = all of them
+  ALTER TABLE polls ADD COLUMN change INTEGER NOT NULL DEFAULT 0; -- votes can be changed until the end
+  ALTER TABLE polls ADD COLUMN names INTEGER NOT NULL DEFAULT 0; -- everybody sees who voted for what
+  ALTER TABLE polls ADD COLUMN later INTEGER NOT NULL DEFAULT 0; -- results only after voting, or at the end
+  ALTER TABLE posts ADD COLUMN official INTEGER NOT NULL DEFAULT 0; -- the team speaks for the forum here
+  CREATE INDEX posts_official ON posts(topic_id) WHERE official = 1;
+  ALTER TABLE scheduled ADD COLUMN topic_id INTEGER REFERENCES topics(id) ON DELETE CASCADE; -- a reply to this topic instead of a new one
+  `,
+  /* 22: announcements for some, texts of guests, own words, failed logins */
+  `
+  ALTER TABLE announcements ADD COLUMN tone TEXT NOT NULL DEFAULT ''; -- good, warn or bad, otherwise plain
+  ALTER TABLE announcements ADD COLUMN place TEXT NOT NULL DEFAULT ''; -- home or forums, otherwise everywhere
+  ALTER TABLE announcements ADD COLUMN groups TEXT NOT NULL DEFAULT ''; -- ids with commas between them, empty = everyone
+  ALTER TABLE announcements ADD COLUMN starts_at INTEGER;
+  -- What somebody wrote before signing up. Waits for a day and becomes a draft of the new member
+  CREATE TABLE guest_texts (token_hash TEXT PRIMARY KEY, topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE, body TEXT NOT NULL, created_at INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE INDEX guest_texts_time ON guest_texts(created_at);
+  -- Words of the interface the administrators changed
+  CREATE TABLE own_texts (language TEXT NOT NULL, key TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY (language, key)) WITHOUT ROWID;
+  -- Without the address of whoever tried, and without names that don't exist here: those could be mistyped passwords
+  CREATE TABLE failed_logins (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, step TEXT NOT NULL CHECK (step IN ('password', 'code')), device TEXT NOT NULL, created_at INTEGER NOT NULL);
+  CREATE INDEX failed_logins_time ON failed_logins(created_at);
+  CREATE INDEX failed_logins_user ON failed_logins(user_id);
+  `,
 ];

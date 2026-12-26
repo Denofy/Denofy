@@ -51,6 +51,8 @@ export const FONTS: Record<string, [label: string, stack: string]> = {
 };
 export const CORNERS: Record<string, string> = { "": "As the theme has them", "0": "Square", "4": "Slightly round", "8": "Round", "12": "Rounder", "16": "Very round" };
 
+export const WIDTHS: Record<string, string> = { "": "Normal", wide: "Wide", full: "The whole window" };
+
 /* ---------- Logo, icon and font file ---------- */
 
 export const ASSETS: Record<string, { max: number; types: string[] }> = {
@@ -75,7 +77,7 @@ export function asset(name: string): string {
 
 /* ---------- The style sheet ---------- */
 
-export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font" | "fontHeads" | "corners" | "header" | "menu" | "posts">;
+export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font" | "fontHeads" | "corners" | "width" | "header" | "menu" | "posts">;
 /** Bar and accent of the choices offered. */
 const SEEDS: Record<string, [bar: string, accent: string]> = { green: ["#174a38", "#17634a"], blue: ["#1d3a66", "#23539c"], red: ["#6b1f33", "#8f2743"], slate: ["#2c3440", "#3a4a60"], violet: ["#3d2a6b", "#6442b8"], orange: ["#6e3210", "#a8480c"] };
 /** The theme in the colours that were chosen, if it brings them along. */
@@ -126,6 +128,7 @@ export function lookCss(s: Look, t: Theme): string {
   if (body) css += `:root:root { --font: ${body}; }\n`;
   if (heads) css += `:root:root { --heads: ${heads}; }\n`;
   const corners = Object.hasOwn(CORNERS, s.corners) && s.corners !== "" ? Number(s.corners) : t.corners;
+  if (Object.hasOwn(WIDTHS, s.width) && s.width) css += `:root:root { --page: ${s.width === "full" ? "100%" : "1440px"}; }\n`;
   if (corners !== 12) css += `:root:root { --radius: ${corners}px; }\n`;
   return css;
 }

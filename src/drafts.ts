@@ -1,11 +1,11 @@
-/** Drafts that follow a member to every device, and topics that appear at a set time. */
+/** Drafts that follow a member to every device, and topics and replies that appear at a set time. */
 import { Access } from "./access.ts";
 import { isBanned } from "./auth.ts";
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { needsFiles } from "./areas.ts";
-import { attachedProblem, filesRefused } from "./posting.ts";
-import { createTopic, type TopicExtras } from "./forum.ts";
+import { attachedProblem, filesRefused, mayReply } from "./posting.ts";
+import { createReply, createTopic, type TopicExtras } from "./forum.ts";
 import { DAY } from "./util.ts";
 
 /* ---------- Drafts ---------- */
@@ -33,7 +33,8 @@ export type Extras = Pick<TopicExtras, "labelIds" | "poll" | "summary" | "values
 export function schedule(userId: number, forumId: number, title: string, body: string, x: Extras, at: number) {
   db.run("INSERT INTO scheduled (user_id, forum_id, title, body, extras, publish_at) VALUES (?, ?, ?, ?, ?, ?)", userId, forumId, title, body, JSON.stringify(x), at);
 }
-export const scheduled = (userId: number) => db.all("SELECT s.*, n.title forum FROM scheduled s JOIN nodes n ON n.id = s.forum_id WHERE s.user_id = ? ORDER BY s.publish_at", userId);
+export const scheduleReply = (userId: number, t: Row, body: string, at: number) => db.run("INSERT INTO scheduled (user_id, forum_id, title, body, extras, publish_at, topic_id) VALUES (?, ?, '', ?, '{}', ?, ?)", userId, t.forum_id, body, at, t.id);
+export const scheduled = (userId: number) => db.all("SELECT s.*, n.title forum, t.title topic FROM scheduled s JOIN nodes n ON n.id = s.forum_id LEFT JOIN topics t ON t.id = s.topic_id WHERE s.user_id = ? ORDER BY s.publish_at", userId);
 export const oneScheduled = (userId: number, id: number) => db.get("SELECT * FROM scheduled WHERE id = ? AND user_id = ?", id, userId);
 
 /** Older entries know only one label. */
@@ -42,10 +43,24 @@ export function extrasOf(s: Row): Extras {
   return { labelIds: x.labelIds ?? (x.labelId ? [x.labelId] : []), poll: x.poll, summary: x.summary, values: x.values, attached: x.attached };
 }
 
-/** Publishes one topic now. Rights count at this moment, not when it was written. */
+/** The reply goes to where the topic is by then. */
+function publishReply(s: Row, a: Access | undefined): number {
+  let t = db.get("SELECT * FROM topics WHERE id = ?", s.topic_id);
+  while (t?.merged_into) t = db.get("SELECT * FROM topics WHERE id = ?", t.merged_into);
+  if (!a || !t || t.deleted_at || !mayReply(a, t) || !a.can("moderate", t.forum_id) || filesRefused(a, s.body, t.forum_id)) {
+    db.run("UPDATE scheduled SET error = 'You can no longer reply there.' WHERE id = ?", s.id);
+    return 0;
+  }
+  return db.tx(() => {
+    db.run("DELETE FROM scheduled WHERE id = ?", s.id);
+    return createReply(t, s.user_id, s.body);
+  });
+}
+/** Publishes one topic or reply now and returns its number. Rights count at this moment, not when it was written. */
 export function publish(s: Row): number {
   const user = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", s.user_id);
   const a = user && !isBanned(user) ? new Access(user) : undefined;
+  if (s.topic_id) return publishReply(s, a);
   if (!a?.can("topic", s.forum_id) || !a.can("moderate", s.forum_id)) {
     db.run("UPDATE scheduled SET error = 'You no longer have the rights to publish this.' WHERE id = ?", s.id);
     return 0;

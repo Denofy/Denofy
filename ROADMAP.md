@@ -136,7 +136,20 @@ Built-in areas beside the forum. Each can be switched off, uses the same groups,
 - **1.1 Articles and pages** (built, waiting for 1.0): editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
 - **1.2 Comfort and control** (proposed, see below): what people miss when they come from other forum software
 - **1.3 Gallery and downloads** (built, waiting for 1.0): albums; files with versions, change notes, ratings and support topic
+- **1.4 Calendar and order** (built, waiting for 1.0): calendar with answers and reminders, a bin for what was removed, and the last things people miss when they come from other forum software
 - **1.4 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
+
+### 1.4 in detail
+
+- [x] Calendar: repeated events, places, answers for each day, reminders, files for other calendars
+- [x] Bin for removed topics and posts, emptied after a time you choose
+- [x] Merge posts by the same author, mark answers as official, publish replies later
+- [x] Report private messages and events; leave conversations
+- [x] Reactions of your own; polls with a greatest number of answers, votes that can be changed, visible names, results that wait
+- [x] Pictures in posts open large; own videos as MP4 and WebM
+- [x] Write a reply first, sign up afterwards
+- [x] Categories fold up, light and dark for everyone, parts beside the forums to choose, width of the pages, sorted list of members
+- [x] Announcements for groups, places and times; own words in the interface; what new members hear about; failed logins
 
 ### 1.2 in detail
 

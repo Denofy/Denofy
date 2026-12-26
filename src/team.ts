@@ -3,12 +3,13 @@ import type { Access } from "./access.ts";
 import { waitingCase } from "./cases.ts";
 import { db, type Row } from "./db.ts";
 import { mayHandlePost, mayHandleReport, objectionFor } from "./moderation.ts";
+import { find as otherReport } from "./reports.ts";
 import { DAY } from "./util.ts";
 
 /** Nobody blocks a case for longer by accident. */
 const HOLD = 3 * DAY, KEEP = 365 * DAY;
 const CHECK: Record<string, (a: Access, id: number) => boolean> = {
-  report: mayHandleReport, post: mayHandlePost, objection: (a, id) => !!objectionFor(a, id), case: (a, id) => !!waitingCase(a, id),
+  report: mayHandleReport, post: mayHandlePost, objection: (a, id) => !!objectionFor(a, id), case: (a, id) => !!waitingCase(a, id), other: (a, id) => !!otherReport(a, id),
 };
 /** Whether this case is still open and this member may handle it. */
 export function mayHandle(a: Access, item: string): boolean {

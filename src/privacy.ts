@@ -24,7 +24,7 @@ export function exportUser(u: Row) {
       .map((p) => ({ post_id: p.id, ...(p.name ? { version: p.name, link: p.link } : {}), ...(p.stars ? { stars: p.stars } : {}), files: itemsOf(p.id).map((f) => ({ name: f.name, caption: f.note })) })),
     messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
     drafts: db.all("SELECT key, title, body, updated_at FROM drafts WHERE user_id = ?", u.id).map((d) => ({ ...d, updated_at: iso(d.updated_at) })),
-    scheduled_topics: db.all("SELECT title, body, publish_at FROM scheduled WHERE user_id = ?", u.id).map((d) => ({ ...d, publish_at: iso(d.publish_at) })),
+    scheduled_topics: db.all("SELECT s.title, t.title reply_to, s.body, s.publish_at FROM scheduled s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.user_id = ?", u.id).map((d) => ({ ...d, publish_at: iso(d.publish_at) })),
     files: dated(db.all("SELECT * FROM files WHERE user_id = ? AND big_id IS NULL ORDER BY id", u.id).map((f) => ({ name: f.name, size: f.size, address: files.href(f), created_at: f.created_at }))),
     reactions: dated(db.all("SELECT post_id, type, created_at FROM reactions WHERE user_id = ?", u.id)),
     votes: db.all("SELECT p.question, o.text answer FROM poll_votes v JOIN poll_options o ON o.id = v.option_id JOIN polls p ON p.topic_id = o.topic_id WHERE v.user_id = ?", u.id),
@@ -49,10 +49,14 @@ export function exportUser(u: Row) {
     logins_with_other_accounts: dated(db.all("SELECT s.name service, i.subject, i.created_at FROM identities i JOIN login_services s ON s.id = i.service_id WHERE i.user_id = ?", u.id)),
     sites_with_access: dated(db.all("SELECT c.name, g.scope, g.created_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ?", u.id)),
     devices: db.all("SELECT device, created_at, used_at, admin_at FROM sessions WHERE user_id = ?", u.id).map((s) => ({ device: s.device, logged_in_at: iso(s.created_at), last_used_at: iso(s.used_at), ...(s.admin_at ? { administration_used_at: iso(s.admin_at) } : {}) })),
+    failed_logins: dated(db.all("SELECT step, device, created_at FROM failed_logins WHERE user_id = ? ORDER BY id", u.id)),
     blocked_members: db.all("SELECT u.id, u.username name FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ?", u.id),
     decisions: dated(db.all("SELECT kind, reason, post_id, topic_id, points, ends_at, created_at, objection, answer, withdrawn_at FROM decisions WHERE user_id = ?", u.id)).map((d: Row) => ({ ...d, ends_at: iso(d.ends_at), withdrawn_at: iso(d.withdrawn_at) })),
     team_notes: dated(db.all("SELECT text, created_at FROM member_notes WHERE user_id = ?", u.id)),
     reports: dated(db.all("SELECT post_id, reason, created_at FROM reports WHERE user_id = ?", u.id)),
+    reports_about_messages_and_events: dated(db.all("SELECT kind, reason, created_at FROM other_reports WHERE user_id = ?", u.id)),
+    events: dated(db.all("SELECT title, place, body, starts, ends, repeats, created_at FROM events WHERE user_id = ? ORDER BY id", u.id)),
+    answers_to_events: dated(db.all("SELECT e.title, a.day, a.answer, a.created_at FROM event_answers a JOIN events e ON e.id = a.event_id WHERE a.user_id = ? ORDER BY a.day", u.id)),
     contact: dated(db.all("SELECT kind, name, email, category, target, text, created_at, outcome, answer FROM cases WHERE user_id = ?", u.id)),
   };
 }
@@ -71,7 +75,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     db.run(
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', skin = '',
          avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, here_off = '', push_off = 'decision', see_profile = 'all', see_online = 'all', may_write = 'members', last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
-    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "old_names", "topic_stops", "mailing_people"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "old_names", "topic_stops", "mailing_people", "event_answers", "failed_logins"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.
     db.run("DELETE FROM cases WHERE user_id = ? AND kind = 'contact'", u.id);
@@ -87,6 +91,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     const mine = "(SELECT id FROM posts WHERE user_id = ?)";
     db.run("DELETE FROM data_values WHERE topic_id IN (SELECT id FROM topics WHERE user_id = ?)", u.id);
     db.run("UPDATE topics SET summary = '' WHERE user_id = ?", u.id);
+    db.run("DELETE FROM events WHERE user_id = ?", u.id);
     for (const t of ["versions", "ratings", "attachments", "file_uses"]) db.run(`DELETE FROM ${t} WHERE post_id IN ${mine}`, u.id);
     db.run(`DELETE FROM revisions WHERE post_id IN ${mine}`, u.id);
     db.run(`UPDATE posts_fts SET body = '' WHERE rowid IN ${mine}`, u.id);

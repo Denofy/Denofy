@@ -1,7 +1,8 @@
+import { mayView } from "../calendar.ts";
 import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
 import { asset, barColor, fileLink, layoutOf, postsOf, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
-import { counted, language, languages, tr } from "../i18n.ts";
+import { counted, language, wordsOf, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
 import { current } from "../announcements.ts";
 import type { Ctx } from "../http.ts";
@@ -113,8 +114,14 @@ function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
       ${list(tr("Help and legal"), [pages.has("rules") && a("/rules", tr("Rules")), a("/contact", tr("Contact")), a("/report", tr("Report illegal content")), pages.has("privacy") && a("/privacy", tr("Privacy")), pages.has("imprint") && a("/imprint", tr("Imprint")), a("/developers", tr("For developers"))])}</nav></div>
     ${block("footer", c, {})}
     <div class="base"><span>© ${new Date().getFullYear()} ${s.name}</span><span>Powered by <a href="https://denofy.com" rel="noopener">Denofy</a>, free software under the MIT License</span>
+    ${theme(themeOf(c)).scheme === "both" && html`<form method="post" action="/look" class="looks"><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}">${Object.entries(LOOKS).map(([k, label]) => html`<button name="look" value="${k}" aria-pressed="${String(lookNow(c) === k)}" title="${tr(label)}" aria-label="${tr("Appearance")}: ${tr(label)}">${icon(k === "auto" ? "device" : k === "light" ? "sun" : "moon")}</button>`)}</form>`}
     ${!c.user && languages.size > 1 && html`<form method="post" action="/language" class="speak"><input type="hidden" name="back" value="${c.path}"><label for="language">Language</label> <select id="language" name="language">${[...languages.values()].map((x) => html`<option value="${x.code}" lang="${x.code}"${x.code === language() && raw(" selected")}>${x.name}</option>`)}</select> <button class="btn quiet small">Change</button></form>`}</div></footer>`;
 }
+
+/** Light, dark or as the device has it. Visitors without an account keep their choice in a cookie. */
+const LOOKS = { auto: "Same as device", light: "Light", dark: "Dark" };
+export const isLook = (s: string) => Object.hasOwn(LOOKS, s);
+const lookNow = (c: Ctx): string => c.user?.theme ?? (isLook(c.cookie("look")) ? c.cookie("look") : "auto");
 
 export function layout(c: Ctx, p: Page): Raw {
   const s = settings();
@@ -132,6 +139,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ...inMenu(c.access).filter((x) => x.id !== first?.id).map((x) => ({ href: pageHref(x), label: x.title, sign: x.icon, icon: "dot", on: c.path === pageHref(x) })),
     { href: "/new", label: u ? tr("New") : tr("Latest"), icon: "news", on: ["/new", "/unanswered", "/highlights"].includes(c.path) },
     { href: "/members", label: tr("Members"), icon: "people", on: c.path.startsWith("/member") || c.path === "/groups" },
+    ...(mayView(c.access) ? [{ href: "/calendar", label: tr("Calendar"), sign: "calendar", icon: "dot", on: c.path.startsWith("/calendar") || c.path.startsWith("/event/") }] : []),
     ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
     ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), tool: cases, icon: "shield", on: c.path.startsWith("/mod") }] : []),
@@ -144,7 +152,7 @@ export function layout(c: Ctx, p: Page): Raw {
   const talk = TALK.test(c.path) || c.path === forumsAt(c);
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false, only = "") => html`<a href="${x.href}"${only && html` class="${only}"`}${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
-  return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
+  return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${lookNow(c)}" data-size="${u?.font_size ?? "m"}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${p.title === s.name ? p.title : `${p.title} – ${s.name}`}</title>
@@ -152,7 +160,7 @@ export function layout(c: Ctx, p: Page): Raw {
   ${icon512 ? html`<link rel="icon" href="${icon512}" type="image/png">` : html`<link rel="icon" href="/static/icon.svg" type="image/svg+xml">`}<link rel="apple-touch-icon" href="${icon512 || "/static/icon-192.png"}">
   <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin)}">
   <link rel="stylesheet" href="${fileLink("style.css")}">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
-  ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="${fileLink("app.js")}" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
+  ${wordsOf(language()) && html`<script src="/words/${language()}.js" defer></script>`}<script src="${fileLink("app.js")}" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
 <body data-layout="${at}" data-posts="${postsOf(t)}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
@@ -183,7 +191,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ${s.maintenance === "1" && html`<p class="note bad">Maintenance mode is on. Only administrators see the forum. <a href="/admin/system">Turn it off</a></p>`}
     ${c.access.mustAgree && c.path !== "/rules" && html`<p class="note">Our rules have changed. <a href="/rules">Read them and agree</a> to keep writing.</p>`}
     ${c.access.paused && c.path !== "/account/2fa" && html`<p class="note bad">Your team rights are on hold until you set up two-factor login. <a href="/account/security">Set it up now</a></p>`}
-    ${current(u?.id ?? 0, c.cookie("closed")).map((a) => html`<section class="note announce" aria-label="Announcement"><div class="prose">${raw(a.html)}</div><form method="post" action="/announcement/${a.id}/close"><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn quiet small">Close</button></form></section>`)}
+    ${current(c.access, c.cookie("closed"), c.path).map((a) => html`<section class="note announce${a.tone && ` ${a.tone}`}" aria-label="Announcement"><div class="prose">${raw(a.html)}</div><form method="post" action="/announcement/${a.id}/close"><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn quiet small">Close</button></form></section>`)}
     ${c.flash && html`<p class="note ok" role="status">${c.flash}</p>`}
     ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
   </main></div>
@@ -242,7 +250,7 @@ export function topicRow(t: Row, withForum = false, choose = false, votes = !!t.
   const fresh = t.new_count > 0;
   const href = url("topic", t.id, t.title) + (fresh ? "?new=1" : ""), last = t.reply_count > 0;
   return html`<li class="topic${fresh ? " fresh" : ""}${t.pinned && !withForum ? " stuck" : ""}${t.deleted_at ? " gone" : ""}">
-    ${avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at })}
+    ${t.me ? html`<span class="pair" title="${tr("You replied here")}">${avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at })}${avatar(t.me, "s")}<span class="sr">You replied here</span></span>` : avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at })}
     <div class="what"><h3>${choose && html`<input type="checkbox" name="topic" value="${t.id}" aria-label="Choose ${t.title}"> `}${labelTags(t)}<a href="${href}">${t.title}</a>${tally(t.new_count)}</h3>
       <p>${t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : ""}${t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : ""}${
         t.solution_id && !t.kind ? html`<span class="tag good">${icon("check")}Solved</span>` : ""}${goneTag(t)}<span class="by">${t.username}, ${when(t.created_at)}</span>

@@ -1,6 +1,7 @@
 /** What members hear about, and where: on the site, by email, as a message from the browser. New kinds go into this list. */
 import { mailEnabled } from "./config.ts";
 import { db, type Row } from "./db.ts";
+import { settings } from "./settings.ts";
 
 export type Way = "here" | "mail" | "push";
 export interface NoticeKind {
@@ -17,7 +18,7 @@ export const KINDS: NoticeKind[] = [
   { key: "reaction", label: "Reactions to my posts", mail: "reactions" },
   { key: "topic", label: "New topics in forums and labels and from members I follow", mail: "topics" },
   { key: "message", label: "New private messages", mail: "messages", here: false },
-  { key: "reminder", label: "Reminders I set on bookmarks", mail: "reminders" },
+  { key: "reminder", label: "Reminders for bookmarks and for events I take part in", mail: "reminders" },
   { key: "badge", label: "Badges I receive", mail: "badges" },
   { key: "group", label: "Everything else, such as news about my groups and invitations", mail: "groups" },
   { key: "decision", label: "Decisions by the moderators about me", here: false },
@@ -40,3 +41,14 @@ export function place(userId: number, key: string): { hidden: number; push: bool
 }
 /** The kinds that may come as a message from the browser, as part of a query. */
 export const pushed = (u: Row, column: string) => `${column} NOT IN (${KINDS.filter((k) => !wants(u, "push", k.key)).map((k) => `'${k.key}'`).join(", ")})`;
+
+/** Can this be chosen? Some things are always shown, or never emailed. */
+export const canChoose = (k: NoticeKind, way: Way) => way === "mail" ? !!k.mail : way === "push" || k.here !== false;
+/** What is off for new members, as here:… mail:… push:… */
+export const offAtStart = () => new Set(settings().noticesOff.split(" ").filter(Boolean));
+/** Gives a new member what the administrators chose. Everybody can change it afterwards. */
+export function startNotices(userId: number) {
+  const off = offAtStart(), list = (way: Way) => KINDS.filter((k) => canChoose(k, way) && off.has(`${way}:${k.key}`));
+  db.run("UPDATE users SET here_off = ?, push_off = ? WHERE id = ?", list("here").map((k) => k.key).join(" "), list("push").map((k) => k.key).join(" "), userId);
+  for (const k of list("mail")) db.run(`UPDATE users SET mail_${k.mail} = 0 WHERE id = ?`, userId);
+}

@@ -63,7 +63,7 @@ get("/topic/:id/feed", (c) => {
 /* ---------- Search engines ---------- */
 
 /** Pages that are useless in a search result, or different for everyone. */
-const PRIVATE = ["/search", "/new", "/new-topic", "/api/", "/post/", "/messages", "/notifications", "/account", "/login", "/register", "/forgot", "/reset/", "/invite/", "/invites", "/bookmarks", "/following", "/watch", "/alert/", "/confirm/", "/unsubscribe/", "/objection/", "/case/", "/report", "/mod", "/admin", "/member"];
+const PRIVATE = ["/search", "/new", "/new-topic", "/api/", "/post/", "/messages", "/notifications", "/account", "/login", "/register", "/forgot", "/reset/", "/invite/", "/invites", "/calendar/new", "/bookmarks", "/following", "/watch", "/alert/", "/confirm/", "/unsubscribe/", "/objection/", "/case/", "/report", "/mod", "/admin", "/member"];
 get("/robots.txt", (c) => {
   const s = settings();
   const all = s.indexing === "1" ? [...PRIVATE.map((p) => `Disallow: ${p}`), "", `Sitemap: ${absolute("/sitemap.xml")}`] : ["Disallow: /"];

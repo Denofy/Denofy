@@ -8,9 +8,9 @@ import { mailEnabled } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import { logAction } from "../forum.ts";
 import * as N from "../names.ts";
-import { KINDS, wants } from "../notices.ts";
+import { canChoose, KINDS, offAtStart, wants, type Way } from "../notices.ts";
 import { checkReserved } from "../rules.ts";
-import { settings } from "../settings.ts";
+import { saveSettings, settings } from "../settings.ts";
 import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { avatar, field, layout, problem, select, userLink, when } from "../views/layout.ts";
 import * as W from "../who.ts";
@@ -126,6 +126,23 @@ post("/account/privacy", async (c) => {
 });
 
 /* ---------- Notifications ---------- */
+
+const WAYS: [Way, string][] = [["here", "Here"], ["mail", "Email"], ["push", "Device"]];
+get("/admin/notices", (c) => {
+  c.needAdmin();
+  const off = offAtStart();
+  return c.html(adminPage(c, tr("Notifications"), html`<p>What new members hear about from the start. Everybody can change it for themselves in the settings, and nothing changes for members who are already here.</p>
+    <form method="post" class="panel form"><div class="scroll"><table class="rights notices"><thead><tr><th>What</th>${WAYS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
+      ${KINDS.map((k) => html`<tr><th scope="row">${tr(k.label)}</th>${WAYS.map(([w, l]) => canChoose(k, w) ? html`<td><input type="checkbox" name="${w}:${k.key}" aria-label="${tr(k.label)}: ${tr(l)}"${!off.has(`${w}:${k.key}`) && raw(" checked")}></td>` : html`<td><span class="hint">${tr("Always")}</span></td>`)}</tr>`)}</tbody></table></div>
+      ${!mailEnabled && html`<p class="hint">No mail server is set up, so nothing is sent.</p>`}<p class="hint">The weekly letter and news by email stay off until somebody asks for them.</p><button class="btn">Save</button></form>`));
+});
+post("/admin/notices", async (c) => {
+  c.needAdmin();
+  const f = await c.form();
+  saveSettings({ noticesOff: KINDS.flatMap((k) => WAYS.filter(([w]) => canChoose(k, w) && !f.has(`${w}:${k.key}`)).map(([w]) => `${w}:${k.key}`)).join(" ") });
+  return c.redirect("/admin/notices", "Saved. This counts for everybody who signs up from now on.");
+});
+
 
 get("/account/notifications", (c) => {
   const u = c.need();

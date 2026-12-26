@@ -4,6 +4,7 @@ import { ADMIN, MEMBER } from "./access.ts";
 import { sendNewDevice } from "./mails.ts";
 import { count, midnight } from "./stats.ts";
 import { isOld } from "./old-passwords.ts";
+import { startNotices } from "./notices.ts";
 import { DAY, HOUR, Limiter, MIN, hashPassword, network, newToken, numericDate, sha256, verifyPassword } from "./util.ts";
 
 export const SESSION_DAYS = 30;
@@ -75,7 +76,7 @@ const knownDevice = (userId: number, token: string) => !!token && !!db.get("SELE
 export const signups = new Limiter(5, HOUR);
 const decoy = hashPassword("only-to-equalise-response-times");
 
-export async function login(name: string, password: string, ip: string, device = ""): Promise<{ user?: Row; error?: string; objection?: string }> {
+export async function login(name: string, password: string, ip: string, device = ""): Promise<{ user?: Row; error?: string; objection?: string; failed?: { id: number | null } }> {
   const from = network(ip), key = `${from}|${nameKey(name)}`;
   if (failures.blocked(key) || ipFailures.blocked(from)) return { error: "Too many failed attempts. Wait 15 minutes, then try again." };
   failures.hit(key); // count before checking so parallel attempts can't slip through
@@ -86,7 +87,7 @@ export async function login(name: string, password: string, ip: string, device =
   if (accountFailures.blocked(account) && !(user && knownDevice(user.id, device))) return { error: "Somebody tried many wrong passwords for this account. Log in from a browser you have used here before, reset your password, or wait an hour." };
   accountFailures.hit(account);
   const ok = await verifyPassword(password.slice(0, 200), user?.pass_hash ?? await decoy);
-  if (!user || !ok) return { error: "Wrong name or password." };
+  if (!user || !ok) return { error: "Wrong name or password.", failed: { id: user?.id ?? null } };
   failures.clear(key);
   accountFailures.clear(account);
   if (isOld(user.pass_hash)) db.run("UPDATE users SET pass_hash = ? WHERE id = ? AND pass_hash = ?", await hashPassword(password.slice(0, 200)), user.id, user.pass_hash);
@@ -134,10 +135,12 @@ export async function createUser(username: string, email: string, password: stri
     if (error) return { error };
     const now = Date.now();
     count("active", now);
-    return db.run(
+    const made = db.run(
       `INSERT INTO users (username, username_key, email, pass_hash, group_id, created_at, last_seen_at, read_all_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(id), 0) FROM posts))`,
       username, nameKey(username), email.toLowerCase(), hash, setup ? ADMIN : MEMBER, now, now);
+    startNotices(made.id);
+    return made;
   });
 }
 

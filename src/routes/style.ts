@@ -1,15 +1,16 @@
 /** Admin, Style: colours, fonts, logo and own CSS. Also what makes the forum installable as an app. */
 import { language, tr, trPairs } from "../i18n.ts";
 import { get, notFound, post, type Ctx, type Form } from "../http.ts";
-import { html } from "../html.ts";
+import { html, raw } from "../html.ts";
 import { db } from "../db.ts";
 import { logAction } from "../forum.ts";
 import { saveSettings, settings } from "../settings.ts";
-import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, styleSheet, themeCss, type Look } from "../style.ts";
+import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, styleSheet, themeCss, WIDTHS, type Look } from "../style.ts";
 import { cssProblem, hasTheme, theme } from "../themes.ts";
 import { fmt } from "../util.ts";
 import { SYMBOLS, symbol } from "../icons.ts";
 import { field, ownLinks, problem, socialLinks, select, themeOf } from "../views/layout.ts";
+import { chosenParts, PARTS } from "../views/side.ts";
 import { adminPage } from "./admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
@@ -25,7 +26,7 @@ const pick = (all: Record<string, unknown>, value: string, other: string) => Obj
 const color = (value: string, other: string) => isColor(value) ? value.toLowerCase() : other;
 function lookOf(read: (name: string) => string): Look {
   return { accent: pick(accents(), read("accent"), ""), colorBar: color(read("colorBar"), "#174a38"), colorAccent: color(read("colorAccent"), "#17634a"),
-    font: pick(FONTS, read("font"), ""), fontHeads: pick(FONTS, read("fontHeads"), ""), corners: pick(CORNERS, read("corners"), ""), header: ["plain", "color"].includes(read("header")) ? read("header") : "", menu: ["top", "side"].includes(read("menu")) ? read("menu") : "", posts: ["flow", "column"].includes(read("posts")) ? read("posts") : "" };
+    font: pick(FONTS, read("font"), ""), fontHeads: pick(FONTS, read("fontHeads"), ""), corners: pick(CORNERS, read("corners"), ""), width: pick(WIDTHS, read("width"), ""), header: ["plain", "color"].includes(read("header")) ? read("header") : "", menu: ["top", "side"].includes(read("menu")) ? read("menu") : "", posts: ["flow", "column"].includes(read("posts")) ? read("posts") : "" };
 }
 
 const SIZE = (n: number) => `${fmt(Math.round(n / 1000))} kB`;
@@ -48,7 +49,7 @@ function page(c: Ctx, error = "", css = settings().css) {
       ${select(tr("Menu"), "menu", [["", tr("As the theme has it")], ["top", tr("At the top")], ["side", tr("At the left, with all forums")]], s.menu)}<p class="hint">On phones, the menu is always at the bottom. You see this change once you have saved.</p>
       ${select(tr("Author of a post"), "posts", [["", tr("As the theme has it")], ["flow", tr("Above the text")], ["column", tr("In a column of their own, with picture and rank")]], s.posts)}
       ${select(tr("Header"), "header", [["", tr("As the theme has it")], ["plain", tr("Like the panels")], ["color", tr("In the colour for the header")]], s.header)}
-      ${select(tr("Corners"), "corners", trPairs(Object.entries(CORNERS)), s.corners)}
+      ${select(tr("Corners"), "corners", trPairs(Object.entries(CORNERS)), s.corners)}${select(tr("Width of the pages"), "width", trPairs(Object.entries(WIDTHS)), s.width)}
       <button class="btn">Save style</button></form>
     ${upload("logo", tr("Logo"), tr`Shown in the header instead of the name, up to 36 pixels high. PNG, JPEG, WebP or SVG up to ${SIZE(ASSETS.logo.max)}.`, true)}
     ${upload("icon", tr("Icon"), tr("For browser tabs and the app on the phone. Will be cropped to a square of 512 pixels, so leave some space around your sign."), true)}
@@ -94,6 +95,9 @@ post("/admin/style/:name/remove", (c) => {
 
 /* ---------- First page and menu ---------- */
 
+/** The chosen parts first, then the others. */
+const partsOf = (homeSide: string): [string, boolean][] => { const on = chosenParts({ homeSide }); return [...on.map((k): [string, boolean] => [k, true]), ...Object.keys(PARTS).filter((k) => !on.includes(k)).map((k): [string, boolean] => [k, false])]; };
+const readParts = (f: Form) => Object.keys(PARTS).filter((k) => f.has(`part-${k}`)).map((k) => ({ k, at: f.int(`at-${k}`) || 99 })).sort((a, b) => a.at - b.at).map((x) => x.k).join(",");
 const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) => {
   const lines = (label: string, name: string, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="4" maxlength="2000" spellcheck="false" aria-describedby="h-${name}">${"\n"}${v[name]}</textarea><small id="h-${name}">${hint}</small></div>`;
   return adminPage(c, tr("Layout"), html`${problem(error)}
@@ -103,6 +107,8 @@ const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) =>
       ${field({ label: tr("Text below"), name: "bannerText", value: v.bannerText, attrs: 'maxlength="200"' })}
       ${select(tr("Show news from this forum as tiles"), "newsForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [string, string] => [String(n.id), n.title])], v.newsForum)}
       <p class="hint">The five latest topics, with the first picture of each. Only for those who can see the forum.</p></section>
+    <section class="panel form"><h2>Beside the forums</h2><p>Parts without content don't show up. Without any part, the forums take the whole width.</p><div class="scroll"><table class="inputs"><thead><tr><th scope="col">Position</th><th scope="col">Part</th><th scope="col">Show</th></tr></thead><tbody>
+      ${partsOf(v.homeSide).map(([k, on], i) => html`<tr><td><input name="at-${k}" type="number" min="1" max="99" value="${i + 1}" aria-label="${tr`Position of ${tr(PARTS[k])}`}"></td><td>${tr(PARTS[k])}</td><td><input name="part-${k}" type="checkbox"${on && raw(" checked")} aria-label="${tr`Show ${tr(PARTS[k])}`}"></td></tr>`)}</tbody></table></div></section>
     <section class="panel form"><h2>Menu</h2>
       ${lines(tr("More entries for the menu"), "menuLinks", tr("One per line: name, address and, if you like, a symbol, with vertical lines between them. Example: Play | https://play.example.org | game"))}
       <details><summary>Names of the symbols</summary><p class="hint names">${Object.keys(SYMBOLS).map((k) => html`<span>${symbol(k)}<code>${k}</code></span> `)}</p></details></section>
@@ -116,7 +122,7 @@ get("/admin/home", (c) => { c.needAdmin(); return c.html(homePage(c)); });
 post("/admin/home", async (c) => {
   c.needAdmin();
   const f = await c.form(), text = (n: string) => f.text(n).slice(0, 2000).trim();
-  const v = { tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0), menuLinks: text("menuLinks"), footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks") };
+  const v = { tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0), menuLinks: text("menuLinks"), footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks"), homeSide: f.has("at-latest") ? readParts(f) : settings().homeSide };
   const bad = (lines: string, good: (l: string) => unknown[]) => lines.split("\n").find((l) => l.trim() && !good(l).length);
   const wrong = bad(v.menuLinks, ownLinks) ?? bad(v.footerLinks, ownLinks) ?? bad(v.socialLinks, socialLinks);
   if (wrong) return c.html(homePage(c, tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.`, v), 422);

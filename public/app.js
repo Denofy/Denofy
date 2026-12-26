@@ -28,6 +28,12 @@ document.addEventListener("keydown", (e) => {
   for (const m of $$("details.menu[open]")) { m.open = false; m.querySelector("summary").focus(); }
 });
 
+/* Folded parts of the forum list. The server reads the cookie, so they are closed from the start next time. */
+for (const d of $$("details[data-fold]")) d.addEventListener("toggle", () => {
+  const closed = $$("details[data-fold]:not([open])").map((x) => x.dataset.fold).join(".");
+  document.cookie = `folded=${closed}; Path=/; SameSite=Lax; Max-Age=${closed ? 31536000 : 0}`;
+});
+
 /* Editor. With the finished text on show, public/rich.js takes over and keeps the text field up to date. */
 const writers = new WeakMap(), richOf = (area) => { const w = writers.get(area); return w?.on ? w : null; };
 /** Adds Markdown at the caret, or below everything else. */
@@ -370,6 +376,40 @@ if (quoteButton) {
   });
 }
 
+/* Pictures in posts open large on top of the page. Without the script, the link leads to the picture. */
+let large, shots = [], shot = 0;
+function showShot(i) {
+  shot = (i + shots.length) % shots.length;
+  const a = shots[shot], small = a.querySelector("img"), [img, text, original] = large.querySelectorAll("img, p, a");
+  img.src = a.href; img.alt = small.alt; text.textContent = small.alt; original.href = a.href;
+  for (const b of large.querySelectorAll("[data-step]")) b.hidden = shots.length < 2;
+}
+function makeLarge() {
+  large = Object.assign(document.createElement("dialog"), { className: "large" });
+  large.setAttribute("aria-label", tr("Picture"));
+  const button = (text, label, act) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, title: label, onclick: act }); b.setAttribute("aria-label", label); return b; };
+  const back = button("‹", tr("Previous picture"), () => showShot(shot - 1)), next = button("›", tr("Next picture"), () => showShot(shot + 1));
+  back.dataset.step = "-1"; next.dataset.step = "1";
+  const foot = document.createElement("div");
+  foot.append(document.createElement("p"), Object.assign(document.createElement("a"), { textContent: tr("Open original"), target: "_blank", rel: "noopener" }));
+  large.append(document.createElement("img"), back, next, button("×", tr("Close"), () => large.close()), foot);
+  large.addEventListener("click", (e) => { if (e.target === large) large.close(); });
+  large.addEventListener("keydown", (e) => { const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (step && shots.length > 1) { e.preventDefault(); showShot(shot + step); } });
+  let x = null;
+  large.addEventListener("touchstart", (e) => { x = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  large.addEventListener("touchend", (e) => { const d = x === null ? 0 : e.changedTouches[0].clientX - x; if (Math.abs(d) > 60 && shots.length > 1) showShot(shot - Math.sign(d)); }, { passive: true });
+  document.body.append(large);
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.(".prose a.pic");
+  if (!a?.querySelector("img") || e.metaKey || e.ctrlKey || e.shiftKey || a.closest("[contenteditable]")) return;
+  e.preventDefault();
+  if (!large) makeLarge();
+  shots = $$("a.pic", a.closest(".prose")).filter((x) => x.querySelector("img"));
+  showShot(shots.indexOf(a));
+  large.showModal();
+});
+
 /* Videos are loaded after a click, not before */
 document.addEventListener("click", (e) => {
   const box = e.target.closest?.("[data-video] a")?.parentElement;
@@ -412,13 +452,14 @@ if (topicForm) {
     if (area) store.set(draftKey(area.dataset.draft), area.value || title.value ? JSON.stringify({ body: area.value, title: title.value, at: Date.now() }) : "");
     location.href = `/new-topic?forum=${e.target.value}`;
   });
-  const at = topicForm.elements.at;
-  if (at) {
-    const zone = (d) => { topicForm.elements.tz.value = d.getTimezoneOffset(); };
-    topicForm.querySelector("label[for=f-at]").textContent = tr("Publish at (your local time)");
-    if (at.value) { const d = new Date(at.value + "Z"); zone(d); at.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
-    at.addEventListener("input", () => { if (at.value) zone(new Date(at.value)); });
-  }
+}
+
+/* Times for publishing: people think in their own time zone */
+for (const at of $$("input[type=datetime-local][name=at]")) {
+  const zone = (d) => { at.form.elements.tz.value = d.getTimezoneOffset(); };
+  at.form.querySelector("label[for=f-at]").textContent = tr("Publish at (your local time)");
+  if (at.value) { const d = new Date(at.value + "Z"); zone(d); at.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+  at.addEventListener("input", () => { if (at.value) zone(new Date(at.value)); });
 }
 
 /* Avatar and cover: crop in the browser, which also strips metadata */
