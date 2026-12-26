@@ -1,10 +1,10 @@
 {
   "denofy": 1,
   "name": "Standard",
-  "description": "Calm and clear: forums at the left, fine lines, plenty of room, and nothing louder than what people write.",
+  "description": "Calm and clear: menu at the top, fine lines, plenty of room, and nothing louder than what people write.",
   "author": "Denofy",
   "version": "4.0.0",
-  "layout": "side",
+  "layout": "top",
   "header": "plain",
   "posts": "flow",
   "corners": 12,

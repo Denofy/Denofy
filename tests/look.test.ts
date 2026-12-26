@@ -8,7 +8,7 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
 const { signups } = await import("../src/auth.ts");
-const { settings } = await import("../src/settings.ts");
+const { saveSettings, settings } = await import("../src/settings.ts");
 const { countOnline } = await import("../src/who.ts");
 const { chosenParts, PARTS } = await import("../src/views/side.ts");
 
@@ -130,4 +130,14 @@ test("Profiles and bookmarks show plain text, not Markdown", async () => {
   const p = db.value("SELECT p.id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE t.title = 'Marks'") as number;
   await b.Anna.post(`/post/${p}/bookmark`, {});
   for (const path of [`/member/${uid("Cara")}`, "/bookmarks"]) { const text = (await b.Anna.get(path)).text; assert.match(text, /Some bold words and a link/, path); assert.doesNotMatch(text, /\*\*bold/, path); }
+});
+
+test("What doesn't fit into the menu at the top is under \"More\"", async () => {
+  const labels = ["Our workshop in town", "Tools to borrow", "Opening hours", "Price list"], before = settings().name;
+  const seen = async () => { const nav = /<nav class="main"[\s\S]*?<\/nav>/.exec((await guest.get("/")).text)![0], [strip, rest] = nav.split("</div>"); return { strip, rest: rest! + nav.split("</div>").slice(2).join("") }; };
+  saveSettings({ menuLinks: labels.map((l, i) => `${l} | /page/${i}`).join("\n") });
+  const short = await seen(), room = [...short.strip!.matchAll(/>([^<]+)<\/a>/g)].reduce((sum, m) => sum + m[1]!.length * 8 + 28, 0);
+  assert.ok(room <= 590, `${room}`); for (const l of labels) assert.ok((short.strip + short.rest).includes(l), l); assert.match(short.rest, /Price list/);
+  saveSettings({ name: "The friends of old wood and tools" }); assert.ok((await seen()).strip!.split("</a>").length < short.strip!.split("</a>").length);
+  saveSettings({ name: before, menuLinks: "" });
 });
