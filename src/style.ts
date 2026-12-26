@@ -122,7 +122,7 @@ export function lookCss(s: Look, t: Theme): string {
   const p = paletteFor(s, t), v = dressed(t, s.accent);
   if (v !== t) css += ":root" + colorsCss(v);
   if (p) css += `:root:root { --bar: ${p.bar}; --accent: light-dark(${p.day}, ${p.night}); --btn: light-dark(${p.day}, ${p.night}); --btnink: light-dark(#ffffff, #0d1a15); --wash: light-dark(${p.washDay}, ${p.washNight}); }\n`;
-  if (headerOf(s, t) === "color") css += `:root:root { --top: var(--bar); --topink: #fff; }\n`;
+  if (headerOf(s, t) === "color") css += `:root:root { --top: var(--bar); --topink: #fff; --join: #fff; --joinink: var(--bar); }\n`;
   const font = asset("font"), body = FONTS[s.font || t.font]?.[1], heads = FONTS[s.fontHeads || t.fontHeads]?.[1];
   if (font && (s.font === "own" || s.fontHeads === "own")) css += `@font-face { font-family: "Forum font"; src: url("${font}") format("woff2"); font-weight: 100 900; font-display: swap; }\n`;
   if (body) css += `:root:root { --font: ${body}; }\n`;

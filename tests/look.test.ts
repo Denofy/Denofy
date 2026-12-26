@@ -90,3 +90,44 @@ test("Members can be sorted, and pages can be wide", async () => {
   await admin.post("/admin/style", { width: "wide" }); assert.match((await guest.get("/style.css")).text, /--page: 1440px/);
   await admin.post("/admin/style", { width: "9999px}" }); assert.doesNotMatch((await guest.get("/style.css")).text, /--page/);
 });
+
+test("The administration has its own frame, with one part of the menu open", async () => {
+  const home = (await admin.get("/admin")).text, settings = (await admin.get("/admin/settings")).text, forum = (await admin.get("/")).text;
+  assert.match(settings, /<body[^>]*data-area="admin"/); assert.doesNotMatch(settings, /<footer class="wrap/); assert.match(settings, /action="\/admin\/search"/);
+  assert.doesNotMatch(forum, /data-area="admin"/); assert.match(forum, /action="\/search"/);
+  const nav = /<nav class="side admin-nav"[\s\S]*?<\/nav>/.exec(settings)![0], open = [...nav.matchAll(/<details class="group[^"]*"([^>]*)>/g)];
+  assert.ok(open.length >= 5); assert.equal(open.filter((m) => m[1].includes("open")).length, 1); assert.match(nav, /<a href="\/admin\/settings" aria-current="page"/);
+  assert.match(settings, /class="savebar"[\s\S]*data-unsaved hidden/);
+  for (const href of ["/admin/members", "/admin/announcements", "/admin/settings"]) assert.match(home, new RegExp(`class="doorway"[\\s\\S]*href="${href}"`));
+  assert.equal((await b.Anna.get("/admin")).status, 403);
+});
+
+test("Forms for something new are folded up, unless the list is empty or something was wrong", async () => {
+  const adder = async () => /<details class="adder"([^>]*)>/.exec((await admin.get("/admin/labels")).text)![1].trim();
+  db.run("DELETE FROM labels"); assert.equal(await adder(), "open");
+  await admin.post("/admin/labels", { name: "Question", color: "1" }); assert.equal(await adder(), "");
+  assert.match((await admin.post("/admin/labels", { name: "", color: "1" })).text, /<details class="adder" open>/);
+});
+
+test("Small forms name the part of the page they belong to, and it is there afterwards", async () => {
+  const t = F.createTopic(open, uid("Ben"), "Bench", "Which wood?") as any, id = Number(t.id ?? t), post = db.value("SELECT id FROM posts WHERE topic_id = ?", id) as number, at = `/topic/${id}`;
+  const page = async () => (await b.Anna.get(at)).text, before = await page();
+  assert.ok(before.includes(`action="/post/${post}/react" class="reactions" data-live="#p${post} .reactions"`)); assert.match(before, new RegExp(`id="p${post}"`));
+  assert.match(before, /action="\/topic\/\d+\/follow" data-live="\[action\$=&#39;\/follow&#39;\]"|action="\/topic\/\d+\/follow" data-live="\[action\$='\/follow'\]"/);
+  await b.Anna.post(`${at}/follow`, {}); assert.match(await page(), /<p class="note ok" role="status" data-flash>/);
+  assert.match((await b.Anna.get(`/forum/${open}`)).text, new RegExp(`data-watch="forum-${open}"[\\s\\S]*data-live="\\[data-watch=forum-${open}\\]"`));
+});
+
+test("One's own settings belong together", async () => {
+  for (const path of ["/account", "/account/security", "/account/notifications", "/account/privacy", "/account/name", "/account/keys"]) {
+    const text = (await b.Anna.get(path)).text;
+    assert.equal(text.match(/<h1[ >]/g)?.length, 1, path); assert.match(text, new RegExp(`<nav class="tabs" aria-label="Your settings">[\\s\\S]*<a href="${path}" aria-current="page"`), path);
+  }
+});
+
+test("Profiles and bookmarks show plain text, not Markdown", async () => {
+  F.createTopic(open, uid("Cara"), "Marks", "Some **bold** words and a [link](https://example.org)");
+  const p = db.value("SELECT p.id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE t.title = 'Marks'") as number;
+  await b.Anna.post(`/post/${p}/bookmark`, {});
+  for (const path of [`/member/${uid("Cara")}`, "/bookmarks"]) { const text = (await b.Anna.get(path)).text; assert.match(text, /Some bold words and a link/, path); assert.doesNotMatch(text, /\*\*bold/, path); }
+});

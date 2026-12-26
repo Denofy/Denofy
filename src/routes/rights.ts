@@ -10,7 +10,7 @@ import { html, raw, type Raw } from "../html.ts";
 import { tr } from "../i18n.ts";
 import { duration } from "../posting.ts";
 import { plural } from "../util.ts";
-import { adminPage } from "../views/admin.ts";
+import { adminPage, saveBar } from "../views/admin.ts";
 import { field, problem, select } from "../views/layout.ts";
 import { forumOf } from "./admin.ts";
 
@@ -41,7 +41,7 @@ const describe = ([name, v]: [string, number | undefined]) => `${name === "minut
 const groupOr404 = (c: Ctx): Row => { c.needAdmin(); const g = db.get("SELECT * FROM groups WHERE id = ?", c.id); if (!g || g.id === GUEST || g.id === ADMIN) throw notFound("The permissions of this group can't be changed."); return g; };
 function groupPage(c: Ctx, g: Row, error = ""): Raw {
   const now = AR.fineOf(g.id), limited = g.id !== MEMBER, mine = AR.areasOf(g);
-  return adminPage(c, tr`Permissions of ${tr(g.name)}`, html`<p><a href="/admin/groups">All groups</a></p>${problem(error)}
+  return adminPage(c, tr`Permissions of ${tr(g.name)}`, html`<p class="up-link"><a href="/admin/groups">All groups</a></p>${problem(error)}
     <form method="post"><section class="panel form"><h2>What members of this group can do</h2>
       <p>This counts everywhere, except in forums that are set up differently. “Standard” means yes for people whose main group this is. For people who are in it additionally, only a “Yes” counts: it is added to what they already have.</p>
       <div class="pairs">${AR.fineNames(false).map((r) => select(tr(FINE[r]), r, [["", tr("Standard")], ["1", tr("Yes")], ["0", tr("No")]], now[r] ?? ""))}
@@ -50,7 +50,7 @@ function groupPage(c: Ctx, g: Row, error = ""): Raw {
       <p>People whose main group this is become limited administrators: they can open the chosen areas and nothing else. They can't give anybody more than they have themselves, and can't touch full administrators.</p>
       <fieldset><legend>Areas</legend>${(Object.keys(AREAS) as Area[]).map((k) => html`<label class="check"><input type="checkbox" name="area" id="area-${k}" value="${k}"${mine.includes(k) && raw(" checked")}> <span><b>${tr(AREAS[k][0])}</b><br><small>${tr(AREAS[k][1])}</small></span></label>`)}</fieldset><input type="hidden" name="areas" value="1">
       <p class="hint">Logins, webhooks, extensions, backups and maintenance stay with full administrators, because they lead to everything else.</p></section>`}
-    <button class="btn">Save permissions</button></form>`);
+    ${saveBar(tr("Save permissions"))}</form>`);
 }
 const minutesSelect = (name: string, now: number | undefined, standard: string) => select(tr("Own posts can be changed and deleted"), name, [["", standard], ...[...new Set([...TIMES, ...(now === undefined ? [] : [now])])].sort((a, b) => a - b).map((n): [number, string] => [n, n ? tr`For ${time(n)}` : tr("Always")])], now ?? "");
 get("/admin/groups/:id/rights", (c) => c.html(groupPage(c, groupOr404(c))));
@@ -81,7 +81,7 @@ const forumOr404 = (c: Ctx, id = c.id): Row => { const n = forumOf(c, id); if (n
 get("/admin/forums/:id/rights", (c) => {
   c.needAdmin();
   const n = forumOr404(c);
-  return c.html(adminPage(c, tr`Finer permissions: ${n.title}`, html`<p><a href="/admin/forums/${n.id}">Settings of this forum</a></p>
+  return c.html(adminPage(c, tr`Finer permissions: ${n.title}`, html`<p class="up-link"><a href="/admin/forums/${n.id}">Settings of this forum</a></p>
     <p>Only what should be different here. Everything else follows the permissions of the group.</p>
     <form method="post">${AR.fineGroups().map((g, i) => {
       const now = AR.fineOf(g.id, n.id), all = AR.fineOf(g.id), set = Object.keys(now).length;

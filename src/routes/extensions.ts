@@ -41,7 +41,7 @@ get("/admin/extensions/:name", (c) => {
   c.needAdmin();
   const { list, value } = known(c), m = manifest(c.params.name);
   return c.html(adminPage(c, "Extensions", html`<h2>${tr(m.name)}</h2><p>${tr(m.description)}</p>
-    <form method="post" action="/admin/extensions/${c.params.name}/settings" class="panel form">${list.map((s) => input(c, s, value(s.name)))}<button class="btn">Save settings</button></form><p><a href="/admin/extensions">All extensions</a></p>`));
+    <form method="post" action="/admin/extensions/${c.params.name}/settings" class="panel form">${list.map((s) => input(c, s, value(s.name)))}<button class="btn">Save settings</button></form><p class="up-link"><a href="/admin/extensions">All extensions</a></p>`));
 });
 post("/admin/extensions/:name/settings", async (c) => {
   const me = c.needAdmin(), { list } = known(c), f = await c.form();

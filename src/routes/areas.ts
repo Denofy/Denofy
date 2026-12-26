@@ -121,7 +121,7 @@ function fieldsPage(c: Ctx, n: Row, error = "", v: Record<string, unknown> = {})
     <label class="check"><input type="checkbox" name="must"${f.must && raw(" checked")}> Must be filled in</label><label class="check"><input type="checkbox" name="listed"${(f.listed ?? 1) && raw(" checked")}> Show in the list, too</label>
     ${field({ label: tr("Order"), name: "position", id: at("p"), type: "number", value: f.position ?? list.length + 1 })}
     <div class="row"><button class="btn">Save field</button>${id > 0 && html`<button class="btn danger" formaction="/admin/forums/${n.id}/fields/${id}/delete" formnovalidate data-confirm="Delete “${f.title}”? What entries say in it is deleted, too.">Delete</button>`}</div></form>`; };
-  return adminPage(c, n.title, html`<h2>${tr`Fields of ${n.title}`}</h2><p><a href="/admin/forums/${n.id}">Settings of this area</a> · <a href="${url("forum", n.id, n.title)}">Open it</a></p>${problem(error)}
+  return adminPage(c, n.title, html`<h2>${tr`Fields of ${n.title}`}</h2><p class="up-link"><a href="/admin/forums/${n.id}">Settings of this area</a> · <a href="${url("forum", n.id, n.title)}">Open it</a></p>${problem(error)}
     <p>Every entry has a name and a text. These fields come on top, for example a price, a year or a place. Lists can be sorted and narrowed down by them.</p>
     ${list.map((f) => html`<details class="panel fold"${v.id === f.id && raw(" open")}><summary><b>${f.title}</b> <span class="hint">${tr(A.TYPES.find(([k]) => k === f.type)![1])}${!!f.must && `, ${tr("required")}`}</span></summary>${form(v.id === f.id ? v : f)}</details>`)}
     ${list.length < A.MAX_FIELDS && form(v.id ? {} : v)}`);

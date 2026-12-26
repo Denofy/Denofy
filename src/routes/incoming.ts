@@ -28,7 +28,7 @@ get("/admin/feeds", (c) => {
 type Draft = { id?: number; url: string; forum_id: number; name: string; prefix: string; minutes: number; active: boolean; whole: boolean; first: number };
 function formPage(c: Ctx, v: Draft, error = "", seen?: Feed): Raw {
   const forums = [...c.access.nodes.values()].filter((n) => n.type === "forum" && n.kind !== "data" && !needsFiles(n.kind)).map((n): [string, string] => [String(n.id), n.title]), check = (name: string, on: boolean, label: string) => html`<label class="check"><input type="checkbox" name="${name}"${on && raw(" checked")}> ${label}</label>`;
-  return adminPage(c, tr("Feeds"), html`<p><a href="/admin/feeds">All feeds</a></p><h2>${v.id ? tr("Change feed") : tr("Add a feed")}</h2>${problem(error)}
+  return adminPage(c, tr("Feeds"), html`<p class="up-link"><a href="/admin/feeds">All feeds</a></p><h2>${v.id ? tr("Change feed") : tr("Add a feed")}</h2>${problem(error)}
     ${seen && html`<section class="note points"><p><b>${seen.title || tr("Feed without a name")}</b> ${tr`has ${plural(seen.entries.length, "entry", "entries")}. The newest:`}</p><ul>${seen.entries.slice(0, 5).map((e) => html`<li>${e.link ? html`<a href="${e.link}" target="_blank" rel="noopener noreferrer">${e.title}</a>` : e.title}</li>`)}</ul></section>`}
     <form method="post" action="${v.id ? `/admin/feeds/${v.id}` : "/admin/feeds/new"}" class="panel form">
     ${field({ label: tr("Address"), name: "url", type: "url", value: v.url, hint: tr("Of the feed, or of a page that offers one."), attrs: 'required maxlength="1000" placeholder="https://…" autocapitalize="off" spellcheck="false"' })}
@@ -68,7 +68,7 @@ post("/admin/feeds/new", async (c) => {
 });
 get("/admin/feeds/:id", (c) => {
   const f = feedOr404(c), topics = db.all("SELECT DISTINCT t.id, t.title, t.created_at, t.deleted_at FROM feed_entries e JOIN topics t ON t.id = e.topic_id WHERE e.feed_id = ? ORDER BY t.id DESC LIMIT 10", f.id);
-  return c.html(adminPage(c, tr("Feeds"), html`<p><a href="/admin/feeds">All feeds</a></p><h2 class="long">${f.url} ${state(f)}</h2>
+  return c.html(adminPage(c, tr("Feeds"), html`<p class="up-link"><a href="/admin/feeds">All feeds</a></p><h2 class="long">${f.url} ${state(f)}</h2>
     <section class="panel form"><p>${tr`Into ${f.forum}, written by ${f.username}, ${every(f.minutes)}.`}</p>${f.error && problem(I.inWords(f.error))}
       ${f.fails > 1 && html`<p class="hint">${tr`It failed ${plural(f.fails, "time", "times")} in a row. The forum keeps trying, but less often.`}</p>`}
       <p class="hint">${f.read_at && html`Last read: ${when(f.read_at)}`} ${!!f.active && f.next_at > Date.now() && html`<br>${html`Next time: ${fullDate(f.next_at)}`}`}</p>

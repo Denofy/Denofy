@@ -7,9 +7,9 @@ import { logAction } from "../forum.ts";
 import { createKey, keysOf, MAX_KEYS, SCOPES } from "../keys.ts";
 import { sendNewKey } from "../mails.ts";
 import { newToken, plural } from "../util.ts";
-import { field, layout, problem, select, when } from "../views/layout.ts";
+import { accountHead, field, layout, problem, select, when } from "../views/layout.ts";
 import { EVENTS, FORMATS, test } from "../webhooks.ts";
-import { adminPage } from "./admin.ts";
+import { adder, adminPage } from "../views/admin.ts";
 import { reauth, reauthFields } from "./reauth.ts";
 
 export const ticks = (legend: string, name: string, options: Record<string, string>, chosen: string[]) => html`<fieldset class="list"><legend>${legend}</legend>${Object.entries(options).map(([k, l]) =>
@@ -19,7 +19,7 @@ export const ticks = (legend: string, name: string, options: Record<string, stri
 
 const keysPage = (c: Ctx, error = "", fresh = "") => {
   const u = c.need(), list = keysOf(u.id);
-  return layout(c, { title: tr("API keys"), narrow: true, body: html`<p><a href="/account">All settings</a></p><h1>API keys</h1>
+  return layout(c, { title: tr("API keys"), narrow: true, body: html`${accountHead(c)}<h2>API keys</h2>
     <p>With a key, a program can use this forum in your name. <a href="/developers">What programs can do</a></p>${problem(error)}
     ${fresh && html`<section class="note ok" role="status"><p>Your new key. <b>It is only shown now.</b> Treat it like a password.</p><pre class="key">${fresh}</pre></section>`}
     ${list.map((k) => html`<article class="panel form"><h2>${k.name}</h2><p>${k.scopes.split(" ").map((s: string) => tr(SCOPES[s])).join(". ")}.</p>
@@ -47,20 +47,20 @@ post("/account/keys/:id/delete", (c) => {
 
 /* ---------- Webhooks ---------- */
 
-const hookForm = (w: Partial<Row>) => html`<form method="post" action="/admin/webhooks${w.id ? `/${w.id}` : ""}" class="panel form"><h2>${w.id ? tr("Change") : tr("New webhook")}</h2>
+const hookForm = (w: Partial<Row>) => html`<form method="post" action="/admin/webhooks${w.id ? `/${w.id}` : ""}" class="panel form">${w.id && html`<h2>Change</h2>`}
   ${field({ label: tr("Name"), name: "name", value: w.name, attrs: 'required maxlength="60"' })}${field({ label: tr("Address"), name: "url", type: "url", value: w.url, attrs: 'required maxlength="1000" placeholder="https://"' })}
   ${select(tr("Format"), "format", trPairs(Object.entries(FORMATS)), w.format ?? "json")}
   ${ticks(tr("Send when"), "event", EVENTS, String(w.events ?? "topic.created post.created").split(" "))}
   ${select(tr("From"), "reach", [["public", tr("Forums that guests can read")], ["all", tr("All forums, also those that aren't public")]], w.reach ?? "public")}
   ${w.id && html`<label class="check"><input type="checkbox" name="active"${!!w.active && raw(" checked")}> <span>Active</span></label>`}<button class="btn">Save</button></form>`;
-const hooksPage = (c: Ctx, error = "", v: Partial<Row> = {}) => adminPage(c, tr("Webhooks"), html`<p>A webhook tells another server what happens here, for example a chat or a program of your own.</p>${problem(error)}
+const hooksPage = (c: Ctx, error = "", v: Partial<Row> = {}) => adminPage(c, tr("Webhooks"), html`<p>A webhook tells another server what happens here, for example a chat or a program of your own.</p>${problem(error)}${adder(tr("New webhook"), error || !db.get("SELECT 1 FROM webhooks LIMIT 1"), hookForm(v))}
   ${db.all("SELECT w.*, (SELECT error FROM deliveries d WHERE d.webhook_id = w.id AND d.tries > 0 ORDER BY id DESC LIMIT 1) last FROM webhooks w ORDER BY name").map((w) => html`<article class="panel form"><h2><a href="/admin/webhooks/${w.id}">${w.name}</a> ${w.active ? w.last && html`<span class="tag bad">Failing</span>` : html`<span class="tag">Off</span>`}</h2>
-    <p>${tr(FORMATS[w.format])}. ${w.events.split(" ").map((e: string) => tr(EVENTS[e])).join(", ")}.</p></article>`)}${hookForm(v)}`);
+    <p>${tr(FORMATS[w.format])}. ${w.events.split(" ").map((e: string) => tr(EVENTS[e])).join(", ")}.</p></article>`)}`);
 get("/admin/webhooks", (c) => { c.needAdmin(); return c.html(hooksPage(c)); });
 const hook = (c: Ctx) => { c.needAdmin(); const w = db.get("SELECT * FROM webhooks WHERE id = ?", c.id); if (!w) throw notFound(); return w; };
 get("/admin/webhooks/:id", (c) => {
   const w = hook(c), list = db.all("SELECT * FROM deliveries WHERE webhook_id = ? ORDER BY id DESC LIMIT 30", w.id);
-  return c.html(adminPage(c, w.name, html`<p><a href="/admin/webhooks">All webhooks</a></p><h2>${w.name}</h2>
+  return c.html(adminPage(c, w.name, html`<p class="up-link"><a href="/admin/webhooks">All webhooks</a></p><h2>${w.name}</h2>
     ${w.format === "json" && html`<section class="panel form"><h3>Check the sender</h3><p>Every message has a header <code>Denofy-Signature: t=time,v1=signature</code>. The signature is the HMAC-SHA256 of time, a dot and the body, made with this secret:</p><pre>${w.secret}</pre></section>`}
     <section class="panel form"><h3>Latest messages</h3>${list.length ? html`<ul class="log">${list.map((d) => html`<li><b>${d.event}</b> ${when(d.created_at)}: ${!d.tries ? "waiting" : !d.error ? "arrived" : html`${d.error}${d.next_at ? html`, next try at ${new Date(d.next_at).toISOString().slice(11, 16)} UTC` : tr(", given up")}`}</li>`)}</ul>` : html`<p>None yet.</p>`}
       <div class="row"><form method="post" action="/admin/webhooks/${w.id}/test"><button class="btn quiet">Send a test</button></form><form method="post" action="/admin/webhooks/${w.id}/delete" data-confirm="Delete “${w.name}”?"><button class="btn danger">Delete</button></form></div></section>

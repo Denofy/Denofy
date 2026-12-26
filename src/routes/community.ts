@@ -1,4 +1,5 @@
 /** Lists worth a look, following and muting, bookmarks, groups, invitations, badges, profile fields, live updates. */
+import { plain, shorten } from "../seo.ts";
 import { counted, tr, trPairs } from "../i18n.ts";
 import { HttpError, forbidden, get, notFound, post, safePath, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
@@ -16,7 +17,7 @@ import { settings } from "../settings.ts";
 import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { symbol } from "../icons.ts";
 import { avatar, chosenSymbol, field, layout, pager, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
-import { adminPage } from "./admin.ts";
+import { adder, adminPage } from "../views/admin.ts";
 import { mustMayChange, mustMayGive } from "../admin-rights.ts";
 import { crumbs, postOr404, topicOr404 } from "./forums.ts";
 
@@ -33,7 +34,7 @@ const SPANS: [number, string][] = [[7, "This week"], [30, "This month"], [365, "
 get("/highlights", (c) => {
   const days = SPANS.find(([d]) => String(d) === c.q("days"))?.[0] ?? 7;
   return c.html(layout(c, { title: tr("Highlights"), body: html`<h1>Highlights</h1>
-    <nav class="labels" aria-label="Period">${SPANS.map(([d, l]) => html`<a href="?days=${d}"${d === days && raw(' aria-current="true"')}><span class="tag">${tr(l)}</span></a>`)}</nav>
+    <nav class="tabs" aria-label="Period">${SPANS.map(([d, l]) => html`<a href="?days=${d}"${d === days && raw(' aria-current="true"')}>${tr(l)}</a>`)}</nav>
     <h2 class="sr">Topics</h2>${topicRows(F.highlights(c.access, days, 20), tr("It was quiet. Nothing stood out in this period."), true)}
     <p class="hint">Sorted by how many different people wrote or reacted. Views and the number of posts don't count.</p>` }));
 });
@@ -50,7 +51,7 @@ export function watchMenu(c: Ctx, kind: C.Kind, ref: number, name: string): Raw 
   if (!c.user || (kind === "member" && ref === c.user.id)) return html``;
   const now = C.watching(c.user.id, kind, ref);
   const item = (level: number, label: string) => html`<button class="plain" name="level" value="${level}"${now === level && raw(' aria-current="true"')}>${tr(label)}</button>`;
-  return html`<details class="menu"><summary class="btn quiet"><span class="sr">${name}: </span>${now > 0 ? tr("Following") : now < 0 ? tr("Muted") : tr("Follow")}</summary><div><form method="post" action="/watch">
+  return html`<details class="menu" data-watch="${kind}-${ref}"><summary class="btn quiet"><span class="sr">${name}: </span>${now > 0 ? tr("Following") : now < 0 ? tr("Muted") : tr("Follow")}</summary><div><form method="post" action="/watch" data-live="[data-watch=${kind}-${ref}]">
     <input type="hidden" name="kind" value="${kind}"><input type="hidden" name="ref" value="${ref}"><input type="hidden" name="back" value="${c.path + c.url.search}">
     ${item(1, WORDS[kind][0])}${item(-1, WORDS[kind][1])}${now !== 0 && item(0, tr("Back to normal"))}</form></div></details>`;
 }
@@ -106,9 +107,9 @@ get("/bookmarks", (c) => {
   const u = c.need();
   const from = `FROM bookmarks b JOIN posts p ON p.id = b.post_id JOIN topics t ON t.id = p.topic_id JOIN users a ON a.id = p.user_id WHERE b.user_id = ? AND p.deleted_at IS NULL AND ${F.visibleTopics(c.access)}`;
   const total: number = db.value(`SELECT COUNT(*) ${from}`, u.id);
-  const list = db.all(`SELECT b.*, p.body, t.title, a.username ${from} ORDER BY b.created_at DESC LIMIT 30 OFFSET ?`, u.id, (c.page - 1) * 30);
+  const list = db.all(`SELECT b.*, p.html, t.title, a.username ${from} ORDER BY b.created_at DESC LIMIT 30 OFFSET ?`, u.id, (c.page - 1) * 30);
   return c.html(layout(c, { title: tr("Bookmarks"), body: html`<h1>Bookmarks</h1>${list.length ? html`<ul class="hits panel">${list.map((b) => html`<li><h2 class="h3"><a href="/post/${b.post_id}">${b.title}</a></h2>${b.note && html`<p><b>${b.note}</b></p>`}
-    <p>${b.username}: ${b.body.slice(0, 200)}${b.body.length > 200 && "…"}</p><p class="hint">Saved ${when(b.created_at)}${b.remind_at && html`, reminder on ${fullDate(b.remind_at)}`}. <a href="/post/${b.post_id}/bookmark">Change<span class="sr"> (${b.title})</span></a></p></li>`)}</ul>`
+    <p>${b.username}: ${shorten(plain(b.html), 200)}</p><p class="hint">Saved ${when(b.created_at)}${b.remind_at && html`, reminder on ${fullDate(b.remind_at)}`}. <a href="/post/${b.post_id}/bookmark">Change<span class="sr"> (${b.title})</span></a></p></li>`)}</ul>`
     : html`<p class="empty panel">No bookmarks yet. Choose “Bookmark” below a post to keep it here.</p>`}${pager(c, c.page, Math.ceil(total / 30))}` }));
 });
 
@@ -155,7 +156,7 @@ get("/admin/groups/:id", (c) => {
   const list = db.all("SELECT u.id, u.username, u.avatar_at, x.auto, x.created_at FROM user_groups x JOIN users u ON u.id = x.user_id WHERE x.group_id = ? ORDER BY u.username_key LIMIT 50 OFFSET ?", g.id, (c.page - 1) * 50);
   const wishes = db.all("SELECT r.*, u.username FROM group_requests r JOIN users u ON u.id = r.user_id WHERE r.group_id = ? ORDER BY r.created_at LIMIT 100", g.id);
   const act = (userId: number, action: string, label: string, name: string) => html`<form method="post" action="/admin/groups/${g.id}/members"><input type="hidden" name="user" value="${userId}"><button class="btn quiet small" name="action" value="${action}">${label}<span class="sr"> ${name}</span></button></form>`;
-  return c.html(adminPage(c, g.name, html`<p><a href="/admin/groups">All groups</a> · <a href="/admin/groups/${g.id}/rights">Permissions of this group</a></p>
+  return c.html(adminPage(c, g.name, html`<p class="up-link"><a href="/admin/groups">All groups</a> · <a href="/admin/groups/${g.id}/rights">Permissions of this group</a></p>
     ${wishes.length > 0 && html`<h3>Would like to join</h3><ul class="people one panel">${wishes.map((r) => html`<li><p>${userLink(r.user_id, r.username)}<span>${r.text} (${when(r.created_at)})</span></p><div class="row push">${act(r.user_id, "add", tr("Accept"), r.username)}${act(r.user_id, "decline", tr("Decline"), r.username)}</div></li>`)}</ul><br>`}
     <form method="post" class="panel form">${field({ label: tr("Name"), name: "name", value: g.name, attrs: 'required maxlength="40"' })}
       ${g.is_staff ? html`<p>This is a team group. It is a member's main group and is set under “Members”.</p>` : html`${field({ label: tr("Description"), name: "description", value: g.description, hint: tr("Shown on the page about groups."), attrs: 'maxlength="300"' })}${select(tr("Joining"), "joining", trPairs(JOINING), g.joining)}
@@ -245,12 +246,12 @@ post("/topic/:id/support", async (c) => {
 export function support(c: Ctx, t: Row): Raw {
   if (!c.access.nodes.get(t.forum_id)?.voting) return html``;
   const mine = !!c.user && F.hasVoted(c.user.id, t.id), can = !!c.user && !t.locked && !t.deleted_at && c.access.can("reply", t.forum_id) && c.access.fine("vote", t.forum_id);
-  return html`<div class="panel support"><p><b>${fmt(t.vote_count)}</b> ${counted(t.vote_count, "person wants this", "people want this")}</p>${can ? html`<form method="post" action="/topic/${t.id}/support"><button class="btn${mine ? " quiet" : ""}" name="on" value="${mine ? 0 : 1}">${mine ? tr("Take back my vote") : tr("I want this, too")}</button></form>` : !c.user && !t.locked && html`<p><a href="/login?next=${encodeURIComponent(c.path)}">Log in to vote</a></p>`}</div>`;
+  return html`<div class="panel support"><p><b>${fmt(t.vote_count)}</b> ${counted(t.vote_count, "person wants this", "people want this")}</p>${can ? html`<form method="post" action="/topic/${t.id}/support" data-live=".support"><button class="btn${mine ? " quiet" : ""}" name="on" value="${mine ? 0 : 1}">${mine ? tr("Take back my vote") : tr("I want this, too")}</button></form>` : !c.user && !t.locked && html`<p><a href="/login?next=${encodeURIComponent(c.path)}">Log in to vote</a></p>`}</div>`;
 }
 
 /* ---------- Badges, ranks and profile fields ---------- */
 
-const badgeForm = (b: Row) => html`<form method="post" action="/admin/badges" class="panel form">${b.id && html`<input type="hidden" name="id" value="${b.id}">`}<h2>${b.id ? tr("Change badge") : tr("New badge")}</h2>
+const badgeForm = (b: Row) => html`<form method="post" action="/admin/badges" class="panel form">${b.id && html`<input type="hidden" name="id" value="${b.id}"><h2>Change badge</h2>`}
   ${field({ label: tr("Name"), name: "title", value: b.title, attrs: 'required maxlength="40"' })}${field({ label: tr("What it is for"), name: "description", value: b.description, attrs: 'maxlength="150"' })}${symbolPicker(b.icon ?? "medal")}
   <div class="inline">${select(tr("Given"), "rule", [["", tr("By the team")], ...Object.entries(C.RULES).map(([k, r]): [string, string] => [k, tr`Automatically: ${tr(r.label)}`])], b.rule ?? "")}${field({ label: tr("From how many"), name: "amount", type: "number", value: b.amount || 1, attrs: 'min="1" max="1000000"' })}</div><button class="btn">Save badge</button></form>`;
 get("/admin/badges", (c) => {
@@ -258,9 +259,9 @@ get("/admin/badges", (c) => {
   const list = db.all("SELECT b.*, (SELECT COUNT(*) FROM user_badges x WHERE x.badge_id = b.id) n FROM badges b ORDER BY b.rule, b.amount, b.id");
   const edit = list.find((b) => String(b.id) === c.q("edit"));
   return c.html(adminPage(c, tr("Badges"), html`<p>Badges appear on profiles. Automatic ones are given within a few minutes and stay.</p>
+    ${edit ? badgeForm(edit) : adder(tr("New badge"), !list.length, badgeForm({}))}
     ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Badge</th><th>Given</th><th>Members</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((b) => html`<tr><td class="with-icon">${symbol(b.icon)} <a href="?edit=${b.id}">${tr(b.title)}</a></td><td>${b.rule ? `${tr(C.RULES[b.rule].label)}: ${fmt(b.amount)}` : tr("By the team")}</td><td>${fmt(b.n)}</td>
-      <td><form method="post" action="/admin/badges/${b.id}/delete" data-confirm="Delete “${tr(b.title)}”? Everyone loses it."><button class="btn quiet small">Delete<span class="sr"> ${tr(b.title)}</span></button></form></td></tr>`)}</tbody></table></div>`}
-    ${badgeForm(edit ?? {})}
+      <td><form method="post" action="/admin/badges/${b.id}/delete" data-confirm="Delete “${tr(b.title)}”? Everyone loses it."><button class="act bad">Delete<span class="sr"> ${tr(b.title)}</span></button></form></td></tr>`)}</tbody></table></div>`}
     <form method="post" action="/admin/ranks" class="panel form"><h2>Ranks</h2><div class="field"><label for="f-ranks">Number of posts and title, one per line</label><textarea id="f-ranks" name="ranks" rows="5" aria-describedby="h-ranks">${"\n"}${C.ranks().map((r) => `${r.posts} ${r.title}`).join("\n")}</textarea>
       <small id="h-ranks">For example: 100 Regular guest. Shown below the name of everyone who hasn't chosen a title. Leave empty for no ranks.</small></div><button class="btn">Save ranks</button></form>`));
 });
@@ -304,12 +305,13 @@ const AUDIENCE: [string, string][] = [["all", "Everyone"], ["members", "Members"
 get("/admin/fields", (c) => {
   c.needAdmin();
   const list = C.fields(), e = list.find((f) => String(f.id) === c.q("edit")) ?? {} as Row;
-  return c.html(adminPage(c, tr("Profile fields"), html`<p>Things members can say about themselves, for example “My workshop”. All of them are voluntary. Only ask for what your community needs.</p>
-    ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Field</th><th>Kind</th><th>Who sees it</th><th>Next to posts</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((f) => html`<tr><td><a href="?edit=${f.id}">${f.title}</a></td><td>${KINDS.find(([k]) => k === f.kind)![1]}</td><td>${AUDIENCE.find(([k]) => k === f.audience)![1]}</td><td>${f.in_posts ? tr("Yes") : tr("No")}</td>
-      <td><form method="post" action="/admin/fields/${f.id}/delete" data-confirm="Delete “${f.title}” and everything members wrote there?"><button class="btn quiet small">Delete<span class="sr"> ${f.title}</span></button></form></td></tr>`)}</tbody></table></div>`}
-    <form method="post" class="panel form">${e.id && html`<input type="hidden" name="id" value="${e.id}">`}<h2>${e.id ? tr("Change field") : tr("New field")}</h2>${field({ label: tr("Name"), name: "title", value: e.title, attrs: 'required maxlength="40"' })}${field({ label: tr("Hint"), name: "hint", value: e.hint, attrs: 'maxlength="150"' })}
+  const form = html`<form method="post" class="panel form">${e.id && html`<input type="hidden" name="id" value="${e.id}"><h2>Change field</h2>`}${field({ label: tr("Name"), name: "title", value: e.title, attrs: 'required maxlength="40"' })}${field({ label: tr("Hint"), name: "hint", value: e.hint, attrs: 'maxlength="150"' })}
       ${select(tr("Kind"), "kind", trPairs(KINDS), e.kind ?? "text")}<div class="field"><label for="f-choices">Answers to choose from, one per line</label><textarea id="f-choices" name="choices" rows="3" maxlength="2000">${"\n"}${e.choices ?? ""}</textarea></div>
-      ${select(tr("Who sees it"), "audience", trPairs(AUDIENCE), e.audience ?? "members")}<label class="check"><input type="checkbox" name="in_posts"${e.in_posts && raw(" checked")}> Also show it next to posts</label>${field({ label: tr("Order"), name: "position", type: "number", value: e.position ?? 0 })}<button class="btn">Save field</button></form>`));
+      ${select(tr("Who sees it"), "audience", trPairs(AUDIENCE), e.audience ?? "members")}<label class="check"><input type="checkbox" name="in_posts"${e.in_posts && raw(" checked")}> Also show it next to posts</label>${field({ label: tr("Order"), name: "position", type: "number", value: e.position ?? 0 })}<button class="btn">Save field</button></form>`;
+  return c.html(adminPage(c, tr("Profile fields"), html`<p>Things members can say about themselves, for example “My workshop”. All of them are voluntary. Only ask for what your community needs.</p>
+    ${e.id ? form : adder(tr("New field"), !list.length, form)}
+    ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Field</th><th>Kind</th><th>Who sees it</th><th>Next to posts</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((f) => html`<tr><td><a href="?edit=${f.id}">${f.title}</a></td><td>${KINDS.find(([k]) => k === f.kind)![1]}</td><td>${AUDIENCE.find(([k]) => k === f.audience)![1]}</td><td>${f.in_posts ? tr("Yes") : tr("No")}</td>
+      <td><form method="post" action="/admin/fields/${f.id}/delete" data-confirm="Delete “${f.title}” and everything members wrote there?"><button class="act bad">Delete<span class="sr"> ${f.title}</span></button></form></td></tr>`)}</tbody></table></div>`}`));
 });
 post("/admin/fields", async (c) => {
   c.needAdmin();

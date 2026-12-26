@@ -10,7 +10,7 @@ import { totpUri } from "../totp.ts";
 import { begin, challenged, checkCode, codesLeft, disable, enable, endChallenge, newRecoveryCodes } from "../twofactor.ts";
 import { sendNewCodes } from "../mails.ts";
 import { plural } from "../util.ts";
-import { field, layout, problem, when } from "../views/layout.ts";
+import { accountHead, field, layout, problem, when } from "../views/layout.ts";
 import { signIn } from "./account.ts";
 import { note as noteFailure } from "../failed-logins.ts";
 import { reauth, reauthFields } from "./reauth.ts";
@@ -42,7 +42,7 @@ const securityPage = (c: Ctx, error = "") => {
   const u = c.need();
   const current = sessionId(c.cookie("sid"));
   const list = db.all("SELECT rowid id, * FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY used_at DESC", u.id, Date.now());
-  return layout(c, { title: tr("Security"), narrow: true, body: html`<p><a href="/account">All settings</a></p><h1>Security</h1>${problem(error)}
+  return layout(c, { title: tr("Security"), narrow: true, body: html`${accountHead(c)}<h2>Security</h2>${problem(error)}
     ${u.totp_at ? html`<section class="panel form"><h2>Two-factor login <span class="tag good">On</span></h2>
         <p>You need a code from your app when you log in. ${plural(codesLeft(u.id), "recovery code", "recovery codes")} left.</p>
         <details><summary>Create new recovery codes</summary><form method="post" action="/account/2fa/codes"><p>The old ones stop working.</p>${reauthFields(u, "codes")}<button class="btn">Create codes</button></form></details>

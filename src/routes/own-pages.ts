@@ -90,7 +90,7 @@ function blockForm(c: Ctx, b: O.PageBlock, i: number, n: number, at: string): Ra
 }
 function pageForm(c: Ctx, p: O.PageInput, error = "", unsaved = false): Raw {
   const at = `/admin/pages/own/${p.id ?? "new"}`, groups = db.all("SELECT id, name FROM groups WHERE is_admin = 0 ORDER BY id"), first = !!p.id && Number(settings().frontPage) === p.id;
-  return adminPage(c, tr("Pages"), html`<h2>${p.title || tr("New page")}</h2><p><a href="/admin/pages">All pages</a>${!!p.id && html` · <a href="${O.href(p as unknown as Row)}">Look at it</a>`}</p>${problem(error)}${unsaved && html`<p class="note" role="status">The blocks have changed. Save the page to keep this.</p>`}
+  return adminPage(c, tr("Pages"), html`<h2>${p.title || tr("New page")}</h2><p class="up-link"><a href="/admin/pages">All pages</a>${!!p.id && html` · <a href="${O.href(p as unknown as Row)}">Look at it</a>`}</p>${problem(error)}${unsaved && html`<p class="note" role="status">The blocks have changed. Save the page to keep this.</p>`}
     <form method="post" action="${at}" class="builder"><section class="panel form">
       ${field({ label: tr("Title"), name: "title", value: p.title, attrs: 'required maxlength="100"' })}${field({ label: tr("Address"), name: "slug", value: p.slug, hint: tr("After /page/ in the address. Left empty, it follows the title. Links to an old address stop working."), attrs: 'maxlength="60"' })}
       ${field({ label: tr("Description"), name: "description", value: p.description, hint: tr("Below the title and in search engines."), attrs: 'maxlength="200"' })}

@@ -7,11 +7,11 @@ import * as S from "../stats.ts";
 import { db } from "../db.ts";
 import { VERSION, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
-import { AREAS, areasFor, isArea, menu } from "../admin-menu.ts";
+import { areasAt, areasFor, menu, type Area } from "../admin-menu.ts";
 import { openCases } from "../moderation.ts";
 import { logged } from "./people.ts";
 import { avatar, field, icon, pager, userLink, when } from "../views/layout.ts";
-import { isSymbol, symbol } from "../icons.ts";
+import { symbol } from "../icons.ts";
 
 const cache = new Map<string, { at: number; stats: S.Stats }>();
 const stats = (range: string): S.Stats => {
@@ -73,18 +73,18 @@ get("/admin", (c: Ctx) => {
     [!mailEnabled, "/admin/settings#mail", tr("No mail server is set up, so nobody can reset a password by email."), true],
     [queue > 20, "/admin/settings#mail", tr`${plural(queue, "email", "emails")} waiting to be sent`, false],
   ] as [boolean, string, string, boolean][]).filter((x) => x[0]).map(([, href, text, bad]) => [href, text, bad]);
+  const doors = ([["/admin/forums/new?type=forum", tr("New forum"), "chat"], ["/admin/announcements", tr("Announcements"), "megaphone"], ["/admin/members", tr("Find a member"), "help"], ["/admin/style", tr("Change the look"), "palette"], ["/admin/settings", tr("All settings"), "wrench"]] as [string, string, string][])
+    .filter(([href]) => c.access.mayAdmin(areasAt(href.split("?")[0]) as Area[]));
   const fresh = db.all("SELECT u.id, u.username, u.avatar_at, u.created_at, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL ORDER BY u.id DESC LIMIT 5");
   const log = db.all("SELECT l.action, l.target, l.link, l.created_at, u.id user_id, u.username FROM mod_log l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 6");
   return c.html(adminPage(c, "Overview", html`
-    <ul class="kpis">${cards.map(([l, n, more, sign]) => html`<li class="panel"><span class="kpi-sign">${icon(sign)}</span><p><span>${l}</span><b>${fmt(n)}</b><small>${more}</small></p></li>`)}</ul>
+    <ul class="kpis">${cards.map(([l, n, more, sign]) => html`<li class="panel"><p><span>${icon(sign)}${l}</span><b>${fmt(n)}</b><small>${more}</small></p></li>`)}</ul>
+    ${doors.length > 0 && html`<nav class="doorway" aria-label="Often needed">${doors.map(([href, label, sign]) => html`<a href="${href}">${symbol(sign)}${label}</a>`)}</nav>`}
     <section class="panel box todo"><h2>Waiting for you</h2>${todo.length ? html`<ul>${todo.map(([href, text, bad]) => html`<li${bad && raw(' class="bad"')}><a href="${href}">${text}</a></li>`)}</ul>` : html`<p class="hint">Nothing. Everything is taken care of.</p>`}</section>
     <div class="charts">${bars(tr("Posts"), st.edges, st.posts, fmt(sum(st.posts)), change(sum(st.posts), st.before.posts))}${bars(tr("New members"), st.edges, st.members, fmt(sum(st.members)), change(sum(st.members), st.before.members))}</div>
     <p class="more-link"><a href="/admin/stats">All statistics</a></p>
     <div class="duo"><section class="panel box"><h2>Newest members</h2><ul class="brief">${fresh.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span>${tr(u.group_name)}, ${when(u.created_at)}</span></p></li>`)}</ul></section>
       <section class="panel box"><h2>Latest actions of the team</h2>${log.length ? html`<ul class="brief plainlist">${log.map((l) => html`<li><p><b>${l.username}</b>: ${logged(l.action)} ${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}<span>${when(l.created_at)}</span></p></li>`)}</ul>` : html`<p class="hint">Nothing yet.</p>`}</section></div>
-    <h2>Everything in the administration</h2>
-    <ul class="areas">${menu().map((g) => { const pages = g.pages.filter((p) => p.href !== "/admin" && c.access.mayAdmin(areasFor(g, p))); return pages.length > 0 && html`<li class="panel"><span class="kpi-sign">${(isSymbol(g.icon) ? symbol(g.icon) : icon(g.icon))}</span><div><h3>${tr(g.label)}</h3>
-      ${isArea(g.area) && html`<p class="hint">${tr(AREAS[g.area][1])}</p>`}<p class="kids">${pages.map((p) => html`<a href="${p.href}">${tr(p.label)}</a>`)}</p></div></li>`; })}</ul>
     <p class="hint">Denofy ${VERSION}</p>`));
 });
 

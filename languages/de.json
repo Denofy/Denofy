@@ -297,7 +297,6 @@
   "Only you and the team can see this.": "Nur du und das Team können das sehen.",
   "No answer": "Keine Angabe",
   "Settings": "Einstellungen",
-  "Security: two-factor login, passkeys and devices": "Sicherheit: Zwei-Faktor-Anmeldung, Passkeys und Geräte",
   "API keys": "API-Schlüssel",
   "Avatar": "Profilbild",
   "Choose image": "Bild wählen",
@@ -2721,7 +2720,6 @@
   "All statistics": "Alle Statistiken",
   "Newest members": "Neueste Mitglieder",
   "Latest actions of the team": "Letzte Aktionen des Teams",
-  "Everything in the administration": "Alles in der Verwaltung",
   "Denofy {0}": "Denofy {0}",
   "Nothing. Everything is taken care of.": "Nichts. Alles ist erledigt.",
   "Nothing yet.": "Noch nichts.",
@@ -2948,7 +2946,6 @@
   "Subforums": "Unterforen",
   "Page {0}": "Seite {0}",
   "Topic": "Thema",
-  "A classic forum with clear lines, up to date: forums and topics as tables, members beside their posts.": "Ein klassisches Forum mit klaren Linien, zeitgemäß: Foren und Themen als Tabellen, die Mitglieder neben ihren Beiträgen.",
   "views": {
    "one": "Aufruf",
    "other": "Aufrufe"
@@ -3209,6 +3206,15 @@
   "attempts": {
    "one": "Versuch",
    "other": "Versuche"
-  }
+  },
+  "Find a member": "Mitglied finden",
+  "Change the look": "Aussehen ändern",
+  "Often needed": "Oft gebraucht",
+  "Add rules": "Regeln hinzufügen",
+  "Delete this announcement?": "Diese Ankündigung löschen?",
+  "There are changes you haven't saved.": "Es gibt Änderungen, die noch nicht gespeichert sind.",
+  "The look Denofy had before: coloured header, menu at the top, members beside their posts.": "Das frühere Aussehen von Denofy: farbiger Kopf, Menü oben, Mitglieder neben ihren Beiträgen.",
+  "Calm and clear: forums at the left, fine lines, plenty of room, and nothing louder than what people write.": "Ruhig und klar: Foren links, feine Linien, viel Platz und nichts, was lauter ist als die Beiträge.",
+  "Your settings": "Deine Einstellungen"
  }
 }

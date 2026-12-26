@@ -13,7 +13,7 @@ import { mergePosts } from "../bin.ts";
 import { LEVELS, NEW, REGULAR, nextLevel, trustOf } from "../trust.ts";
 import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { field, layout, pager, problem, select, when } from "../views/layout.ts";
-import { adminPage } from "./admin.ts";
+import { adder, adminPage } from "../views/admin.ts";
 import { crumbs, mayChange, mayEdit, postOr404, postUrl, readTime, timeField, topicOr404 } from "./forums.ts";
 import { target } from "./moderation.ts";
 
@@ -243,9 +243,9 @@ const rulesPage = (c: Ctx, error = "", v: { kind?: string; pattern?: string } = 
   return adminPage(c, tr("Rules"), html`${problem(error)}<p>Rules don't apply to the team. “Review” doesn't hold back regular members.</p>
     ${kinds.map((k) => { const mine = list.filter((r) => r.kind === k), x = R.KINDS[k]; return html`<section><h2>${tr(x.label)}</h2>
       ${mine.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Applies to</th><th>What happens</th><th>Matches</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${mine.map((r) => html`<tr><td><code>${r.pattern}</code></td><td>${tr(x.actions[r.action])}</td><td>${fmt(r.hits)}</td>
-        <td><form method="post" action="/admin/rules/${r.id}/delete"><button class="btn quiet small">Delete<span class="sr"> ${r.pattern}</span></button></form></td></tr>`)}</tbody></table></div>`}
-      <form method="post" action="/admin/rules" class="panel form"><input type="hidden" name="kind" value="${k}"><div class="field"><label for="f-${k}">Add, one per line</label><textarea id="f-${k}" name="pattern" rows="2" maxlength="20000" required aria-describedby="h-${k}">${"\n"}${v.kind === k ? v.pattern : ""}</textarea><small id="h-${k}">${tr(x.hint)}</small></div>
-        <fieldset class="row"><legend>What happens</legend>${trPairs(Object.entries(x.actions)).map(([a, l], i) => html`<label class="check"><input type="radio" name="action" value="${a}"${i === 0 && raw(" checked")}> ${l}</label>`)}</fieldset><button class="btn">Add</button></form></section>`; })}`);
+        <td><form method="post" action="/admin/rules/${r.id}/delete"><button class="act bad">Delete<span class="sr"> ${r.pattern}</span></button></form></td></tr>`)}</tbody></table></div>`}
+      ${adder(tr("Add rules"), v.kind === k, html`<form method="post" action="/admin/rules" class="panel form"><input type="hidden" name="kind" value="${k}"><div class="field"><label for="f-${k}">Add, one per line</label><textarea id="f-${k}" name="pattern" rows="2" maxlength="20000" required aria-describedby="h-${k}">${"\n"}${v.kind === k ? v.pattern : ""}</textarea><small id="h-${k}">${tr(x.hint)}</small></div>
+        <fieldset class="row"><legend>What happens</legend>${trPairs(Object.entries(x.actions)).map(([a, l], i) => html`<label class="check"><input type="radio" name="action" value="${a}"${i === 0 && raw(" checked")}> ${l}</label>`)}</fieldset><button class="btn">Add</button></form>`)}</section>`; })}`);
 };
 get("/admin/rules", (c) => { c.needAdmin(); return c.html(rulesPage(c)); });
 post("/admin/rules", async (c) => {
@@ -278,14 +278,14 @@ post("/admin/rules/:id/delete", (c) => {
 /* ---------- Announcements ---------- */
 
 const announcePage = (c: Ctx, error = "", text = "") => adminPage(c, tr("Announcements"), html`${problem(error)}
-  <form method="post" class="panel form"><h2>New announcement</h2><p>Appears at the top of every page until someone closes it. The three newest are shown.</p>
+  ${adder(tr("New announcement"), error || !A.all().length, html`<form method="post" class="panel form"><p>Appears at the top of every page until someone closes it. The three newest are shown.</p>
     <div class="field"><label for="f-text">Text</label><textarea id="f-text" name="text" rows="3" maxlength="1000" required aria-describedby="h-text">${"\n"}${text}</textarea><small id="h-text">You can use Markdown, for example for links.</small></div>
     ${select(tr("Who sees it"), "members", [["0", tr("Everyone")], ["1", tr("Only members who are logged in")]], "0")}
     <fieldset class="pick"><legend>Only for these groups. Without a choice, it is for everyone above</legend>${db.all("SELECT id, name FROM groups ORDER BY id").map((g) => html`<label><input type="checkbox" name="group" value="${g.id}"> ${tr(g.name)}</label>`)}</fieldset>
     ${select(tr("Where"), "place", trPairs(Object.entries(A.PLACES)), "")}${select(tr("Look"), "tone", trPairs(Object.entries(A.TONES)), "")}
-    ${timeField(undefined, tr("Leave empty to show it right away."))}${select(tr("How long"), "days", [[1, plural(1, "day", "days")], [7, plural(7, "day", "days")], [30, plural(30, "day", "days")], [0, tr("Until I delete it")]], 7)}<button class="btn">Publish</button></form>
+    ${timeField(undefined, tr("Leave empty to show it right away."))}${select(tr("How long"), "days", [[1, plural(1, "day", "days")], [7, plural(7, "day", "days")], [30, plural(30, "day", "days")], [0, tr("Until I delete it")]], 7)}<button class="btn">Publish</button></form>`)}
   ${A.all().map((a) => html`<article class="panel form"><div class="note${a.tone && ` ${a.tone}`}"><div class="prose">${raw(a.html)}</div></div><p class="hint">${a.starts_at > Date.now() && html`<b>${tr`Starts ${fullDate(a.starts_at)}`}</b>, `}${a.place && `${tr(A.PLACES[a.place as "home"])}, `}${A.groupsOf(a).length ? A.groupsOf(a).map((id) => tr(db.value("SELECT name FROM groups WHERE id = ?", id) ?? "–")).join(", ") : a.members_only ? tr("Members only") : tr("Everyone")}, ${a.ends_at ? (a.ends_at < Date.now() ? tr`ended ${shortDate(a.ends_at)}` : tr`until ${shortDate(a.ends_at)}`) : tr("no end")}</p>
-    <form method="post" action="/admin/announcements/${a.id}/delete"><button class="btn quiet small">Delete</button></form></article>`)}`);
+    <form method="post" action="/admin/announcements/${a.id}/delete" data-confirm="Delete this announcement?"><button class="act bad">Delete</button></form></article>`)}`);
 get("/admin/announcements", (c) => { c.needAdmin(); return c.html(announcePage(c)); });
 post("/admin/announcements", async (c) => {
   c.needAdmin();

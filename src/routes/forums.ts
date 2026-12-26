@@ -269,7 +269,7 @@ function reactionBar(c: Ctx, p: Row, t: Row, list: Row[]): Raw {
     return pill(k, html`<span aria-hidden="true">${r.icon}</span> ${tr(r.label)} <b>${who.length}</b>`, who.slice(0, 12).map((x) => x.username).join(", "));
   })}${can && offered.length > 0 && html`<details class="menu react"><summary class="act">${icon("react")}<span>React</span></summary><div>${offered.map((r) =>
     html`<button name="type" value="${r.key}" class="plain"><span aria-hidden="true">${r.icon}</span> ${tr(r.label)}</button>`)}</div></details>`}`;
-  return can || mine ? html`<form method="post" action="/post/${p.id}/react" class="reactions">${body}</form>` : html`<div class="reactions">${body}</div>`;
+  return can || mine ? html`<form method="post" action="/post/${p.id}/react" class="reactions" data-live="#p${p.id} .reactions">${body}</form>` : html`<div class="reactions">${body}</div>`;
 }
 
 /** In areas, the first post is the article itself, and only comments are counted. */
@@ -418,7 +418,7 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page, give
   const faces = html`<div class="faces">${people.map((p) => html`<a href="${url("member", p.id, p.username)}" title="${p.username}">${avatar(p as any, "s")}<span class="sr">${p.username}</span></a>`)}</div>`;
   const tags = [...F.labelsOf(t.id).map((l) => labelTag(l.name, l.color)), t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : "", !!node.private_topics && html`<span class="tag">${icon("lock")}Private</span>`, t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : "", t.slow_minutes > 0 && html`<span class="tag">Slow mode</span>`, goneTag(t).s && goneTag(t)];
   /** What can be done with the topic: at the right of the title, for articles and files beside the text. */
-  const tools = html`<div class="row">${mayReply(c, t) && html`<a class="btn" href="#reply">${kind ? tr("Write a comment") : tr("Reply")}</a>`}${c.user && html`<form method="post" action="/topic/${t.id}/follow"><button class="btn quiet" name="on" value="${following ? 0 : 1}">${following ? tr("Unfollow") : tr("Follow")}</button></form>`}
+  const tools = html`<div class="row">${mayReply(c, t) && html`<a class="btn" href="#reply">${kind ? tr("Write a comment") : tr("Reply")}</a>`}${c.user && html`<form method="post" action="/topic/${t.id}/follow" data-live="[action$='/follow']"><button class="btn quiet" name="on" value="${following ? 0 : 1}">${following ? tr("Unfollow") : tr("Follow")}</button></form>`}
       <details class="menu"><summary class="btn quiet">View</summary><div>${writer ? html`<a href="${here}">All posts</a>` : html`<a href="${here}?by=${t.user_id}" rel="nofollow">Only posts by ${nameOf(t.user_id)}</a>`}<a href="/topic/${t.id}/print" rel="nofollow">Print view</a></div></details>
       ${mod && html`<details class="menu"><summary class="btn quiet">Moderate</summary><div><form method="post" action="/topic/${t.id}/moderate">
         ${t.pinned ? tool("unpin", tr("Unpin")) : tool("pin", tr("Pin"))}${t.locked ? tool("unlock", tr("Unlock")) : tool("lock", tr("Lock"))}
