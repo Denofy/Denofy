@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderMarkdown } from "../src/markdown.ts";
+import { readable, renderMarkdown } from "../src/markdown.ts";
 
 const known = (n: string) => (n.toLowerCase() === "mara" ? { id: 7, username: "Mara" } : undefined);
 const md = (s: string) => renderMarkdown(s, known).html.trim();
@@ -46,4 +46,11 @@ test("Long, malicious input stays fast", () => {
     const ms = performance.now() - t;
     assert.ok(ms < 500, `${JSON.stringify(s)}: ${ms.toFixed(0)} ms`);
   }
+});
+
+test("Readable text without markup", () => {
+  assert.equal(readable("So **both sides** get *air*, ~~no~~ and `**raw**`, 5 * 3 * 2"), "So both sides get air, no and **raw**, 5 * 3 * 2", "code keeps its characters");
+  assert.equal(readable("## Plan\n\n- one\n- two\n\n> said **x**\n\n| a | b |\n|---|---|\n| 1 | 2 |"), "Plan one two said x a b 1 2");
+  assert.equal(readable("[the plan](https://x.example/a) ![Oak & ash](/file/abcdefghijklmnopqrstuv.png) ![](/file/abcdefghijklmnopqrstuv.png) [plan.pdf](/file/abcdefghijklmnopqrstuv.pdf)"), "the plan Oak & ash plan.pdf");
+  assert.equal(readable("https://youtu.be/abcdefghijk"), "https://youtu.be/abcdefghijk"); assert.equal(readable("<b>&lt; it's</b> \\*star\\* @Mara"), "<b>&lt; it's</b> *star* @Mara", "nothing is decoded twice");
 });

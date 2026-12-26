@@ -59,6 +59,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Updates in the administration:** what is new, one click, and the old version comes back if the new one doesn't start. Works as soon as releases are signed
 - **Updates show at once:** browsers no longer mix a new page with the old style and scripts for up to an hour
 - A folder `own/` for your extensions, themes and languages, which updates leave alone
+- **Search results** show the text as it reads, without the characters of Markdown. The `excerpt` of the API does the same
 
 **Please check**
 

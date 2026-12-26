@@ -75,3 +75,10 @@ test("Very common words are cut off, short words are taken literally", () => {
   const r = F.search(new Access(null), { q: "common" }, 20, 0);
   assert.deepEqual([r.total, r.more, r.hits.length], [10_000, true, 20]);
 });
+
+test("Results show the text without its markup", async () => {
+  F.createTopic(1, uid("Boss"), "Clamps", "D1 put **both battens** under the [panel](https://x.example/plan), `a < b` & <script>");
+  const page = (await guest.get("/search?q=battens")).text;
+  assert.ok(page.includes("D1 put both <mark>battens</mark> under the panel, a &lt; b &amp; &lt;script&gt;"), "escaped, with the match marked");
+  assert.equal(JSON.parse((await guest.get("/api/v1/search?q=battens")).text).hits[0].excerpt, "D1 put both battens under the panel, a < b & <script>");
+});
