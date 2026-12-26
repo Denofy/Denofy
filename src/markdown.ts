@@ -213,6 +213,11 @@ function blocks(lines: string[], st: State, depth: number): string {
 /** The text without what is hidden in spoilers, for search results. */
 export const withoutSpoilers = (src: string) => src.replace(/^ {0,3}(?:> ?){0,6}:{3,}[ \t]*spoiler\b[\s\S]*?(?:^ {0,3}(?:> ?){0,6}:{3,}[ \t]*$|(?![\s\S]))/gim, "");
 
+/** What a reader sees of a text, in one line and without any markup. Pictures and files are named by their label. */
+export const readable = (src: string): string => renderMarkdown(src, () => undefined, { own: (url) => url, file: () => ({ name: "", size: "", image: true, width: null, height: null }) }).html
+  .replace(/<img [^>]*?alt="([^"]*)"[^>]*>/g, " $1 ").replace(/<\/?(?:a|code|del|em|span|strong)\b[^>]*>/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
+  .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"' })[e] ?? "'");
+
 export function renderMarkdown(src: string, lookup: MentionLookup, x: Lookups = {}): Rendered {
   const st: State = { lookup, mentions: new Set(), x, files: new Set(), links: new Set() };
   const out = blocks(src.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"), st, 0);

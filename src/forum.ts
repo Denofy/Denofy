@@ -8,7 +8,7 @@ import { emit, filterText } from "./hooks.ts";
 import { attachedOf, setAttached, type Attached } from "./attached.ts";
 import * as files from "./files.ts";
 import { cardOf, ownTitle, queueLinks } from "./links.ts";
-import { renderMarkdown, withoutSpoilers } from "./markdown.ts";
+import { readable, renderMarkdown, withoutSpoilers } from "./markdown.ts";
 import { notMuted, watchers, watching } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
 import { copyStops } from "./stops.ts";
@@ -553,7 +553,7 @@ export function search(a: Access, f: Find, limit: number, offset: number): { tot
   const ids = found.map((r) => r.id as number);
   const rows = new Map(db.all(
     `SELECT p.id, p.created_at, t.title, t.forum_id, t.reply_count, t.solution_id, (SELECT username FROM users WHERE id = p.user_id) username, f.body
-     FROM posts p JOIN topics t ON t.id = p.topic_id JOIN posts_fts f ON f.rowid = p.id WHERE p.id IN ${idList(ids)}`).map((r) => [r.id, { ...r, snippet: excerpt(r.body, match) }]));
+     FROM posts p JOIN topics t ON t.id = p.topic_id JOIN posts_fts f ON f.rowid = p.id WHERE p.id IN ${idList(ids)}`).map((r) => [r.id, { ...r, snippet: excerpt(readable(r.body), match) }]));
   return { total: Math.min(found[0].n, ENOUGH), more: found[0].n > ENOUGH, hits: ids.map((id) => rows.get(id)!).filter(Boolean) };
 }
 
