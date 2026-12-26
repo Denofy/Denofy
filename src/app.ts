@@ -22,6 +22,8 @@ import "./routes/pictures.ts";
 import "./routes/updates.ts";
 import "./routes/writing.ts";
 import "./routes/tools.ts";
+import "./routes/bin.ts";
+import "./routes/reports.ts";
 import "./routes/community.ts";
 import "./routes/api.ts";
 import "./routes/developers.ts";

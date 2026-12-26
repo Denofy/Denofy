@@ -1,9 +1,11 @@
 /** Regular work in the background. */
 import { dailyBackup } from "./backup.ts";
 import { cleanUp } from "./cases.ts";
+import * as bin from "./bin.ts";
 import * as drafts from "./drafts.ts";
 import * as files from "./files.ts";
-import { renderAgain } from "./forum.ts";
+import { forgetConversations, renderAgain } from "./forum.ts";
+import * as reports from "./reports.ts";
 import * as community from "./community.ts";
 import { pushDue } from "./push.ts";
 import { queueWeekly } from "./mails.ts";
@@ -23,7 +25,7 @@ import { MIN } from "./util.ts";
 export function startJobs() {
   let counted = 0;
   const round = async () => {
-    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); } catch (e) { logError("Cleaning up", e); }
+    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); bin.cleanUp(); reports.cleanUp(); forgetConversations(); } catch (e) { logError("Cleaning up", e); }
     try { community.promote(); community.awardBadges(); } catch (e) { logError("Groups and badges", e); }
     try { queueWeekly(); } catch (e) { logError("Weekly letter", e); }
     try { await updates.daily(); } catch (e) { logError("Looking for a new version", e); }

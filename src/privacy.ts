@@ -53,6 +53,7 @@ export function exportUser(u: Row) {
     decisions: dated(db.all("SELECT kind, reason, post_id, topic_id, points, ends_at, created_at, objection, answer, withdrawn_at FROM decisions WHERE user_id = ?", u.id)).map((d: Row) => ({ ...d, ends_at: iso(d.ends_at), withdrawn_at: iso(d.withdrawn_at) })),
     team_notes: dated(db.all("SELECT text, created_at FROM member_notes WHERE user_id = ?", u.id)),
     reports: dated(db.all("SELECT post_id, reason, created_at FROM reports WHERE user_id = ?", u.id)),
+    reports_about_messages_and_events: dated(db.all("SELECT kind, reason, created_at FROM other_reports WHERE user_id = ?", u.id)),
     contact: dated(db.all("SELECT kind, name, email, category, target, text, created_at, outcome, answer FROM cases WHERE user_id = ?", u.id)),
   };
 }

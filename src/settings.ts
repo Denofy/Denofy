@@ -55,6 +55,8 @@ const defaults = {
   blockAi: "1",
   /** More programs to refuse, by part of their name, one per line. */
   blockedAgents: "",
+  /** Days until removed topics and posts are deleted for good. 0 = never. */
+  binDays: "0",
   /** Minutes members can change or delete their own posts. 0 = always. */
   editMinutes: "0",
   /** Besides images. */

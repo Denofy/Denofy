@@ -2,12 +2,14 @@
 import { tr, trPairs } from "../i18n.ts";
 import { HttpError, forbidden, get, notFound, post, safePath, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
+import { idList } from "../access.ts";
 import { db, type Row } from "../db.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import * as T from "../team.ts";
 import * as R from "../rules.ts";
 import * as A from "../announcements.ts";
+import { mergePosts } from "../bin.ts";
 import { LEVELS, NEW, REGULAR, nextLevel, trustOf } from "../trust.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { field, layout, pager, problem, select, when } from "../views/layout.ts";
@@ -85,13 +87,16 @@ function findTopic(c: Ctx, text: string, not: number): Row | string {
 const PER_PAGE = 100;
 function splitPage(c: Ctx, t: Row, error = "", v: { title?: string; to?: string; forum?: number; posts?: number[] } = {}) {
   const total: number = db.value("SELECT COUNT(*) FROM posts WHERE topic_id = ? AND deleted_at IS NULL AND id <> ?", t.id, t.first_post_id);
+  const one = (p: Row, note: Raw | false = false) => html`<li><label class="check"><input type="checkbox" name="post" value="${p.id}"${v.posts?.includes(p.id) && raw(" checked")}>
+      <span><b>${p.username}</b>, ${when(p.created_at)}${note}<br>${p.body.slice(0, 200)}${p.body.length > 200 && "…"}</span></label></li>`;
+  const opening = c.page === 1 && db.get("SELECT p.id, p.body, p.created_at, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?", t.first_post_id);
   const list = db.all("SELECT p.id, p.body, p.created_at, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id <> ? ORDER BY p.id LIMIT ? OFFSET ?", t.id, t.first_post_id, PER_PAGE, (c.page - 1) * PER_PAGE);
   return layout(c, { title: tr("Choose posts"), crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [url("topic", t.id, t.title), t.title]], body: html`<h1>Choose posts</h1>${problem(error)}
-    ${list.length ? html`<form method="post" action="/topic/${t.id}/posts"><h2 class="sr">Posts</h2><ul class="panel hits">${list.map((p) => html`<li><label class="check"><input type="checkbox" name="post" value="${p.id}"${v.posts?.includes(p.id) && raw(" checked")}>
-      <span><b>${p.username}</b>, ${when(p.created_at)}<br>${p.body.slice(0, 200)}${p.body.length > 200 && "…"}</span></label></li>`)}</ul>${pager(c, c.page, Math.ceil(total / PER_PAGE))}
+    ${list.length ? html`<form method="post" action="/topic/${t.id}/posts"><h2 class="sr">Posts</h2><ul class="panel hits">${opening && one(opening, html` <small>First post, stays in this topic: only for merging</small>`)}${list.map((p) => one(p))}</ul>${pager(c, c.page, Math.ceil(total / PER_PAGE))}
       ${isPrivate(c, t) && html`<section class="panel form">${revealed(true)}</section>`}<section class="panel form"><h2>Move to a new topic</h2>${field({ label: tr("Title"), name: "title", value: v.title, attrs: 'maxlength="120"' })}
         ${select(tr("Forum"), "forum", c.access.forums("moderate").map((id): [number, string] => [id, c.access.nodes.get(id)!.title]), v.forum ?? t.forum_id)}<button class="btn" name="action" value="new">Move to a new topic</button></section>
       <section class="panel form"><h2>Move to an existing topic</h2>${field({ label: tr("Address of the topic"), name: "to", value: v.to, hint: tr("Posts are sorted by the time they were written.") })}<button class="btn" name="action" value="existing">Move there</button></section>
+      <section class="panel form"><h2>Merge into one post</h2><p>The oldest of the chosen posts stays and gets the texts of the others below its own. All must be by the same author. The others go to the bin.</p><button class="btn" name="action" value="merge">Merge the posts</button></section>
       <section class="panel form"><h2>Remove</h2>${field({ label: tr("Reason"), name: "reason", hint: tr("The authors will read this and can object."), attrs: 'maxlength="1000"' })}<button class="btn danger" name="action" value="delete">Remove the posts</button></section></form>`
     : html`<p class="empty panel">This topic has no replies.</p>`}` });
 }
@@ -101,6 +106,12 @@ post("/topic/:id/posts", async (c) => {
   const f = await c.form();
   const v = { title: f.str("title", 400), to: f.str("to", 400), forum: f.int("forum"), posts: f.ints("post").slice(0, 500) };
   const fail = (e: string) => c.html(splitPage(c, t, e, v), 422);
+  if (f.str("action") === "merge") {
+    const first: number = db.value(`SELECT MIN(id) FROM posts WHERE topic_id = ? AND deleted_at IS NULL AND id IN ${idList(v.posts)}`, t.id) ?? 0, problem = mergePosts(t, v.posts, me.id);
+    if (problem) return fail(problem);
+    F.logAction(me.id, "Posts merged", `${t.title} (${v.posts.length})`, `/post/${first}`, t.forum_id);
+    return c.redirect(`/post/${first}`, "The posts are one now. The earlier version is in its history.");
+  }
   const chosen = v.posts.map((id) => db.get("SELECT * FROM posts WHERE id = ? AND topic_id = ? AND deleted_at IS NULL AND id <> ?", id, t.id, t.first_post_id)).filter((p): p is Row => !!p);
   if (!chosen.length) return fail("Choose at least one post.");
   if (f.str("action") === "delete") {

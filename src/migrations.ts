@@ -816,4 +816,26 @@ export const migrations: string[] = [
   CREATE INDEX topics_support ON topics(support_topic_id) WHERE support_topic_id IS NOT NULL;
   CREATE INDEX nodes_support ON nodes(support_id) WHERE support_id IS NOT NULL;
   `,
+  /* 19: bin, reported messages */
+  `
+  ALTER TABLE topics ADD COLUMN deleted_by INTEGER REFERENCES users(id); -- posts have had this from the start
+  CREATE INDEX topics_bin ON topics(deleted_at) WHERE deleted_at IS NOT NULL;
+  CREATE INDEX posts_bin ON posts(deleted_at) WHERE deleted_at IS NOT NULL;
+  -- What members report besides posts: private messages and events. Only what is reported gets shown to the team
+  CREATE TABLE other_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL, ref INTEGER NOT NULL, -- message or event, and its number
+    user_id INTEGER NOT NULL REFERENCES users(id), author_id INTEGER NOT NULL REFERENCES users(id),
+    reason TEXT NOT NULL, created_at INTEGER NOT NULL,
+    handled_at INTEGER, handled_by INTEGER REFERENCES users(id), outcome TEXT NOT NULL DEFAULT '',
+    UNIQUE (kind, ref, user_id)
+  );
+  CREATE INDEX other_reports_open ON other_reports(kind, ref) WHERE handled_at IS NULL;
+  -- Who is no longer part of a conversation. Their messages stay for the others
+  CREATE TABLE conversation_left (
+    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    left_at INTEGER NOT NULL, PRIMARY KEY (conversation_id, user_id)
+  ) WITHOUT ROWID;
+  `,
 ];

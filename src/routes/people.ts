@@ -17,6 +17,7 @@ import { attachedTo } from "./attached.ts";
 import { caseList } from "./public.ts";
 import { badgeView, fieldValue, peopleTabs, watchMenu } from "./community.ts";
 import * as C from "../community.ts";
+import { otherReports } from "./reports.ts";
 import { memberTools, teamBox, workloadView } from "./tools.ts";
 import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
@@ -196,14 +197,16 @@ const conversationPage = (c: Ctx, x: Row, draft = "", error = "") => {
   const page = Math.min(c.q("page") ? c.page : pages, pages);
   const list = db.all("SELECT m.*, u.username, u.avatar_at FROM messages m JOIN users u ON u.id = m.user_id WHERE conversation_id = ? ORDER BY m.id LIMIT 30 OFFSET ?", x.id, (page - 1) * 30);
   db.run("UPDATE conversation_members SET last_read_id = MAX(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?", list.at(-1)?.id ?? 0, x.id, c.user!.id);
+  const people = members(x.id), left = db.all("SELECT u.username FROM conversation_left l JOIN users u ON u.id = l.user_id WHERE l.conversation_id = ? ORDER BY l.left_at", x.id);
   const pageLink = (n: number, l: string) => html`<a href="?page=${n}">${l}</a>`;
   c.noFiles = !c.access.fine("attach");
   return layout(c, { title: x.title, narrow: true, body: html`<p><a href="/messages">All messages</a></p><h1>${x.title}</h1>
-    <p class="hint">Participants: ${members(x.id).map((m, i) => html`${i > 0 && ", "}${userLink(m.id, m.username)}`)}</p>
+    <p class="hint">Participants: ${people.map((m, i) => html`${i > 0 && ", "}${userLink(m.id, m.username)}`)}${left.length > 0 && html`. No longer part of it: ${left.map((m) => m.username).join(", ")}`}</p>
     ${pages > 1 && html`<nav class="pager" aria-label="Pages">${page > 1 && pageLink(page - 1, tr("Older"))}${page < pages && pageLink(page + 1, tr("Newer"))}</nav>`}
     ${list.map((m) => html`<article class="msg${m.user_id === c.user!.id ? " own" : ""}" id="m${m.id}">${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
-      <div class="panel"><p class="hint">${userLink(m.user_id, m.username)}, ${when(m.created_at)}</p><div class="prose">${raw(m.html)}</div></div></article>`)}
-    ${problem(error)}<form method="post" action="/messages/${x.id}" class="panel form">${editor(draft, `message-${x.id}`, tr("Your message"))}<button class="btn">Send message</button></form>` });
+      <div class="panel"><p class="hint">${userLink(m.user_id, m.username)}, ${when(m.created_at)}</p><div class="prose">${raw(m.html)}</div>${m.user_id !== c.user!.id && html`<p class="msg-acts"><a class="act" href="/message/${m.id}/report">Report</a></p>`}</div></article>`)}
+    ${problem(error)}${people.length > 1 || !left.length ? html`<form method="post" action="/messages/${x.id}" class="panel form">${editor(draft, `message-${x.id}`, tr("Your message"))}<button class="btn">Send message</button></form>` : html`<p class="empty panel">Everyone else has left this conversation.</p>`}
+    <form method="post" action="/messages/${x.id}/leave" data-confirm="Leave this conversation? You won't be able to read it any more."><button class="btn quiet">Leave conversation</button> <span class="hint">You can't read it any more then and get no new messages. The others keep what you wrote.</span></form>` });
 };
 get("/messages/:id", (c) => c.html(conversationPage(c, conversation(c))));
 post("/messages/:id", async (c) => {
@@ -215,8 +218,14 @@ post("/messages/:id", async (c) => {
   dropDraft(c.user!.id, `message-${x.id}`);
   return c.redirect(`/messages/${x.id}#m${F.addMessage(x.id, c.user!.id, body)}`);
 });
+post("/messages/:id/leave", (c) => {
+  const x = conversation(c);
+  F.leaveConversation(x.id, c.user!.id);
+  return c.redirect("/messages", tr`You left “${x.title}”.`);
+});
 function messageProblem(c: Ctx, x: Row, body: string): string {
   const others = members(x.id).filter((m) => m.id !== c.user!.id);
+  if (!others.length && db.get("SELECT 1 FROM conversation_left WHERE conversation_id = ?", x.id)) return "Everyone else has left this conversation.";
   // Whoever wrote here before wants an answer, whatever their settings say. A block still counts.
   const [other] = others, talks = () => !!db.get("SELECT 1 FROM messages WHERE conversation_id = ? AND user_id = ? LIMIT 1", x.id, other.id);
   const blocker = others.length === 1 && (F.blockedBy(other.id).has(c.user!.id) ? other.username : !talks() && refusing(c.access, [other.id]));
@@ -239,12 +248,13 @@ get("/mod", (c) => {
   const mine = idList(c.access.forums("moderate"));
   const cases = [...Map.groupBy(M.openReports(c.access), (r) => r.post_id).values()], waiting = M.waitingPosts(c.access), lonely = F.lonely(c.access), objections = M.objections(c.access);
   const log = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE l.forum_id IN ${mine} ${c.access.isStaff ? "OR l.forum_id IS NULL" : ""} ORDER BY l.id DESC LIMIT 50`);
-  return c.html(layout(c, { title: tr("Moderation"), body: html`<h1>Moderation</h1>
+  return c.html(layout(c, { title: tr("Moderation"), body: html`<div class="head"><h1>Moderation</h1><a class="btn quiet" href="/mod/bin">Bin</a></div>
     ${caseList(c)}
     ${objections.length > 0 && html`<h2>Objections</h2>${objections.map((d) => html`<article class="panel form report"><h3>${userLink(d.user_id, d.username)}: ${({ warning: tr("Warning"), ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}</h3>
       <p class="hint">Decided by ${d.by_name}, ${when(d.created_at)}. Reason: ${d.reason}</p>${d.body && html`<blockquote>${d.body.slice(0, 400)}</blockquote>`}<p class="pre">${d.objection}</p>${teamBox(c, `objection:${d.id}`)}
       <form method="post" action="/mod/objection/${d.id}"><div class="field"><label for="a-${d.id}">Answer to the member</label><textarea id="a-${d.id}" name="answer" rows="3" maxlength="3000" required></textarea></div>
         <div class="row"><button class="btn" name="action" value="withdraw">Withdraw the decision</button><button class="btn quiet" name="action" value="keep">Keep the decision</button></div></form></article>`)}`}
+    ${otherReports(c)}
     ${waiting.length > 0 && html`<h2>Awaiting approval</h2>${waiting.map((w) => html`<article class="panel form report"><h3><a href="/post/${w.id}">${w.title}</a></h3>
       <p class="hint">${userLink(w.user_id, w.username)}, ${when(w.created_at)}</p><div class="prose">${raw(w.html)}</div>${attachedTo(c, w.id)}${teamBox(c, `post:${w.id}`)}
       <div class="row">${w.topic_pending ? html`<form method="post" action="/topic/${w.topic_id}/moderate"><button class="btn" name="action" value="restore">Approve</button></form><a class="btn quiet" href="/topic/${w.topic_id}/remove">Reject</a>`

@@ -287,9 +287,9 @@ export function setPostDeleted(post: Row, topic: Row, byId: number, deleted: boo
   });
 }
 
-export function setTopicDeleted(topic: Row, deleted: boolean) {
+export function setTopicDeleted(topic: Row, deleted: boolean, byId: number | null = null) {
   db.tx(() => {
-    db.run("UPDATE topics SET pending = 0, deleted_at = ? WHERE id = ?", deleted ? Date.now() : null, topic.id);
+    db.run("UPDATE topics SET pending = 0, deleted_at = ?, deleted_by = ? WHERE id = ?", deleted ? Date.now() : null, deleted ? byId : null, topic.id);
     refreshForum(topic.forum_id);
     for (const u of db.all("SELECT DISTINCT user_id FROM posts WHERE topic_id = ?", topic.id)) refreshUser(u.user_id);
     if (topic.pending === 1 && !deleted) {
@@ -577,6 +577,28 @@ export function addMessage(conversationId: number, userId: number, body: string)
     db.run("UPDATE conversation_members SET last_read_id = ? WHERE conversation_id = ? AND user_id = ?", id, conversationId, userId);
     return id;
   });
+}
+/** Whoever leaves gets no more messages from there. What they wrote stays, and the last one to go takes the conversation along. */
+export function leaveConversation(id: number, userId: number) {
+  db.tx(() => {
+    db.run("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?", id, userId);
+    db.run("DELETE FROM drafts WHERE user_id = ? AND key = ?", userId, `message-${id}`);
+    if (db.get("SELECT 1 FROM conversation_members WHERE conversation_id = ?", id)) return void db.run("INSERT OR REPLACE INTO conversation_left VALUES (?, ?, ?)", id, userId, Date.now());
+    // Not while the team still has to look at one of the messages
+    if (!db.get("SELECT 1 FROM other_reports r JOIN messages m ON m.id = r.ref WHERE r.kind = 'message' AND r.handled_at IS NULL AND m.conversation_id = ?", id)) eraseConversation(id);
+    else db.run("INSERT OR REPLACE INTO conversation_left VALUES (?, ?, ?)", id, userId, Date.now());
+  });
+}
+export function eraseConversation(id: number) {
+  const used = db.all("SELECT DISTINCT f.* FROM files f JOIN file_uses u ON u.file_id = f.id JOIN messages m ON m.id = u.message_id WHERE m.conversation_id = ?", id);
+  db.run("DELETE FROM other_reports WHERE kind = 'message' AND ref IN (SELECT id FROM messages WHERE conversation_id = ?)", id);
+  for (const t of ["conversation_members", "conversation_left", "messages"]) db.run(`DELETE FROM ${t} WHERE conversation_id = ?`, id);
+  db.run("DELETE FROM conversations WHERE id = ?", id);
+  for (const f of used) if (!db.get("SELECT 1 FROM file_uses WHERE file_id = ?", f.id)) files.remove(f);
+}
+/** Conversations nobody is part of any more, once their reports are closed. */
+export function forgetConversations() {
+  for (const c of db.all("SELECT id FROM conversations c WHERE NOT EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id) AND NOT EXISTS (SELECT 1 FROM other_reports r JOIN messages m ON m.id = r.ref WHERE r.kind = 'message' AND r.handled_at IS NULL AND m.conversation_id = c.id) LIMIT 200")) db.tx(() => eraseConversation(c.id));
 }
 /** A message to many members fills up nobody's list: the sender sees a copy as soon as somebody answers. Needs c and m. */
 export const LISTED = "(c.mailing_id IS NULL OR EXISTS (SELECT 1 FROM messages z WHERE z.conversation_id = c.id AND z.user_id <> m.user_id))";

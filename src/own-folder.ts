@@ -2,7 +2,7 @@
  * The folder for what administrators add themselves: extensions/, themes/ and languages/. Updates replace the program, never this folder.
  * Something in it comes before what Denofy brings along under the same name.
  */
-import { existsSync, readdirSync, symlinkSync } from "node:fs";
+import { existsSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.ts";
@@ -27,5 +27,14 @@ export function linkSource(): string {
   if (deno) return tr("With Deno, extensions can't be in the folder own. Move it to the folder extensions.");
   const link = join(config.ownDir, "src"), source = dirname(fileURLToPath(import.meta.url));
   if (existsSync(join(link, "extension.ts"))) return "";
-  try { symlinkSync(relative(config.ownDir, source), link); return ""; } catch { return `${link} is missing. Create it on the server: ln -s ${relative(config.ownDir, source)} ${link}`; }
+  // The way from where the folder really is: behind a link such as /var on a Mac, the other one leads nowhere
+  let way = relative(config.ownDir, source);
+  try {
+    way = relative(realpathSync(config.ownDir), realpathSync(source));
+    let old: string | undefined;
+    try { old = readlinkSync(link); } catch { /* there is none */ }
+    if (old !== undefined) unlinkSync(link); // it leads nowhere, see above
+    symlinkSync(way, link);
+    return "";
+  } catch { return `${link} is missing. Create it on the server: ln -s ${way} ${link}`; }
 }
