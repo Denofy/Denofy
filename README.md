@@ -111,7 +111,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 
 - Permissions per group and forum, with an explanation of why somebody may do something
 - Limited administrators, who look after the design but don't see the members, for example
-- Five themes, a style editor for colours, fonts, logo and CSS, and [your own themes](docs/THEMES.md) as a single file
+- A theme in blue and green, each light and dark, a style editor for colours, fonts, logo and CSS, and [your own themes](docs/THEMES.md) as a single file
 - Statistics without tracking: how fast questions get replies, whether new members stay
 - Rules with consent, privacy policy, imprint, reports of illegal content without an account
 - Updates with one click that go back by themselves if the new version doesn't start. Works as soon as releases are signed
