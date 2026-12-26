@@ -35,7 +35,7 @@ function page(c: Ctx, n: Row, error = "", v?: Input): Raw {
     <label class="check"><input type="checkbox" name="must"${x.must && raw(" checked")}> Must be answered</label>
     ${field({ label: tr("Order"), name: "position", id: at("p"), type: "number", value: x.position ?? list.length + 1, attrs: 'min="1"' })}
     <div class="row"><button class="btn">Save question</button>${nr > 0 && html`<button class="btn danger" formaction="${here}/${nr}/delete" formnovalidate data-confirm="Delete “${list[nr - 1]?.text}”?">Delete</button>`}</div></form>`; };
-  return adminPage(c, n.title, html`<h2>${tr`Questions in ${n.title}`}</h2><p><a href="/admin/forums/${n.id}">Settings of this forum</a> · <a href="/new-topic?forum=${n.id}">Look at the form</a> · <a href="${url("forum", n.id, n.title)}">Open the forum</a></p>${problem(error)}
+  return adminPage(c, n.title, html`<h2>${tr`Questions in ${n.title}`}</h2><p class="up-link"><a href="/admin/forums/${n.id}">Settings of this forum</a> · <a href="/new-topic?forum=${n.id}">Look at the form</a> · <a href="${url("forum", n.id, n.title)}">Open the forum</a></p>${problem(error)}
     <p>Whoever starts a topic here answers these questions first. The answers are shown at the beginning of the topic.</p>
     ${list.map((q, i) => html`<details class="panel fold"${v?.nr === i + 1 && raw(" open")}><summary><b>${q.text}</b> <span class="hint">${tr(Q.TYPES.find(([k]) => k === q.type)![1])}${q.must && `, ${tr("required")}`}</span></summary>${form(v?.nr === i + 1 ? v : inputOf(q, i + 1))}</details>`)}
     ${list.length < Q.MAX_QUESTIONS && form(v && !v.nr ? v : {})}`);

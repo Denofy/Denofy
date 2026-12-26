@@ -4,7 +4,7 @@ import { checkSignup, checkText, REFUSED } from "../rules.ts";
 import { knownSpammer } from "../spamcheck.ts";
 import { html, raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
-import { avatar, field, layout, problem, select } from "../views/layout.ts";
+import { accountHead, avatar, field, layout, problem, select } from "../views/layout.ts";
 import {
   SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword, forgetDevices, otherLogins, removeOtherLogins, confirmAdmin,
 } from "../auth.ts";
@@ -186,8 +186,7 @@ function ownField(f: Row, value: string, open: boolean) {
 }
 const accountPage = (c: Ctx, error = "") => {
   const u = c.need();
-  return layout(c, { title: tr("Settings"), narrow: true, body: html`<h1>Settings</h1>${problem(error)}
-  <p><a class="btn quiet" href="/account/security">Security: two-factor login, passkeys and devices</a> <a class="btn quiet" href="/account/notifications">Notifications</a> <a class="btn quiet" href="/account/privacy">Your privacy</a> <a class="btn quiet" href="/account/name">Name</a> <a class="btn quiet" href="/account/keys">API keys</a></p>
+  return layout(c, { title: tr("Settings"), narrow: true, body: html`${accountHead(c)}${problem(error)}
   <section class="panel form"><h2>Avatar</h2>
     <div class="row">${avatar(u as any, "l")}<div data-avatar><label class="btn quiet" for="avatar">Choose image</label>
       <input class="sr" id="avatar" type="file" accept="image/png,image/jpeg,image/webp"><p class="hint" role="status">Will be cropped to 256 × 256 pixels.</p></div>

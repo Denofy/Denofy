@@ -11,7 +11,7 @@ import { fmt } from "../util.ts";
 import { SYMBOLS, symbol } from "../icons.ts";
 import { field, ownLinks, problem, socialLinks, select, themeOf } from "../views/layout.ts";
 import { chosenParts, PARTS } from "../views/side.ts";
-import { adminPage } from "./admin.ts";
+import { adminPage, saveBar } from "../views/admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
 
@@ -116,7 +116,7 @@ const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) =>
       ${field({ label: tr("A few words about the forum"), name: "footerText", value: v.footerText, hint: tr("Without them, the heading of the first page appears."), attrs: 'maxlength="300"' })}
       ${lines(tr("More links in the footer"), "footerLinks", tr("One per line: name and address with a vertical line between them. Example: Wiki | https://wiki.example.org"))}
       ${lines(tr("Your profiles elsewhere"), "socialLinks", tr("One address per line, starting with https. The sign of the site appears by itself, for example for Discord, YouTube or Instagram."))}</section>
-    <button class="btn">Save</button></form>`);
+    ${saveBar(tr("Save"))}</form>`);
 };
 get("/admin/home", (c) => { c.needAdmin(); return c.html(homePage(c)); });
 post("/admin/home", async (c) => {

@@ -286,7 +286,8 @@ test("Lists of topics: ways to look at them, columns and the last pages of long 
   const t = await newTopic(admin, open, "A long one"), row = async () => new RegExp(`<li class="topic(?:(?!</li>)[\\s\\S])*?/topic/${t}(?:(?!</li>)[\\s\\S])*`).exec((await guest.get(`/forum/${open}`)).text)![0];
   assert.doesNotMatch(await row(), /class="jumps"/);
   db.run("UPDATE topics SET reply_count = 119, view_count = 1234 WHERE id = ?", t);
-  const long = await row(); assert.match(long, /1,234<\/b> <span class="sr">views/);
+  const long = await row(); assert.match(long, /119<\/b> <span class="sr">replies/);
+  assert.doesNotMatch(long, /1,234/, "views are on the page of the topic"); assert.match((await guest.get(`/topic/${t}`)).text, /1,23\d views/);
   assert.deepEqual([...long.matchAll(/\?page=(\d+)" aria-label="Page \1"/g)].map((m) => Number(m[1])), [2, 3, Math.ceil(120 / 20)]);
   db.run("UPDATE topics SET reply_count = 0 WHERE id = ?", t);
 });

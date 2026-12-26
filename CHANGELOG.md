@@ -8,12 +8,14 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **New**
 
-- **A new look**, as classic forums have it, but up to date: a header in colour with the menu below, forums and topics as tables with replies, views and last post, and members with picture, rank and numbers in a column beside their posts. Long topics link to their last pages right in the list, and a green dot shows who is online. It fits phones, tablets and wide screens
-- **One theme, in blue and green**, each light and dark. **Admin → Themes** changes the colour with one click. Themes can bring colours of their own with `variants`
+- **A new look:** calm, light and roomy, with the forums at the left, a plain header and one row of tabs. Text, spacing and corners follow one scale on every page. Lists show the number of replies and the last post, long topics link to their last pages, and a green dot shows who is online. It fits phones, tablets and wide screens
+- **Two themes, in blue and green**, each light and dark: Standard, and Classic with a header in colour, the menu at the top and members beside their posts. **Admin → Themes** changes them with one click. Themes can bring colours of their own with `variants`
+- **On the spot:** reacting, voting, following and closing an announcement no longer load the page again. Questions before deleting are part of the page, and short messages appear at the bottom. Without JavaScript everything works as before
+- **Your settings** are one place with tabs: profile, security, notifications, privacy, name and API keys
 - **Who wrote a post** stands in a column beside the text, or above it: **Admin → Style**. Themes can say so with `posts`
 - **A new logo** for Denofy. Forums that haven't uploaded their own logo or icon show it in the header, too, instead of the first letter of their name
 - **New addresses:** the source code is at [github.com/Soup-97/Denofy](https://github.com/Soup-97/Denofy), the website at [denofy.com](https://denofy.com), our own forum at [forum.denofy.com](https://forum.denofy.com)
-- **Administration:** it opens with an overview of members, posts, what waits for you and all its parts. The settings moved to their own page, with the name of each at the left
+- **Administration:** it has its own frame with a menu that folds up and a search for settings in the header. It opens with an overview of members, posts, what waits for you and what is often needed. Lists come first and forms for something new open with a button. Long pages keep the button for saving in sight, and arrows change the order in lists
 - **Managing members:** the list filters by group and status and sorts; every member has a page with group, name, login, two-factor login and ban in one place; administrators can add a member
 - **Managing forums:** move forums up and down, add a subforum and open or edit a forum right in its row, or drag it to its place
 - **More for administrators:** act on several members at once, change a member's email address, delete an account, groups in a tidy list with a page for colour and uploads, and logs of what the team did, which emails wait and what went wrong

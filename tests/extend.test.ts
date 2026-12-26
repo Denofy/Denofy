@@ -139,8 +139,8 @@ test("Start: those that are needed come first, and one that took the server down
 
 test("Themes that come with Denofy are complete and easy to read", () => {
   const all = T.themes().filter((x) => x.source === "folder");
-  assert.deepEqual(all.map((x) => x.id), ["modern"]);
-  assert.deepEqual(Object.keys(T.theme("modern").variants), ["green"]);
+  assert.deepEqual(all.map((x) => x.id), ["modern", "classic"], "the standard one first");
+  for (const id of ["modern", "classic"]) assert.deepEqual(Object.keys(T.theme(id).variants), ["green"], id);
   for (const { id, theme } of all) {
     assert.deepEqual(S.weakSpots(theme), [], id); assert.ok(theme.description && theme.version, id);
     assert.ok(!theme.font || S.FONTS[theme.font], id);
@@ -170,7 +170,7 @@ test("The colours a theme brings along are chosen with one click", async () => {
   await use("green"); assert.equal(settings().accent, "green"); assert.equal(await used(), "Standard: Green");
   const v = T.theme("modern").variants.green, last = (n: string, s: string) => [...s.matchAll(new RegExp(`--${n}: ([^;]+);`, "g"))].at(-1)![1], s = await css(guest);
   assert.equal(last("btn", s), `light-dark(${v.light.btn}, ${v.dark.btn})`); assert.equal(last("bg", s), `light-dark(${v.light.bg}, ${v.dark.bg})`); assert.equal(last("bar", s), `light-dark(${v.light.bar}, ${v.dark.bar})`);
-  assert.match((await guest.get("/")).text, new RegExp(`name="theme-color" content="${v.light.bar}"`));
+  assert.match((await guest.get("/")).text, /name="theme-color" content="#ffffff"/, "the header is plain");
   assert.deepEqual([S.lookAsTheme().light.btn, S.lookAsTheme().variants], [v.light.btn, {}], "shared as a theme of its own");
   await use(); assert.equal(settings().accent, ""); assert.equal(await used(), "Standard");
   saveSettings({ accent: "red" }); await use(); assert.equal(settings().accent, "red", "other colours stay"); saveSettings({ accent: "" });
@@ -179,11 +179,13 @@ test("The colours a theme brings along are chosen with one click", async () => {
 
 test("A forum whose theme is gone gets the standard one", async () => {
   saveSettings({ theme: "arcade" });
-  assert.match((await guest.get("/")).text, /data-layout="top"[\s\S]*style\.css\?theme=modern|style\.css\?theme=modern[\s\S]*data-layout="top"/); assert.match((await admin.get("/admin/themes")).text, /<h3[^>]*>Standard <span class="tag good">/);
+  assert.match((await guest.get("/")).text, /style\.css\?theme=modern[\s\S]*data-layout="side"/); assert.match((await admin.get("/admin/themes")).text, /<h3[^>]*>Standard <span class="tag good">/);
   saveSettings({ theme: "modern" });
 });
 
 test("Choosing, trying out, uploading and deleting themes", async () => {
+  assert.match((await guest.get("/")).text, /data-layout="side" data-posts="flow"/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
+  await admin.post("/admin/themes/classic", { do: "use" });
   assert.match((await guest.get("/")).text, /data-layout="top" data-posts="column"/); assert.match(await css(guest), /--top: var\(--bar\)/);
   await up(admin, { denofy: 1, name: "Night", layout: "side", header: "plain", scheme: "dark" }); await up(admin, { denofy: 1, name: "Classic", layout: "top", header: "color", posts: "column" });
   assert.equal((await anna.get("/admin/themes")).status, 403); assert.equal((await anna.post("/admin/themes/own-classic", { do: "use" })).status, 403);

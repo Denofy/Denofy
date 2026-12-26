@@ -17,7 +17,7 @@ const uses = () => new Map(db.all("SELECT type, COUNT(*) n FROM reactions GROUP 
 function page(c: Ctx, list: Reaction[] = reactions(), fresh = { icon: "", label: "" }, error = "") {
   const used = uses();
   return adminPage(c, "Reactions", html`${problem(error)}
-    <form method="post" class="panel form"><h2>Reactions</h2><p>Members answer a post with them in one click. Whoever turned one off keeps those that were given: they stay below the posts, but nobody can choose them any more.</p>
+    <form method="post" class="panel form"><p>Members answer a post with them in one click. Whoever turned one off keeps those that were given: they stay below the posts, but nobody can choose them any more.</p>
       <div class="scroll"><table class="inputs"><thead><tr><th scope="col">Position</th><th scope="col">Sign</th><th scope="col">Name</th><th scope="col">On</th><th scope="col">Given</th><th scope="col">Remove</th></tr></thead><tbody>
       ${list.map((r, i) => html`<tr><td><input name="at-${r.key}" type="number" min="1" max="99" value="${i + 1}" aria-label="${tr`Position of ${tr(r.label)}`}"></td>
         <td><input name="icon-${r.key}" value="${r.icon}" maxlength="16" required aria-label="${tr`Sign of ${tr(r.label)}`}"></td>

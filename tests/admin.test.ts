@@ -381,7 +381,7 @@ test("Copying permissions shows first what changes", async () => {
   only({ poll: 0 }, open);
   const see = await boss.get(`/admin/permissions/copy?from=${open}&to=${team}`), rights = () => JSON.stringify([db.all("SELECT * FROM permissions WHERE node_id = ? ORDER BY group_id", team).map((r) => ({ ...r, node_id: 0 })), db.all("SELECT * FROM fine_rights WHERE node_id = ?", team).map((r) => r.name)]);
   const before = rights();
-  assert.match(see.text, /What will change/); assert.match(see.text, /<td>Guests<\/td><td>Read<\/td><td>No<\/td><td><b>Yes/); assert.match(see.text, /<td>Create polls<\/td>/);
+  assert.match(see.text, /What will change/); assert.match(see.text, /<td[^>]*>Guests<\/td><td[^>]*>Read<\/td><td[^>]*>No<\/td><td[^>]*><b>Yes/); assert.match(see.text, /<td[^>]*>Create polls<\/td>/);
   assert.equal(rights(), before, "nothing happened yet");
   assert.equal((await boss.post("/admin/permissions/copy", { from: String(open), to: String(open) })).status, 422);
   assert.equal((await boss.post("/admin/permissions/copy", { from: String(open), to: String(team) })).status, 303);

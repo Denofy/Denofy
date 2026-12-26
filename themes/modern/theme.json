@@ -1,19 +1,19 @@
 {
   "denofy": 1,
   "name": "Standard",
-  "description": "A classic forum with clear lines, up to date: forums and topics as tables, members beside their posts.",
+  "description": "Calm and clear: forums at the left, fine lines, plenty of room, and nothing louder than what people write.",
   "author": "Denofy",
-  "version": "3.0.0",
-  "layout": "top",
-  "header": "color",
-  "posts": "column",
-  "corners": 10,
-  "light": { "bg": "#eef1f6", "panel": "#ffffff", "sunk": "#f6f8fb", "ink": "#171b24", "soft": "#586074", "line": "#dbe0ea", "accent": "#2450c8", "wash": "#e9effd", "btn": "#2b5ae0", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#2450c8", "bad": "#b3202c", "badwash": "#fdeef0", "bar": "#1b2b52" },
-  "dark": { "bg": "#0f1217", "panel": "#171b22", "sunk": "#1c212a", "ink": "#e9ecf2", "soft": "#a0a8b8", "line": "#2a303c", "accent": "#9db6ff", "wash": "#1d2742", "btn": "#4467f5", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#9db6ff", "bad": "#ff9aa2", "badwash": "#371b20", "bar": "#131b30" },
+  "version": "4.0.0",
+  "layout": "side",
+  "header": "plain",
+  "posts": "flow",
+  "corners": 12,
+  "light": { "bg": "#ffffff", "panel": "#ffffff", "sunk": "#f6f7f9", "ink": "#14171f", "soft": "#5b6270", "line": "#e6e8ec", "accent": "#2b50cc", "wash": "#eef2ff", "btn": "#2f57dd", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#2b50cc", "bad": "#b3202c", "badwash": "#fdeef0", "bar": "#1b2b52" },
+  "dark": { "bg": "#0f1115", "panel": "#14171d", "sunk": "#1a1e25", "ink": "#eceef2", "soft": "#9aa2b1", "line": "#262b34", "accent": "#9db4ff", "wash": "#1c2440", "btn": "#4467f5", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#9db4ff", "bad": "#ff9aa2", "badwash": "#371b20", "bar": "#131b30" },
   "variants": {
     "green": {
-      "light": { "bg": "#eef3f0", "sunk": "#f5f9f7", "ink": "#16201b", "soft": "#55635c", "line": "#d8e2dc", "accent": "#17694a", "wash": "#e4f2ea", "btn": "#1a7550", "tally": "#17694a", "bar": "#12392b" },
-      "dark": { "bg": "#0e1311", "panel": "#161c19", "sunk": "#1b2320", "ink": "#e8edea", "soft": "#9fada6", "line": "#29332e", "accent": "#86d8b0", "wash": "#1a3328", "btn": "#1c7a54", "tally": "#86d8b0", "bar": "#0f2a20" }
+      "light": { "bg": "#ffffff", "sunk": "#f5f8f6", "ink": "#141a17", "soft": "#58635d", "line": "#e3e9e5", "accent": "#17694a", "wash": "#e8f4ed", "btn": "#1a7550", "tally": "#17694a", "bar": "#12392b" },
+      "dark": { "bg": "#0e1210", "panel": "#131816", "sunk": "#19201d", "ink": "#e9eeeb", "soft": "#9ba9a2", "line": "#25302a", "accent": "#86d8b0", "wash": "#173025", "btn": "#1c7a54", "tally": "#86d8b0", "bar": "#0f2a20" }
     }
   }
 }

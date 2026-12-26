@@ -41,7 +41,8 @@ function month(c: Ctx, first: number): Raw {
 const row = (d: K.Date1) => { const n: number = db.value("SELECT COUNT(*) FROM event_answers WHERE event_id = ? AND day = ? AND answer = 'yes'", d.event.id, d.day); return html`<li><div class="leaf" aria-hidden="true"><b>${new Date(d.from).getUTCDate()}</b>${weekday(d.from)}</div><div><h3><a href="${K.link(d)}">${d.event.title}</a>${d.off && html` ${cancelled()}`}</h3><p>${K.spoken(d)}${d.event.place && ` · ${d.event.place}`}${n > 0 && html` · ${fmt(n)} ${counted(n, "will be there", "will be there")}`}</p></div></li>`; };
 /** The next events, for the first page. */
 export function nextEvents(c: Ctx, count = 4): Raw {
-  const list = K.mayView(c.access) ? K.upcoming(count, 90) : [];
+  // An event that repeats appears once, with its next day
+  const seen = new Set<number>(), list = (K.mayView(c.access) ? K.upcoming(count * 8, 90) : []).filter((d) => !seen.has(d.event.id) && !!seen.add(d.event.id)).slice(0, count);
   return html`${list.length > 0 && html`<section class="panel box"><div class="section"><h2>Next events</h2><a href="/calendar">Show all</a></div><ul class="brief">${list.map((d) => html`<li><div class="leaf" aria-hidden="true"><b>${new Date(d.from).getUTCDate()}</b>${weekday(d.from)}</div><p><a href="${K.link(d)}">${d.event.title}</a><span>${K.spoken(d)}</span></p></li>`)}</ul></section>`}`;
 }
 

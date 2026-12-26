@@ -5,7 +5,7 @@ import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { fullDate, plural, shortDate, url } from "../util.ts";
 import { field, layout, problem, select, when } from "../views/layout.ts";
-import { adminPage } from "./admin.ts";
+import { adder, adminPage } from "../views/admin.ts";
 import * as M from "../moderation.ts";
 
 /** The member a team member wants to act on. */
@@ -150,10 +150,10 @@ const typeForm = (t?: Row, v = t) => { const id = t?.id ?? 0, at = (k: string) =
   <div class="row"><button class="btn">${id ? tr("Save") : tr("Add template")}</button>${id > 0 && html`<button class="btn quiet" formaction="/admin/warnings/type/${id}/delete" formnovalidate>Delete</button>`}</div></form>`; };
 const rulesPage = (c: Ctx, error = "", v?: Row) => adminPage(c, tr("Warnings"), html`${problem(error)}<h2>Templates for warnings</h2><p>What moderators can choose from when they warn a member.</p>
   ${M.warningTypes().map((t) => html`<details class="panel fold"${v?.id === t.id && raw(" open")}><summary><b>${tr(t.title)}</b> <span class="hint">${plural(t.points, "point", "points")}, ${t.days ? tr`expires after ${plural(t.days, "day", "days")}` : tr("never expires")}${t.text ? `, ${tr("with a text")}` : ""}</span></summary>${typeForm(t, v?.id === t.id ? v : t)}</details>`)}
-  ${typeForm(undefined, v?.id ? undefined : v)}
+  ${adder(tr("New template"), v && !v.id, typeForm(undefined, v?.id ? undefined : v))}
   <h2>Automatic bans</h2>
   <div class="panel scroll"><table><thead><tr><th>From</th><th>Ban</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${M.banRules().map((r) => html`<tr><td>${plural(r.points, "point", "points")}</td><td>${r.days ? plural(r.days, "day", "days") : tr("Permanent")}</td>
-    <td><form method="post" action="/admin/warnings/rule/${r.points}/delete"><button class="btn quiet small">Delete</button></form></td></tr>`)}</tbody></table></div>
+    <td><form method="post" action="/admin/warnings/rule/${r.points}/delete"><button class="act bad">Delete</button></form></td></tr>`)}</tbody></table></div>
   <form method="post" action="/admin/warnings/rule" class="panel form inline">${field({ label: tr("From points"), name: "points", id: "f-from", type: "number", attrs: 'required min="1" max="1000"' })}
     ${field({ label: tr("Ban for days"), name: "days", id: "f-ban", type: "number", hint: tr("0 = permanent"), attrs: 'required min="0" max="3650"' })}<button class="btn">Save rule</button></form>`);
 const within = (n: number, min: number, max: number) => Math.min(Math.max(min, n), max);

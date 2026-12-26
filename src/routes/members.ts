@@ -12,7 +12,7 @@ import { canChoose, KINDS, offAtStart, wants, type Way } from "../notices.ts";
 import { checkReserved } from "../rules.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, field, layout, problem, select, userLink, when } from "../views/layout.ts";
+import { accountHead, avatar, field, layout, problem, select, userLink, when } from "../views/layout.ts";
 import * as W from "../who.ts";
 import { mustMayChange } from "../admin-rights.ts";
 import { adminPage } from "./admin.ts";
@@ -50,7 +50,7 @@ const mayRename = () => settings().nameChange === "1";
 const shownFor = () => { const days = Number(settings().nameShow); return days ? tr`Your profile shows the old name for ${plural(days, "day", "days")}.` : tr("The old name isn't shown on your profile, but the team can see it."); };
 function namePage(c: Ctx, error = "", value = ""): Raw {
   const u = c.need(), next = N.nextChange(u), old = N.oldNames(u.id);
-  return layout(c, { title: tr("Name"), narrow: true, body: html`<p><a href="/account">All settings</a></p><h1>Name</h1>${problem(error)}
+  return layout(c, { title: tr("Name"), narrow: true, body: html`${accountHead(c)}<h2>Name</h2>${problem(error)}
     ${!mayRename() ? html`<p class="empty panel">Your name is <b>${u.username}</b>. Members can't change their name here themselves. Ask the team if you need another one.</p>`
     : next ? html`<p class="empty panel">Your name is <b>${u.username}</b>. You can change it again after ${fullDate(next)}.</p>`
     : html`<form method="post" action="/account/name" class="panel form"><p>Your name is <b>${u.username}</b>.</p>
@@ -75,7 +75,7 @@ post("/account/name", async (c) => {
 const memberOr404 = (c: Ctx) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound(); return u; };
 function adminName(c: Ctx, u: Row, error = "", value = ""): Raw {
   const old = N.oldNames(u.id);
-  return adminPage(c, tr("Members"), html`<p><a href="/admin/members?name=${encodeURIComponent(u.username)}">Back to the members</a></p><h2>${tr`Name of ${u.username}`}</h2>${problem(error)}
+  return adminPage(c, tr("Members"), html`<p class="up-link"><a href="/admin/members?name=${encodeURIComponent(u.username)}">Back to the members</a></p><h2>${tr`Name of ${u.username}`}</h2>${problem(error)}
     <form method="post" action="/admin/members/${u.id}/name" class="panel form">${field({ label: tr("New name"), name: "username", value, hint: tr("3 to 24 characters. Names that are reserved at sign-up are fine here."), attrs: 'required maxlength="24" autocomplete="off"' })}
       <p class="hint">${mailEnabled ? tr("The member gets a notification and an email, and logs in with the new name from then on.") : tr("The member gets a notification and logs in with the new name from then on.")}</p><button class="btn">Change name</button></form>
     <h2>Earlier names</h2>${old.length ? html`<ul class="people one panel">${old.map((o) => html`<li><p><b>${o.name}</b><span>until ${fullDate(o.changed_at)}, ${o.by_id === null ? tr("changed by the member") : tr("changed by the administrators")}</span></p>
@@ -105,7 +105,7 @@ post("/admin/members/:id/name/:name/release", (c) => {
 get("/account/privacy", (c) => {
   const u = c.need(), n: number = db.value("SELECT COUNT(*) FROM watches WHERE user_id = ? AND kind = 'member' AND level = 1", u.id);
   const choice = (label: string, k: keyof typeof W.CHOICES, hint: string) => { const id = `f-${k}`; return html`<div class="field"><label for="${id}">${label}</label><select id="${id}" name="${k}" aria-describedby="h-${id}">${W.choicesFor(k).map(([v, l]) => html`<option value="${v}"${v === u[k] && raw(" selected")}>${tr(l)}</option>`)}</select><small id="h-${id}">${hint}</small></div>`; };
-  return c.html(layout(c, { title: tr("Your privacy"), narrow: true, body: html`<p><a href="/account">All settings</a></p><h1>Your privacy</h1>
+  return c.html(layout(c, { title: tr("Your privacy"), narrow: true, body: html`${accountHead(c)}<h2>Your privacy</h2>
     <form method="post" action="/account/privacy" class="panel form">
       ${choice(tr("Who sees the details on my profile"), "see_profile", tr("Location, cover, about me, your answers in the profile, groups, badges, how many reactions and solutions you have, and the list of your recent posts."))}
       ${choice(tr("Who sees when I'm online and when I was last here"), "see_online", tr("Others don't find you in the list of members who are online."))}
@@ -148,7 +148,7 @@ get("/account/notifications", (c) => {
   const u = c.need();
   const box = (name: string, on: unknown, label: string) => html`<td><input type="checkbox" name="${name}" aria-label="${label}"${on && raw(" checked")}></td>`;
   const always = html`<td><span class="hint">${tr("Always")}</span></td>`, never = html`<td><span aria-hidden="true">–</span><span class="sr">${tr("Not possible")}</span></td>`;
-  return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`<p><a href="/account">All settings</a></p><h1>What you hear about</h1>
+  return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`${accountHead(c)}<h2>What you hear about</h2>
     <form method="post" action="/account/notifications" class="panel form"><input type="hidden" name="all" value="1">
       <div class="scroll"><table class="rights notices"><thead><tr><th>What</th><th>${tr("Here")}</th>${mailEnabled && html`<th>${tr("Email")}</th>`}<th>${tr("Device")}</th></tr></thead><tbody>
       ${KINDS.map((k) => { const label = tr(k.label); return html`<tr><th scope="row">${label}</th>${k.here === false ? always : box(`here-${k.key}`, wants(u, "here", k.key), tr`${label}: here on the forum`)}

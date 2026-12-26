@@ -25,7 +25,7 @@ const mailingOr404 = (c: Ctx, ...states: string[]): Row => {
 get("/admin/mailings", (c) => {
   c.needAdmin();
   const list = L.mailings(), agreed: number = db.value("SELECT COUNT(*) FROM users WHERE news_at IS NOT NULL AND deleted_at IS NULL");
-  return c.html(adminPage(c, tr("Messages to members"), html`<h2>Messages to members</h2><p>Write to all members or to some of them, as a private message or an email. You see how many get it before anything is sent.</p>
+  return c.html(adminPage(c, tr("Messages to members"), html`<p>Write to all members or to some of them, as a private message or an email. You see how many get it before anything is sent.</p>
     <div class="row start"><a class="btn" href="/admin/mailings/new">New message</a></div>
     ${list.length ? html`<div class="panel scroll"><table><thead><tr><th>Subject</th><th>Kind</th><th>State</th><th class="right">Sent</th></tr></thead><tbody>${list.map((m) => html`<tr><td><a href="/admin/mailings/${m.id}">${m.title}</a><br><span class="hint">${m.username}, ${when(m.created_at)}</span></td>
       <td>${wayName(m)}</td><td>${stateName(m)}</td><td class="right">${m.state === "draft" ? "" : tr`${fmt(m.sent)} of ${fmt(m.people)}`}</td></tr>`)}</tbody></table></div>` : html`<p class="empty panel">Nothing sent yet.</p>`}
@@ -81,7 +81,7 @@ get("/admin/mailings/:id", (c) => {
   const m = mailingOr404(c), n = m.state === "draft" ? L.count({ ...m, by_id: c.user!.id }) : undefined, p = L.progress(m.id), all = p.waiting + p.sent + p.left, act = (path: string, label: string, look = "", confirm = "") =>
     html`<form method="post" action="/admin/mailings/${m.id}/${path}"${confirm && html` data-confirm="${confirm}"`}><button class="btn${look}">${label}</button></form>`;
   const some = (count: number, text: Raw | string) => count > 0 && html`<li>${text}</li>`;
-  return c.html(adminPage(c, m.title, html`<p><a href="/admin/mailings">All messages to members</a></p><h2>${m.title}</h2><p class="hint">${wayName(m)}. ${m.username}, ${when(m.created_at)}</p>
+  return c.html(adminPage(c, m.title, html`<p class="up-link"><a href="/admin/mailings">All messages to members</a></p><h2>${m.title}</h2><p class="hint">${wayName(m)}. ${m.username}, ${when(m.created_at)}</p>
     ${n ? html`<section class="panel form"><p class="big"><b>${fmt(n.get)}</b> ${counted(n.get, "member gets this", "members get this")}</p>
       ${n.fit > n.get && html`<p>${tr`${fmt(n.fit)} fit your choice, but some can't get it:`}</p><ul class="points">${some(n.unconfirmed, tr`${fmt(n.unconfirmed)} without a confirmed email address`)}${some(n.noConsent, tr`${fmt(n.noConsent)} who didn't agree to news by email`)}</ul>`}
       ${m.way === "email" && n.get > L.perHour() && html`<p class="hint">${tr`At ${fmt(L.perHour())} emails per hour this takes about ${plural(Math.max(1, Math.ceil(n.get / L.perHour())), "hour", "hours")}.`}</p>`}

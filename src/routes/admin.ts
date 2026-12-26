@@ -19,7 +19,7 @@ import { isKind, KINDS } from "../areas.ts";
 import { labelTag } from "../views/layout.ts";
 import { areasFor, menu } from "../admin-menu.ts";
 import { hasMore, mayChangeMember, mayGrant, mustMayChange, mustMayGive } from "../admin-rights.ts";
-import { adminPage } from "../views/admin.ts";
+import { adder, adminPage, saveBar } from "../views/admin.ts";
 
 export { adminPage };
 
@@ -64,7 +64,7 @@ get("/admin/settings", (c) => {
       ${select(tr("Programs that collect text for AI training"), "blockAi", [["1", tr("Refuse the known ones")], ["0", tr("Allow")]], s.blockAi)}
       <div class="field"><label for="f-blockedAgents">Refuse more programs</label><textarea id="f-blockedAgents" name="blockedAgents" rows="3" maxlength="2000" aria-describedby="h-blockedAgents">${"\n"}${s.blockedAgents}</textarea>
         <small id="h-blockedAgents">Part of the name they send (User-Agent), one per line, at least four characters.</small></div>
-      <button class="btn">Save settings</button></form>
+      ${saveBar(tr("Save settings"))}</form>
     <section class="panel form" id="mail"><h2>Email</h2>${mailEnabled ? html`<p>${config.smtpUrl ? html`Sent through <b>${new URL(config.smtpUrl).hostname}</b> from ${config.mailFrom}.` : html`Development mode: mails are written to <code>${config.mailDir}</code> and not sent.`}
       ${fmt(db.value("SELECT COUNT(*) FROM mail_queue"))} waiting.</p><form method="post" action="/admin/test-mail"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>`
       : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email. Set <code>SMTP_URL</code>, <code>MAIL_FROM</code> and <code>BASE_URL</code> and restart the server.</p>`}</section>`));
@@ -239,10 +239,10 @@ function memberPage(c: Ctx, error = "") {
     <div class="head tight"><p class="hint">${plural(total, "member", "members")}</p><details class="menu"><summary class="btn quiet">${icon("plus")}Add a member</summary><div class="wide">
       <form method="post" action="/admin/members/new">${field({ label: tr("Name"), name: "username", attrs: 'required maxlength="24" autocomplete="off"' })}${field({ label: tr("Email"), name: "email", type: "email", attrs: 'required autocomplete="off"' })}
         ${field({ label: tr("Password"), name: "password", type: "password", attrs: 'required minlength="10" autocomplete="new-password"', hint: tr("At least 10 characters. They can change it after logging in.") })}<button class="btn">Create the account</button></form></div></details></div>
-    ${list.length ? html`<form method="post" action="/admin/members/bulk"><div class="panel scroll"><table class="rows"><thead><tr><th class="pick"><span class="sr">Choose</span></th><th>Name</th><th>Email</th><th>Group</th><th class="end">Posts</th><th>Joined</th><th>Last seen</th><th>Two-factor</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((u) => html`<tr>
+    ${list.length ? html`<form method="post" action="/admin/members/bulk"><div class="panel scroll"><table class="rows"><thead><tr><th class="pick"><span class="sr">Choose</span></th><th>Name</th><th>Group</th><th class="end">Posts</th><th>Joined</th><th>Last seen</th><th>Two-factor</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((u) => html`<tr>
       <td class="pick">${u.id !== c.user!.id && mayChangeMember(c.access, u) && html`<input type="checkbox" name="member" value="${u.id}" aria-label="Choose ${u.username}">`}</td>
-      <td><span class="who-cell">${avatar(u as any, "s")}<a href="/admin/members/${u.id}"><b>${u.username}</b></a>${stateTags(u)}</span></td><td>${u.email}</td><td>${u.is_staff ? html`<span class="tag team">${tr(u.group_name)}</span>` : tr(u.group_name)}</td>
-      <td class="end">${fmt(u.post_count)}</td><td>${shortDate(u.created_at)}</td><td>${u.last_seen_at ? when(u.last_seen_at) : "–"}</td><td>${u.totp_at ? tr("On") : tr("Off")}</td>
+      <td><span class="who-cell">${avatar(u as any, "s")}<span><a href="/admin/members/${u.id}"><b>${u.username}</b></a>${stateTags(u)}<small>${u.email}</small></span></span></td><td>${u.is_staff ? html`<span class="tag team">${tr(u.group_name)}</span>` : tr(u.group_name)}</td>
+      <td class="end">${fmt(u.post_count)}</td><td class="still">${shortDate(u.created_at)}</td><td class="still">${u.last_seen_at ? when(u.last_seen_at) : "–"}</td><td>${u.totp_at ? tr("On") : tr("Off")}</td>
       <td class="end"><a class="btn quiet small" href="/admin/members/${u.id}">Manage<span class="sr"> ${u.username}</span></a></td></tr>`)}</tbody></table></div>
       <div class="panel form bulk"><b>With the chosen members</b><select name="do" aria-label="What to do">${given.map((g) => html`<option value="group-${g.id}">${tr`Move to “${tr(g.name)}”`}</option>`)}${c.access.isStaff && html`<option value="ban">Ban for good</option><option value="unban">Lift the ban</option>`}</select>
         <input name="reason" maxlength="300" placeholder="Reason, for a ban" aria-label="Reason, for a ban"><button class="btn quiet" data-confirm="Do this with all chosen members?">Do it</button></div></form>` : html`<p class="empty panel">Nobody fits.</p>`}${
@@ -359,7 +359,9 @@ post("/admin/members/:id/2fa", (c) => {
 /* ---------- Groups ---------- */
 
 const GROUP_COLORS = ["None", "Red", "Orange", "Green", "Teal", "Blue", "Violet"];
-const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${problem(error)}<div class="panel scroll"><table class="rows"><thead><tr><th>Group</th><th class="end">Members</th><th>Team</th><th>Uploads</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${problem(error)}${adder(tr("New group"), error && c.req.method === "POST" && c.path === "/admin/groups", html`<form method="post" class="panel form">${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="40"' })}
+    <label class="check"><input type="checkbox" name="staff"> Staff: can ban members and moderates every forum that isn't set up differently</label>
+    <button class="btn">Create group</button></form>`)}<div class="panel scroll"><table class="rows"><thead><tr><th>Group</th><th class="end">Members</th><th>Team</th><th>Uploads</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
   ${db.all("SELECT g.*, (SELECT COUNT(*) FROM users WHERE group_id = g.id AND deleted_at IS NULL) + (SELECT COUNT(*) FROM user_groups WHERE group_id = g.id) n FROM groups g ORDER BY id").map((g) => html`<tr>
     <td><b class="${g.color ? `gc-${g.color}` : ""}">${g.builtin ? tr(g.name) : g.name}</b>${g.areas && html` <span class="tag">Limited administrators</span>`}</td>
     <td class="end">${g.id === GUEST ? "–" : html`<a href="/admin/members?group=${g.id}">${fmt(g.n)}</a>`}</td><td>${g.is_staff ? tr("Yes") : tr("No")}</td>
@@ -368,9 +370,7 @@ const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${prob
       ${g.id !== GUEST && html`<a class="act" href="/admin/groups/${g.id}/limits">Colour and uploads<span class="sr"> of ${tr(g.name)}</span></a>`}
       ${g.id === GUEST ? "" : g.is_admin ? html`<span class="hint">All permissions</span>` : html`<a class="act" href="/admin/groups/${g.id}/rights">Permissions<span class="sr"> of ${tr(g.name)}</span></a>`}
       ${!g.builtin && html`<form method="post" action="/admin/groups/${g.id}/delete" data-confirm="Delete group “${g.name}”?"><button class="act bad">Delete<span class="sr"> ${g.name}</span></button></form>`}</span></td></tr>`)}</tbody></table></div>
-  <form method="post" class="panel form"><h2>New group</h2>${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="40"' })}
-    <label class="check"><input type="checkbox" name="staff"> Staff: can ban members and moderates every forum that isn't set up differently</label>
-    <button class="btn">Create group</button></form><p class="hint">What a group can do in a forum is set on that forum's page, and everything else under “Permissions”. Open a group to add members or to let people join. Members can be in several groups and have the rights of all of them.</p>`);
+  <p class="hint">What a group can do in a forum is set on that forum's page, and everything else under “Permissions”. Open a group to add members or to let people join. Members can be in several groups and have the rights of all of them.</p>`);
 get("/admin/groups/:id/limits", (c) => {
   c.needAdmin();
   const g = db.get("SELECT * FROM groups WHERE id = ?", c.id);
@@ -378,7 +378,7 @@ get("/admin/groups/:id/limits", (c) => {
   return c.html(adminPage(c, tr`Colour and uploads of “${tr(g.name)}”`, html`<p class="up-link"><a href="/admin/groups">All groups</a></p><form method="post" action="/admin/groups/${g.id}/limits" class="panel form">
     ${select(tr("Name colour"), "color", GROUP_COLORS.map((x, i): [number, string] => [i, tr(x)]), g.color)}
     ${field({ label: tr("MB per file"), name: "file", type: "number", value: g.file_mb, attrs: 'min="0" max="500"', hint: tr("0 means that members of this group can't upload anything.") })}
-    ${field({ label: tr("MB in total"), name: "quota", type: "number", value: g.quota_mb, attrs: 'min="0" max="1000000"', hint: tr("For everything one member has uploaded.") })}<button class="btn">Save</button></form>`, false));
+    ${field({ label: tr("MB in total"), name: "quota", type: "number", value: g.quota_mb, attrs: 'min="0" max="1000000"', hint: tr("For everything one member has uploaded.") })}<button class="btn">Save</button></form>`));
 });
 get("/admin/groups", (c) => { c.needAdmin(); return c.html(groupPage(c)); });
 post("/admin/groups", async (c) => {
@@ -422,9 +422,9 @@ post("/admin/groups/:id/delete", (c) => {
 
 const COLORS: [number, string][] = [[0, "Brown"], [1, "Blue"], [2, "Berry"], [3, "Green"], [4, "Purple"], [5, "Teal"]];
 const labelPage = (c: Ctx, error = "") => adminPage(c, tr("Labels"), html`${problem(error)}<p>Labels mark topics, for example “Question” or “Guide”. Every forum can be filtered by them.</p>
+  ${adder(tr("New label"), error || !labels().length, html`<form method="post" action="/admin/labels" class="panel form">${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="24"' })}${select(tr("Colour"), "color", trPairs(COLORS), 1)}<button class="btn">Create label</button></form>`)}
   ${labels().length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Label</th><th>Used in</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${labels().map((l) => html`<tr><td>${labelTag(l.name, l.color)}</td><td>${plural(db.value("SELECT COUNT(*) FROM topic_labels WHERE label_id = ?", l.id), "topic", "topics")}</td>
-    <td><form method="post" action="/admin/labels/${l.id}/delete" data-confirm="Delete label “${l.name}”? The topics are kept."><button class="btn quiet small">Delete</button></form></td></tr>`)}</tbody></table></div>`}
-  <form method="post" action="/admin/labels" class="panel form"><h2>New label</h2>${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="24"' })}${select(tr("Colour"), "color", trPairs(COLORS), 1)}<button class="btn">Create label</button></form>`);
+    <td><form method="post" action="/admin/labels/${l.id}/delete" data-confirm="Delete label “${l.name}”? The topics are kept."><button class="act bad">Delete</button></form></td></tr>`)}</tbody></table></div>`}`);
 get("/admin/labels", (c) => { c.needAdmin(); return c.html(labelPage(c)); });
 post("/admin/labels", async (c) => {
   c.needAdmin();

@@ -1,3 +1,4 @@
+import { plain, shorten } from "../seo.ts";
 import { byMember } from "../areas.ts";
 import { lineOf } from "../mails.ts";
 import { tr } from "../i18n.ts";
@@ -46,7 +47,7 @@ get("/member/:id", (c) => {
   if (!u) throw notFound("This member doesn't exist.");
   if (u.deleted_at) throw notFound("This account was deleted.");
   const recent = !W.seesProfile(c.access, u) ? [] : db.all(
-    `SELECT p.id, p.body, p.created_at, t.title FROM posts p JOIN topics t ON t.id = p.topic_id
+    `SELECT p.id, p.html, p.created_at, t.title FROM posts p JOIN topics t ON t.id = p.topic_id
      WHERE p.user_id = ? AND p.deleted_at IS NULL AND ${F.visibleTopics(c.access)} ORDER BY p.id DESC LIMIT 10`, u.id);
   const all = W.seesProfile(c.access, u), online = W.seesOnline(c.access, u);
   const banned = isBanned(u);
@@ -69,7 +70,7 @@ get("/member/:id", (c) => {
     ${!all && html`<p class="empty panel">${tr`${u.username} shows more only to some people.`}</p>`}${u.bio && all && html`<section><h2>About me</h2><div class="panel form prose">${raw(F.render(u.bio).html)}</div></section>`}
     ${values.length > 0 && html`<section><h2>Profile</h2><dl class="panel facts">${values.map((f) => html`<div><dt>${f.title}</dt><dd>${fieldValue(f)}</dd></div>`)}</dl></section>`}${all && badgeView(c, u)}
     ${all && html`<section><h2>Recent posts</h2>${recent.length ? html`<ul class="hits panel">${recent.map((p) => html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
-      <p>${p.body.slice(0, 200)}${p.body.length > 200 ? "…" : ""}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>`}
+      <p>${shorten(plain(p.html), 200)}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>`}
     ${mayBan && html`<section><h2>Moderation</h2>
       <p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>
       ${history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
@@ -202,7 +203,7 @@ const conversationPage = (c: Ctx, x: Row, draft = "", error = "") => {
   const people = members(x.id), left = db.all("SELECT u.username FROM conversation_left l JOIN users u ON u.id = l.user_id WHERE l.conversation_id = ? ORDER BY l.left_at", x.id);
   const pageLink = (n: number, l: string) => html`<a href="?page=${n}">${l}</a>`;
   c.noFiles = !c.access.fine("attach");
-  return layout(c, { title: x.title, narrow: true, body: html`<p><a href="/messages">All messages</a></p><h1>${x.title}</h1>
+  return layout(c, { title: x.title, narrow: true, body: html`<p class="up-link"><a href="/messages">All messages</a></p><h1>${x.title}</h1>
     <p class="hint">Participants: ${people.map((m, i) => html`${i > 0 && ", "}${userLink(m.id, m.username)}`)}${left.length > 0 && html`. No longer part of it: ${left.map((m) => m.username).join(", ")}`}</p>
     ${pages > 1 && html`<nav class="pager" aria-label="Pages">${page > 1 && pageLink(page - 1, tr("Older"))}${page < pages && pageLink(page + 1, tr("Newer"))}</nav>`}
     ${list.map((m) => html`<article class="msg${m.user_id === c.user!.id ? " own" : ""}" id="m${m.id}">${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}

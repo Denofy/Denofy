@@ -19,7 +19,7 @@ import { startChallenge } from "../twofactor.ts";
 import { MIN, newToken, numericDate } from "../util.ts";
 import { field, layout, problem, select, when } from "../views/layout.ts";
 import { signIn } from "./account.ts";
-import { adminPage } from "./admin.ts";
+import { adder, adminPage } from "../views/admin.ts";
 import { offersNews, setNews } from "../mailings.ts";
 import { newsBox } from "./mailings.ts";
 import { reauth, reauthFields } from "./reauth.ts";
@@ -237,14 +237,14 @@ const loginsPage = (c: Ctx, error = "", fresh?: { name: string; id: string; secr
     <p>${s.issuer}. Used by ${s.n} ${counted(s.n, "member", "members")}.</p><p>Address to enter at the service: <code>${O.callback(s.id)}</code></p>
     <div class="row"><form method="post" action="/admin/logins/services/${s.id}"><input type="hidden" name="action" value="${s.active ? "off" : "on"}"><button class="btn quiet">${s.active ? tr("Turn off") : tr("Turn on")}<span class="sr"> ${s.name}</span></button></form>
     <form method="post" action="/admin/logins/services/${s.id}" data-confirm="Delete “${s.name}”? Members who only use this need a new password."><input type="hidden" name="action" value="delete"><button class="btn danger">Delete<span class="sr"> ${s.name}</span></button></form></div></article>`)}
-  <form method="post" action="/admin/logins/services" class="panel form"><h3>Add a service</h3>${field({ label: tr("Name"), name: "name", id: "s-name", hint: tr("Members see “Log in with …”."), attrs: 'required maxlength="40"' })}
+  ${adder(tr("Add a service"), false, html`<form method="post" action="/admin/logins/services" class="panel form">${field({ label: tr("Name"), name: "name", id: "s-name", hint: tr("Members see “Log in with …”."), attrs: 'required maxlength="40"' })}
     ${field({ label: tr("Issuer"), name: "issuer", type: "url", hint: tr("For example https://accounts.google.com"), attrs: 'required maxlength="500"' })}${field({ label: tr("Client ID"), name: "client_id", attrs: 'required maxlength="500" autocomplete="off"' })}
-    ${field({ label: tr("Client secret"), name: "client_secret", type: "password", attrs: 'required maxlength="1000" autocomplete="off"' })}${select(tr("People without an account"), "signup", [["1", tr("Can sign up this way")], ["0", tr("Are turned away")]], "1")}<button class="btn">Add</button></form>
+    ${field({ label: tr("Client secret"), name: "client_secret", type: "password", attrs: 'required maxlength="1000" autocomplete="off"' })}${select(tr("People without an account"), "signup", [["1", tr("Can sign up this way")], ["0", tr("Are turned away")]], "1")}<button class="btn">Add</button></form>`)}
   <h2>Log in elsewhere with accounts of this forum</h2><p>Your wiki or shop can use this forum for its logins. It needs OpenID Connect with the issuer <code>${config.siteUrl}</code>.</p>
   ${O.clients().map((x) => html`<article class="panel form"><h3>${x.name}</h3><p>Client ID: <code>${x.id}</code>${!x.secret_hash && ", without a secret"}</p><p class="pre">${x.redirects}</p><form method="post" action="/admin/logins/clients/${x.id}/delete" data-confirm="Delete “${x.name}”? Nobody can log in there with this forum any more."><button class="btn danger">Delete<span class="sr"> ${x.name}</span></button></form></article>`)}
-  <form method="post" action="/admin/logins/clients" class="panel form"><h3>Add a site</h3>${field({ label: tr("Name"), name: "name", id: "c-name", attrs: 'required maxlength="40"' })}
+  ${adder(tr("Add a site"), false, html`<form method="post" action="/admin/logins/clients" class="panel form">${field({ label: tr("Name"), name: "name", id: "c-name", attrs: 'required maxlength="40"' })}
     <div class="field"><label for="f-redirects">Addresses it may send members back to</label><textarea id="f-redirects" name="redirects" rows="3" required aria-describedby="h-redirects"></textarea><small id="h-redirects">One per line, exactly as the site sends them. The site calls this redirect URI or callback URL.</small></div>
-    ${select(tr("Kind"), "kind", [["secret", tr("Runs on a server and can keep a secret")], ["public", tr("App or page in the browser, without a secret")]], "secret")}<button class="btn">Add</button></form>`);
+    ${select(tr("Kind"), "kind", [["secret", tr("Runs on a server and can keep a secret")], ["public", tr("App or page in the browser, without a secret")]], "secret")}<button class="btn">Add</button></form>`)}`);
 get("/admin/logins", (c) => { c.needAdmin(); return c.html(loginsPage(c)); });
 post("/admin/logins/services", async (c) => {
   const u = c.needAdmin(), f = await c.form(), v = { name: f.str("name", 40), issuer: f.str("issuer", 500), id: f.str("client_id", 500), secret: f.secret("client_secret").trim() };

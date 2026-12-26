@@ -15,10 +15,65 @@ document.addEventListener("submit", (e) => {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith(`draft:${me}:`)) localStorage.removeItem(k); } catch { /* the server still has them */ }
 });
 
-/* Confirmations */
+/* Short messages at the bottom. They leave by themselves, longer ones later. */
+const toasts = document.body.appendChild(Object.assign(document.createElement("div"), { className: "toasts" }));
+toasts.setAttribute("role", "status");
+function toast(text) {
+  const el = document.createElement("button");
+  el.type = "button"; el.textContent = text; el.title = tr("Close");
+  const leave = () => { el.classList.add("gone"); setTimeout(() => el.remove(), 180); };
+  let timer = setTimeout(leave, 3500 + text.length * 60);
+  el.addEventListener("pointerenter", () => clearTimeout(timer));
+  el.addEventListener("pointerleave", () => { timer = setTimeout(leave, 2000); });
+  el.addEventListener("click", leave);
+  toasts.append(el);
+}
+/* What the last page wanted to say. The empty place has to be there first, or screen readers miss it. */
+for (const el of $$("[data-flash]")) { el.remove(); setTimeout(() => toast(el.textContent), 60); }
+
+/* Questions before something is done */
+const sure = new WeakSet();
+function ask(text, action, danger) {
+  const box = document.createElement("dialog"), p = document.createElement("p"), row = document.createElement("div");
+  const button = (label, value, cls) => Object.assign(document.createElement("button"), { type: "button", textContent: label, className: cls, onclick: () => box.close(value) });
+  box.className = "sure"; p.id = "sure-text"; p.textContent = text; row.className = "row";
+  box.setAttribute("aria-labelledby", p.id);
+  row.append(button(tr("Cancel"), "", "btn quiet"), button(action, "yes", danger ? "btn danger" : "btn"));
+  box.append(p, row); document.body.append(box);
+  box.addEventListener("click", (e) => { if (e.target === box) box.close(""); });
+  return new Promise((done) => { box.addEventListener("close", () => { box.remove(); done(box.returnValue === "yes"); }); box.showModal(); });
+}
 document.addEventListener("submit", (e) => {
-  const text = e.submitter?.dataset.confirm ?? e.target.dataset.confirm;
-  if (text && !confirm(text)) e.preventDefault();
+  const form = e.target, by = e.submitter, text = by?.dataset.confirm ?? form.dataset.confirm;
+  if (!text || sure.delete(form)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  // The button says itself what happens
+  const label = by ? [...by.childNodes].filter((n) => !n.classList?.contains("sr")).map((n) => n.textContent).join("").trim() : "";
+  ask(text, label || tr("Yes"), !by || by.matches(".danger, .bad")).then((yes) => { if (yes) { sure.add(form); form.requestSubmit(by); } else by?.focus(); });
+}, true);
+
+/* Small things happen on the spot: the form is sent, and only the part it belongs to is replaced. data-live says which part that is. */
+document.addEventListener("submit", async (e) => {
+  const form = e.target, by = e.submitter, part = form.dataset.live;
+  if (!part || e.defaultPrevented) return;
+  e.preventDefault();
+  if (form.ariaBusy === "true") return;
+  form.ariaBusy = "true";
+  const body = new URLSearchParams(new FormData(form));
+  if (by?.name) body.set(by.name, by.value);
+  try {
+    const r = await fetch(form.action, { method: "POST", body, headers: { Accept: "text/html" } }), page = new DOMParser().parseFromString(await r.text(), "text/html");
+    const now = document.querySelector(part), next = page.querySelector(part);
+    if (!r.ok) { toast(page.querySelector("main p")?.textContent || tr("That didn't work")); form.ariaBusy = "false"; return; }
+    if (!now || (!next && form.dataset.gone === undefined)) { location.href = r.url; return; }
+    const again = by?.value;
+    if (!next) now.remove();
+    else {
+      for (const el of $$(part)) { const fresh = page.querySelector(part).cloneNode(true); el.replaceWith(fresh); if (el === now) ($$("button[value]", fresh).find((b) => b.value === again && !b.closest("details:not([open])")) ?? fresh.querySelector("summary, button"))?.focus({ preventScroll: true }); }
+    }
+    const said = page.querySelector("[data-flash]")?.textContent;
+    if (said) toast(said);
+  } catch { form.removeAttribute("data-live"); form.requestSubmit(by); } // offline or something odd: the browser takes over
 });
 
 /* Close menus on outside click or Escape */
@@ -739,3 +794,47 @@ for (const li of document.querySelectorAll(".tree li[data-node]")) {
     form.append(place); document.body.append(form); form.submit();
   });
 }
+
+/* Lists with a position: arrows instead of numbers. The numbers stay in the form and are written anew. */
+for (const table of $$("table.inputs")) {
+  const rows = () => $$("tbody tr", table).filter((r) => r.querySelector('input[name^="at-"]')), count = () => rows().forEach((r, i, all) => {
+    r.querySelector('input[name^="at-"]').value = i + 1;
+    const [up, down] = $$("[data-move]", r); up.disabled = i === 0; down.disabled = i === all.length - 1;
+  });
+  if (rows().length < 2) continue;
+  for (const row of rows()) {
+    const input = row.querySelector('input[name^="at-"]'), box = document.createElement("span");
+    input.type = "hidden"; box.className = "moves";
+    for (const [step, sign, label] of [[-1, "↑", tr("Move up")], [1, "↓", tr("Move down")]]) {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: sign, title: label, className: "act" });
+      b.dataset.move = step; b.setAttribute("aria-label", `${label}: ${input.getAttribute("aria-label") ?? ""}`);
+      b.addEventListener("click", () => {
+        const all = rows(), other = all[all.indexOf(row) + step];
+        if (!other) return;
+        step < 0 ? other.before(row) : other.after(row);
+        count(); (b.disabled ? box.querySelector("button:not(:disabled)") : b).focus();
+        table.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      box.append(b);
+    }
+    input.after(box);
+  }
+  count();
+}
+
+/* Long forms say that something isn't saved yet */
+for (const bar of $$(".savebar")) bar.closest("form").addEventListener("input", () => { bar.querySelector("[data-unsaved]").hidden = false; });
+
+/* The links to the parts of a long page show where one is */
+const jump = document.querySelector(".jump");
+if (jump) {
+  const links = $$("a", jump), parts = links.map((a) => document.getElementById(a.hash.slice(1)));
+  const mark = () => {
+    const at = innerHeight + scrollY >= document.documentElement.scrollHeight - 4 ? parts.length - 1 : Math.max(0, parts.findLastIndex((p) => p && p.getBoundingClientRect().top < 180));
+    links.forEach((a, i) => { if (i === at) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+  };
+  addEventListener("scroll", mark, { passive: true }); mark();
+}
+
+/* Rows of tabs that don't fit: the current one is in sight */
+for (const now of $$('.tabs [aria-current], .sub [aria-current]')) { const row = now.parentElement.scrollWidth > now.parentElement.clientWidth ? now.parentElement : now.closest(".sub"); if (row) row.scrollLeft += now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 > 0 ? now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 : 0; }
