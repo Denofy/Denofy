@@ -46,7 +46,7 @@ export const MENU: MenuGroup[] = [
   { area: "forums", label: "Forums", icon: "forums", pages: [
     { href: "/admin/forums", label: "Forums", find: ["/admin/forums/new"] },
     { href: "/admin/permissions", label: "Permissions", area: ["forums", "members"] },
-    { href: "/admin/permissions/overview", label: "Compare groups", area: ["forums", "members"], under: "/admin/permissions" },
+    { href: "/admin/permissions/overview", label: "Compare permissions", area: ["forums", "members"], under: "/admin/permissions" },
     { href: "/admin/permissions/check", label: "Check a member", area: ["forums", "members"], under: "/admin/permissions" },
     { href: "/admin/permissions/copy", label: "Copy permissions", under: "/admin/permissions" },
     { href: "/admin/labels", label: "Labels" },

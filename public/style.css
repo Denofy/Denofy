@@ -308,7 +308,7 @@ p > a:only-child:not(.btn) { display: inline-block; padding-block: 2px; }
 .filters form > .btn { margin-top: 16px; }
 
 /* Administration: a place of its own, with its menu at the side and nothing of the forum around it */
-.admin-body { min-width: 0; max-width: 1020px; } main:has(> .admin) { max-width: 1084px !important; }
+.admin-body { min-width: 0; max-width: 1020px; } main:has(> .admin) { max-width: 1084px; }
 .admin-menu { margin-bottom: 20px; } .admin-menu > summary { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); cursor: pointer; list-style: none; font-weight: 600; } .admin-menu > summary::-webkit-details-marker { display: none; }
 .admin-menu > summary b { margin-left: 8px; color: var(--soft); font-weight: 500; } .admin-menu .admin-nav { margin-top: 8px; padding: 12px; } .admin-menu .back { display: none; }
 .admin-nav ul { margin: 2px 0 8px; padding: 0; } .admin-nav .back { display: block; min-height: 0; margin: 0 0 12px; padding: 4px 12px; color: var(--soft); font-size: var(--t3); text-decoration: none; } .admin-nav .back:hover { background: none; color: var(--ink); } .admin-nav .back::before { content: "← "; }
@@ -316,7 +316,7 @@ p > a:only-child:not(.btn) { display: inline-block; padding-block: 2px; }
 .admin-nav .group > summary::after { content: ""; width: 6px; height: 6px; margin: 0 4px 0 auto; border: solid currentColor; border-width: 0 1.6px 1.6px 0; rotate: -45deg; transition: rotate .12s; opacity: .7; } .admin-nav .group[open] > summary::after { rotate: 45deg; } 
 .admin-nav li a { display: flex; align-items: center; min-height: 34px; padding: 4px 12px 4px 42px; border-radius: var(--small); color: var(--soft); text-decoration: none; font-size: var(--t3); font-weight: 400; line-height: 1.3; } .admin-nav li a:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); } .admin-nav li a[aria-current] { background: var(--wash); color: var(--accent); font-weight: 600; }
 .find-in { position: relative; margin: 0 0 12px; } .find-in input { width: 100%; padding-left: 38px; } .find-in .icon { position: absolute; left: 12px; top: 50%; width: 17px; height: 17px; translate: 0 -50%; color: var(--soft); pointer-events: none; }
-@media (min-width: 1100px) { .admin > .admin-menu { display: none; } }
+@media (min-width: 900px) { .admin > .admin-menu { display: none; } }
 @media (max-width: 700px) { .admin-nav li a, .admin-nav .group > summary { min-height: 44px; } .admin-nav .find-in input { font-size: var(--t5); } .brand .where { display: none; } }
 [data-area="admin"] footer.wrap { display: none; }
 /* Where the search leads to */
@@ -498,7 +498,7 @@ thead th { color: var(--soft); font-weight: 500; font-size: var(--t2); } tbody t
 .node:hover { background: color-mix(in srgb, var(--ink) 2.5%, transparent); } .node > a { color: var(--ink); font-weight: 600; text-decoration: none; } .node > a:hover { color: var(--accent); } .node > .hint { margin-left: auto; } .node .sign-f { width: 32px; height: 32px; border-radius: var(--small); font-size: var(--t5); } .node .sign-f .icon { width: 17px; height: 17px; }
 .node.cat { background: var(--sunk); }
 /* All permissions at a glance */
-.matrix { table-layout: fixed; min-width: 620px; } .matrix thead th:first-child { width: 34%; } .matrix thead th { white-space: normal; overflow-wrap: anywhere; } .matrix tbody th { font-weight: 400; text-align: left; } .matrix td { padding: 8px; }
+.matrix { table-layout: fixed; min-width: 480px; } .matrix th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); } .matrix thead th:first-child { width: 34%; } .matrix thead th { white-space: normal; overflow-wrap: anywhere; } .matrix tbody th { font-weight: 400; text-align: left; } .matrix td { padding: 8px; }
 .says { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: var(--t3); } .says.yes { color: light-dark(#1d7a3d, #7fd99b); } .says.no { color: var(--soft); } .says.never { color: var(--bad); }
 .people + .form, .form > .known + .row { margin-top: 16px; }
 /* Permissions: the places at the left, who at the top, and one line for each permission */
@@ -513,7 +513,15 @@ thead th { color: var(--soft); font-weight: 500; font-size: var(--t2); } tbody t
 .perm-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 16px; color: var(--soft); font-size: var(--t3); } .plain { min-width: 0; margin: 0; padding: 0; border: 0; } .perms-part > summary .tag { margin-left: 6px; }
 .perm-list { padding: 0 20px 8px; border-top: 1px solid var(--line); } .perm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 12px 0; } .perm + .perm, .perm + .perm-sub, .perm-sub + .perm { border-top: 1px solid var(--line); } .perm-text { flex: 1 1 220px; min-width: 0; } .perm-name { display: block; font-size: var(--t4); font-weight: 500; line-height: 1.4; } .perm-why { color: var(--soft); font-size: var(--t2); } .perm-why .says { padding: 0; font-size: inherit; font-weight: 600; }
 .perm-sub { margin: 0; padding: 12px 0; color: var(--soft); font-size: var(--t3); } .perm > select { width: auto; max-width: 100%; } .perm-list > .areas, .perm-list > .hint { margin: 0; padding: 0 0 12px; border: 0; }
-.perm .fixed, .perm:not(:has(input[value=""]:checked)) .falls { display: none; } .perm:not(:has(input[value=""]:checked)) .fixed { display: inline; }
+.perm .fixed, .perm .unread, .perm:not(:has(input[value=""]:checked)) .falls { display: none; } .perm:not(:has(input[value=""]:checked)) .fixed { display: inline; }
+.perm.stuck.stuck .falls { display: inline; } .perm.stuck.stuck .fixed { display: none; }
+/* Nothing else counts for whoever can't read */
+.perms-form:has([data-right="view"].stuck, [data-right="view"][data-falls="0"] input[value=""]:checked, [data-right="view"] input:is([value="0"], [value="-1"]):checked) .perm:has(.unread) :is(.falls, .fixed) { display: none; }
+.perms-form:has([data-right="view"].stuck, [data-right="view"][data-falls="0"] input[value=""]:checked, [data-right="view"] input:is([value="0"], [value="-1"]):checked) .perm .unread { display: inline; color: var(--bad); }
+.perm-why a { color: inherit; } .perm-why a:hover { color: var(--accent); } .perm[hidden] { display: none; } .perm.changed { box-shadow: -20px 0 0 var(--panel), -23px 0 0 var(--accent); } .perm:has(:target) { background: linear-gradient(var(--wash), var(--wash)); box-shadow: 0 0 0 8px var(--wash); border-color: transparent; border-radius: 1px; }
+.perm-name { scroll-margin-top: 140px; } .perm-find { margin: 0 0 12px; } .perm-find input { width: 100%; } .perm-find p { margin: 12px 0 0; } .perm-apart p { margin: 0 0 8px; } .perms-main > h2 + .note { margin-top: 10px; }
+.perm-why-all + .perm-why-all { border-top: 1px solid var(--line); } .perm-why-all > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; cursor: pointer; } .perm-why-all > summary > .perm-name { flex: 1; } .perm-why-all > .why { padding: 0 0 12px; font-size: var(--t3); }
+.matrix td a { display: inline-block; text-decoration: none; } .matrix td a:hover { text-decoration: underline; } .by-place .cat th { font-weight: 700; } .by-place tr:not(.cat) th { font-weight: 500; } .deep-1 { padding-left: 16px; } .deep-2 { padding-left: 32px; } .deep-3 { padding-left: 48px; } .deep-4 { padding-left: 64px; }
 .seg { display: inline-flex; padding: 3px; border-radius: var(--small); background: var(--sunk); } .seg label { position: relative; display: block; margin: 0; } .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .seg span { display: block; min-width: 52px; padding: 5px 10px; border-radius: calc(var(--small) - 2px); color: var(--soft); font-size: var(--t3); font-weight: 500; line-height: 1.4; text-align: center; white-space: nowrap; }
 .seg input:hover + span { color: var(--ink); } .seg input:checked + span { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); } .seg input[value="1"]:checked + span { background: #1d7a3d; color: #fff; box-shadow: none; } .seg input[value="0"]:checked + span { background: light-dark(#5b6270, #4a5160); color: #fff; box-shadow: none; } .seg input[value="-1"]:checked + span { background: #b3202c; color: #fff; box-shadow: none; }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; } .seg input:disabled { cursor: not-allowed; } .seg input:disabled:not(:checked) + span { opacity: .45; }
@@ -526,7 +534,7 @@ thead th { color: var(--soft); font-weight: 500; font-size: var(--t2); } tbody t
 .jump a[aria-current] { background: var(--wash); color: var(--accent); }
 /* Tables as small blocks on phones */
 @media (max-width: 700px) {
-  .admin-body .scroll:has([data-th]) { overflow: visible; } .matrix { min-width: 0; } .admin-body table:has([data-th]), .admin-body table:has([data-th]) tbody { display: block; } .admin-body table:has([data-th]) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-body .scroll:has([data-th]) { overflow: visible; } .matrix { min-width: 0; } .matrix th:first-child { position: static; } .admin-body table:has([data-th]), .admin-body table:has([data-th]) tbody { display: block; } .admin-body table:has([data-th]) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .admin-body table:has([data-th]) tr { display: block; position: relative; padding: 12px 16px; } .admin-body table:has([data-th]) tr + tr { border-top: 1px solid var(--line); } .admin-body table:has([data-th]) :is(td, tbody th) { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; padding: 4px 0; border: 0; text-align: right; overflow-wrap: anywhere; } .admin-body table:has([data-th]) :is(td, tbody th)[data-th]:not(:first-child, .pick + td)::before { content: attr(data-th); flex: none; max-width: 45%; color: var(--soft); font-size: var(--t2); font-weight: 400; text-align: left; } .admin-body table:has([data-th]) :is(td, tbody th):empty { display: none; }
   .admin-body table:has([data-th]) :is(td:first-child, .pick + td, tbody th:first-child) { justify-content: flex-start; font-weight: 600; text-align: left; } .admin-body table.inputs td input:not([type="checkbox"]) { flex: 0 1 60%; } .admin-body table:has([data-th]) td.pick { position: absolute; right: 12px; top: 8px; width: auto; } .admin-body table:has([data-th]) td.pick:empty { display: none; }
 }
@@ -643,3 +651,38 @@ label.check:has(> input) { position: relative; padding-left: 30px; } label.check
   @view-transition { navigation: auto; } ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
 }
 @media print { .toasts { display: none; } }
+
+/* ---------- The administration on every screen ---------- */
+/* Tablets lying down and small laptops: the menu at the side, a little narrower */
+@media (min-width: 900px) and (max-width: 1099px) {
+  :root:has([data-area="admin"]) { --stuck: 61px; }
+  [data-area="admin"] .top { top: 0; background: var(--top); } [data-area="admin"] .top .wrap { max-width: none; grid-template: "brand find me" 60px / 200px minmax(0, 1fr) auto; padding: 0 20px; } [data-area="admin"] :is(.main, .brand .where) { display: none; } [data-area="admin"] .find { justify-self: center; width: 100%; max-width: 400px; }
+  [data-area="admin"] .frame { display: grid; grid-template-columns: 216px minmax(0, 1fr); } [data-area="admin"] main { max-width: none; width: 100%; padding-inline: 24px; }
+  [data-area="admin"] .side { display: block; position: sticky; top: 61px; align-self: start; height: calc(100vh - 61px); overflow-y: auto; padding: 16px 8px 24px; background: var(--sunk); border-right: 1px solid var(--line); scrollbar-width: thin; }
+  .admin-body .form:not(.inline, .filter) > .field, .admin-body .form:not(.inline, .filter) > .field:not(:has(textarea)) { grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); column-gap: 24px; }
+}
+/* Next to the menu everything starts at the same line, however wide the screen is */
+@media (min-width: 1100px) { [data-area="admin"] main:has(> .admin) { max-width: 1100px; margin-inline: 0; padding-inline: 40px; } }
+/* Large screens: lists, numbers and permissions take the room, forms stay easy to read */
+@media (min-width: 1400px) {
+  [data-area="admin"] main:has(> .admin) { max-width: min(100%, 1720px); } .admin-body { max-width: none; } .admin-body > :is(p:not(.more-link), .tree, .form, form:not(:has(table.rows)), .note, .sheet, .jump, .adder, .duo:has(> form)) { max-width: 1020px; } .admin-body > .form.filter { max-width: none; }
+  .admin-body .perms-main > p { max-width: 90ch; } .admin-body .perms-cols { grid-template-columns: 260px minmax(0, 1100px); gap: 32px; }
+}
+/* Lists leave out what matters least before anything gets squeezed */
+.admin-body :is(.scroll, .tree) { container-type: inline-size; } .admin-body .who-cell small { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 701px) { @container (max-width: 800px) { .rows .less { display: none; } } .admin-body .rows .row-acts { flex-wrap: nowrap; } @container (max-width: 680px) { .rows:has(.less) .still { display: none; } .admin-body .rows .row-acts { flex-wrap: wrap; } } .numbers :is(th, td):first-child { position: sticky; left: 0; background: var(--panel); } }
+@container (max-width: 760px) { .node .node-acts { flex-wrap: nowrap; } .node-acts .act.add { font-size: 0; } .node-acts .act.add::before { content: "+"; font-size: var(--t5); line-height: 1; } }
+@media (max-width: 340px) { .admin-body .node-acts .act.act { padding-inline: 5px; } }
+/* Fingers need more room than a mouse */
+@media (pointer: coarse) { .admin-body :is(.act, .node-acts .act) { display: inline-flex; align-items: center; min-height: 40px; } .admin-body .seg span { padding-block: 9px; } .admin-body .btn.small { min-height: 40px; } .admin-body .places a { min-height: 42px; } }
+@media (max-width: 700px) {
+  .admin-body .jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .admin-body .jump a { flex: none; }
+  .admin-body .filter { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; } .admin-body .filter > .field:first-child:nth-last-child(odd) { grid-column: 1 / -1; } .admin-body .filter > .btn { justify-self: stretch; }
+  /* A row of a list: the name over the whole width, the rest in two columns */
+  .admin-body table.rows.rows tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } .admin-body table.rows.rows :is(td, tbody th) { display: block; min-height: 0; padding: 0; text-align: left; }
+  .admin-body table.rows.rows :is(td, tbody th)[data-th]:not(:first-child, .pick + td)::before { display: block; max-width: none; } .admin-body table.rows.rows :is(td:first-child:not(.pick), .pick + td, tbody th:first-child, td:last-child:not([data-th])) { grid-column: 1 / -1; } .admin-body table.rows.rows td.pick { position: absolute; } .admin-body table.rows.rows td.end.end { text-align: left !important; } .admin-body table.rows.rows td:last-child:not(:has(*)) { display: none; }
+  .admin-body table.rows .row-acts { justify-content: flex-start; margin-left: -8px; } .admin-body .who-cell small { max-width: 60vw; }
+  .admin-body .node .node-acts { flex-wrap: nowrap; }
+  .admin-body .known { grid-template-columns: repeat(2, minmax(0, 1fr)); } .admin-body .sheet-head { gap: 16px; padding: 16px; } .admin-body .bulk > :is(select, input) { flex: 1 1 100%; }
+  .admin-body > h1 { margin-bottom: 14px; } .admin-menu { margin-bottom: 14px; } .admin-body .perms .who { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; scrollbar-width: none; } .admin-body .perms .who a { flex: none; }
+}

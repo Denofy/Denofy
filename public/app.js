@@ -825,12 +825,74 @@ for (const table of $$("table.inputs")) {
 /* Long forms say that something isn't saved yet */
 for (const bar of $$(".savebar")) bar.closest("form").addEventListener("input", () => { bar.querySelector("[data-unsaved]").hidden = false; });
 
-/* Choosing another group or forum must not lose what was chosen before */
+/* Permissions: nothing chosen gets lost, changes can be seen and undone, and saving leads back to the same line */
 for (const form of $$("form[data-guard]")) {
+  const lines = $$(".perm", form), hint = form.querySelector("[data-unsaved]"), key = "perms", mod = lines.find((l) => l.dataset.right === "moderate");
+  const differs = (el) => el.tagName === "SELECT" ? el.selectedIndex !== Math.max(0, [...el.options].findIndex((o) => o.defaultSelected)) : (el.type === "radio" || el.type === "checkbox") && el.checked !== el.defaultChecked;
+  const undo = Object.assign(document.createElement("button"), { type: "button", className: "btn quiet", textContent: tr("Undo changes"), hidden: true });
+  hint?.before(undo);
+  /** The parts of moderating follow the line above them, also before it is saved. */
+  const follow = () => {
+    if (!mod) return;
+    const falls = Number(mod.dataset.falls), own = mod.querySelector("input:checked")?.value ?? "", v = falls < 0 || own === "" ? falls : Number(own);
+    for (const l of lines) if (l.dataset.follows !== undefined) {
+      l.classList.toggle("stuck", v < 0);
+      for (const s of $$(".says", l)) { s.textContent = v > 0 ? tr("Yes") : v < 0 ? tr("Never") : tr("No"); s.className = `says ${v > 0 ? "yes" : v < 0 ? "never" : "no"}`; }
+    }
+  };
   let open = false;
-  form.addEventListener("input", () => { open = true; });
-  form.addEventListener("submit", (e) => { if (!e.defaultPrevented) open = false; });
+  const look = () => {
+    for (const l of lines) l.classList.toggle("changed", $$("input, select", l).some(differs));
+    open = $$("input, select", form).some(differs);
+    if (hint) hint.hidden = !open;
+    undo.hidden = !open; follow();
+  };
+  undo.addEventListener("click", () => { form.reset(); look(); form.querySelector(".savebar .btn").focus({ preventScroll: true }); });
+  form.addEventListener("input", look);
+  form.addEventListener("submit", (e) => { if (!e.defaultPrevented) { open = false; sessionStorage.setItem(`${key}-at`, `${Math.round(scrollY)} ${Date.now()}`); } });
   addEventListener("beforeunload", (e) => { if (open) e.preventDefault(); });
+
+  // Parts that were opened stay open in the next forum, too
+  const parts = $$(".perms-part[data-part]", form), kept = () => (sessionStorage.getItem(`${key}-open`) ?? "").split(" ").filter(Boolean);
+  for (const p of parts) {
+    if (kept().includes(p.dataset.part)) p.open = true;
+    p.querySelector("summary").addEventListener("click", () => sessionStorage.setItem(`${key}-open`, [...kept().filter((x) => x !== p.dataset.part), ...(p.open ? [] : [p.dataset.part])].join(" ")));
+  }
+  look();
+
+  const box = document.querySelector(".perm-find"), find = box?.querySelector("input");
+  if (find) {
+    box.hidden = false;
+    let before;
+    find.addEventListener("input", () => {
+      const q = find.value.trim().toLowerCase();
+      before ??= parts.map((p) => p.open);
+      for (const l of lines) l.hidden = !!q && !l.querySelector(".perm-name").textContent.toLowerCase().includes(q);
+      parts.forEach((p, i) => { const some = $$(".perm", p).some((l) => !l.hidden); p.hidden = !!q && !some; p.open = q ? some : before[i]; });
+      for (const s of $$(".perm-sub", form)) s.hidden = !!q;
+      box.querySelector("[role=status]").hidden = !q || lines.some((l) => !l.hidden);
+      if (!q) before = undefined;
+    });
+  }
+  const [y, when] = (sessionStorage.getItem(`${key}-at`) ?? "").split(" ").map(Number);
+  sessionStorage.removeItem(`${key}-at`);
+  if (Date.now() - when < 15000) scrollTo({ top: y, behavior: "instant" });
+}
+
+/* Names of members are suggested while typing */
+for (const input of $$("input[data-member]")) {
+  const list = Object.assign(document.createElement("datalist"), { id: `${input.id}-names` });
+  let timer, turn = 0;
+  input.after(list); input.setAttribute("list", list.id);
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim(), now = ++turn;
+    if (!q || [...list.children].some((o) => o.value === q)) return;
+    timer = setTimeout(async () => {
+      const r = await fetch(`/api/members?q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } }).catch(() => null), found = r?.ok ? await r.json() : [];
+      if (now === turn) list.replaceChildren(...found.map((u) => Object.assign(document.createElement("option"), { value: u.name })));
+    }, 180);
+  });
 }
 
 /* The links to the parts of a long page show where one is */
@@ -840,9 +902,11 @@ if (jump) {
   const mark = () => {
     const at = innerHeight + scrollY >= document.documentElement.scrollHeight - 4 ? parts.length - 1 : Math.max(0, parts.findLastIndex((p) => p && p.getBoundingClientRect().top < 180));
     links.forEach((a, i) => { if (i === at) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+    // On phones the links are one row that can be pushed sideways
+    if (jump.scrollWidth > jump.clientWidth && links[at]) jump.scrollLeft = links[at].offsetLeft - (jump.clientWidth - links[at].offsetWidth) / 2;
   };
   addEventListener("scroll", mark, { passive: true }); mark();
 }
 
 /* Rows of tabs that don't fit: the current one is in sight */
-for (const now of $$('.tabs [aria-current], .sub [aria-current]')) { const row = now.parentElement.scrollWidth > now.parentElement.clientWidth ? now.parentElement : now.closest(".sub"); if (row) row.scrollLeft += now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 > 0 ? now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 : 0; }
+for (const now of $$('.tabs [aria-current], .sub [aria-current], .who [aria-current]')) { const row = now.parentElement.scrollWidth > now.parentElement.clientWidth ? now.parentElement : now.closest(".sub"); if (row) row.scrollLeft += now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 > 0 ? now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 : 0; }
