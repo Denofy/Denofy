@@ -99,7 +99,7 @@ export function mayOpen(a: Access, f: Row, download = true): boolean {
   if (!uses.length) return mine;
   return uses.some((u) => u.page_id ? maySeePage(a, db.get("SELECT * FROM own_pages WHERE id = ?", u.page_id)) : u.message_id
     ? !!a.user && (!!db.get("SELECT 1 FROM messages m JOIN conversation_members c ON c.conversation_id = m.conversation_id WHERE m.id = ? AND c.user_id = ?", u.message_id, a.user.id) || showsMessage(a, u.message_id))
-    : a.sees(u) && (!u.version || mine || !download || a.user?.id === u.user_id || a.fine("download", u.forum_id)) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.can("moderate", u.forum_id)));
+    : a.sees(u) && (!u.version || mine || !download || a.user?.id === u.user_id || a.fine("download", u.forum_id)) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.seesRemoved(u.forum_id)));
 }
 
 /** Remembers which files a post or message contains. Only files the writer can open count, so guessing or passing on addresses opens nothing. */

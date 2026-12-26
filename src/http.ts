@@ -5,7 +5,7 @@ import { extname } from "node:path";
 import { config } from "./config.ts";
 import { Raw } from "./html.ts";
 import type { Row } from "./db.ts";
-import { Access } from "./access.ts";
+import { Access, type Team } from "./access.ts";
 import { areasAt } from "./admin-menu.ts";
 import { confirmed, sessionUser } from "./auth.ts";
 import { keyUser } from "./keys.ts";
@@ -117,11 +117,11 @@ export class Ctx {
     if (this.access.mustAgree) { if (this.api) throw forbidden("The rules have changed. Read them on the forum and agree first."); throw new Redirect("/rules"); }
     return u;
   }
-  needStaff(): Row {
+  /** For what the team does with members, see TEAM in access.ts. */
+  needTeam(right: Team): Row {
     const u = this.need();
-    if (this.access.paused) throw new Redirect("/account/security");
-    if (!this.access.isStaff) throw forbidden();
-    return u;
+    if (this.access.team(right)) return u;
+    throw this.access.paused ? new Redirect("/account/security") : forbidden();
   }
   /** May administer the page at this address, or the given areas, without having been asked for the password. */
   needArea(areas: readonly string[] = areasAt(this.path)): Row {

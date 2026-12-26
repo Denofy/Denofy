@@ -3,7 +3,7 @@ import { get, post, HttpError, forbidden, notFound, type Ctx } from "../http.ts"
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { cleanTypes } from "../files.ts";
-import { ADMIN, GUEST, MEMBER, MODERATOR, defaultRights, type Right } from "../access.ts";
+import { ADMIN, GUEST, MEMBER, MODERATOR, RIGHTS, isPower, type AnyRight, type Right } from "../access.ts";
 import { checkEmail, createReset, createUser } from "../auth.ts";
 import { deleteUser, isLastAdmin } from "../privacy.ts";
 import { ban, unban } from "../moderation.ts";
@@ -18,7 +18,8 @@ import * as AR from "../admin-rights.ts";
 import { isKind, KINDS } from "../areas.ts";
 import { labelTag } from "../views/layout.ts";
 import { areasFor, menu } from "../admin-menu.ts";
-import { hasMore, mayChangeMember, mayGrant, mustMayChange, mustMayGive } from "../admin-rights.ts";
+import { hasMore, mayChangeMember, mustMayChange, mustMayGive } from "../admin-rights.ts";
+import { cell, chosenValue } from "../views/rights.ts";
 import { adder, adminPage, saveBar } from "../views/admin.ts";
 
 export { adminPage };
@@ -119,10 +120,9 @@ get("/admin/forums", (c) => {
     ${c.access.nodes.size ? html`<div class="panel tree">${tree(null)}</div>` : html`<p class="empty panel">Still empty. Create a category and then your first forum in it.</p>`}`));
 });
 
-const RIGHTS: [Right, string][] = [["view", "Read"], ["topic", "Start topics"], ["reply", "Reply"], ["moderate", "Moderate"]];
-
 const area = (label: string, name: string, value: unknown, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="3" maxlength="1500" aria-describedby="h-${name}">${"\n"}${value ?? ""}</textarea><small id="h-${name}">${hint}</small></div>`;
 
+const BASE = Object.keys(RIGHTS) as Right[];
 function nodeForm(c: Ctx, n: Row, error = ""): Raw {
   const inside = new Set<number>([n.id]);
   for (const x of c.access.nodes.values()) if (inside.has(x.parent_id)) inside.add(x.id);
@@ -137,16 +137,19 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
       ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${!kind && (onlyTexts(questionsOf(n)) ? html`${area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${n.id && html`<p class="hint"><a href="/admin/forums/${n.id}/questions">Choices, numbers and checkboxes as answers</a></p>`}`
       : html`<div class="field"><b>Questions for new topics</b><ul>${questionsOf(n).map((q) => html`<li>${q.text}</li>`)}</ul><a href="/admin/forums/${n.id}/questions">Change the questions</a></div>`)}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
       ${isForum && html`<label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label>${!kind && html`<label class="check"><input type="checkbox" name="answers"${n.answers && raw(" checked")}> Members can vote for answers here, and the best answers come first</label>`}<label class="check"><input type="checkbox" name="menu"${n.menu && raw(" checked")}> Show in the menu at the top</label>${kind === "data" && select(tr("Show entries as"), "display", [["", tr("Table")], ["cards", tr("Cards with pictures")]], n.display ?? "")}${kind === "downloads" && html`${select(tr("Support topics"), "support", [["", tr("None: questions go into the comments")], ...[...c.access.nodes.values()].filter((x) => x.type === "forum" && !x.kind && !x.private_topics && known(c, x)).map((x): [number, string] => [x.id, tr`In ${x.title}`])], n.support_id ?? "")}<p class="hint">With a forum chosen, every new download gets a topic of its own there. Everybody who reads that forum sees the names of the downloads.</p>
-        <label class="check"><input type="checkbox" name="guests"${(n.guests ?? (!n.id || AR.fineOf(GUEST, n.id).download !== 0)) && raw(" checked")}> Guests may download, if they can read this area</label>`}`}
+        <label class="check"><input type="checkbox" name="guests"${(n.guests ?? (!n.id || (AR.valuesOf(GUEST, n.id).download ?? 1) > 0)) && raw(" checked")}> Guests may download, if they can read this area</label>`}`}
       ${isForum && html`<label class="check"><input type="checkbox" name="private"${n.private_topics && raw(" checked")} aria-describedby="h-private"> Private topics: members see only their own here</label><small id="h-private" class="under">For support or applications. Besides the author, only groups that may moderate this forum see a topic, and administrators. If you turn this off later, everyone who can read the forum sees all topics.</small>`}
       ${isForum && symbolPicker(n.icon ?? "")}
       ${field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}
-      ${isForum && html`<fieldset><legend>Permissions</legend><div class="scroll"><table class="rights"><thead><tr><th>Group</th>${RIGHTS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
+      <fieldset><legend>Permissions</legend><input type="hidden" name="rights" value="1">
+        ${isForum ? html`<label class="check"><input type="checkbox" name="inherit"${(n.inherit ?? 1) && raw(" checked")}> Take over permissions from the category or forum above</label><small class="under">What isn't set here then follows from there. What is set here counts more, except for “Never”.</small>`
+        : html`<p class="hint">These count in all forums of this category that take over permissions from above. New forums do.</p>`}
+        <div class="scroll"><table class="rights"><thead><tr><th>Group</th>${BASE.map((r) => html`<th>${tr(RIGHTS[r])}</th>`)}</tr></thead><tbody>
         ${groups.map((g) => {
-          const have = (n.id && db.get("SELECT * FROM permissions WHERE node_id = ? AND group_id = ?", n.id, g.id)) || (kind === "articles" && !g.is_staff ? { ...defaultRights(g), topic: 0 } : defaultRights(g));
-          return html`<tr><th>${tr(g.name)}</th>${RIGHTS.map(([r, l]) => html`<td><input type="checkbox" name="r-${g.id}-${r}" aria-label="${tr(g.name)}: ${tr(l)}"${!!have[r as keyof typeof have] && raw(" checked")}${
-            ((g.id === GUEST && r !== "view") || (!have[r as keyof typeof have] && !mayGrant(c.access, r, n.id))) && raw(" disabled")}></td>`)}</tr>`;
-        })}</tbody></table></div><small>Administrators can always do everything.</small>${n.id && html`<p><a href="/admin/forums/${n.id}/rights">Finer permissions in this forum</a> · <a href="/admin/permissions/copy?from=${n.id}">Copy to other forums</a> · <a href="/admin/permissions?forum=${n.id}">Explain a permission</a></p>`}</fieldset>`}
+          // An area for articles is for the team at first
+          const have: AR.Values = n.id ? AR.valuesOf(g.id, n.id) : kind === "articles" && !g.is_staff ? { topic: 0 } : {};
+          return html`<tr><th>${tr(g.name)}</th>${BASE.map((r) => html`<td>${g.id === GUEST && r !== "view" ? "–" : cell(c, g, r, n, have[r], `r-${g.id}-${r}`, `${tr(g.name)}: ${tr(RIGHTS[r])}`)}</td>`)}</tr>`;
+        })}</tbody></table></div><small>“Never” beats every “Yes” of other groups. Administrators can always do everything.</small>${n.id && html`<p><a href="/admin/forums/${n.id}/rights">Finer permissions, moderators and exceptions</a> · ${isForum && html`<a href="/admin/permissions/copy?from=${n.id}">Copy to other forums</a> · <a href="/admin/permissions?forum=${n.id}">Explain a permission</a> · `}<a href="/admin/permissions/overview?place=${n.id}">All permissions at a glance</a></p>`}</fieldset>
       <button class="btn">Save</button></form>
     ${n.id && html`<form method="post" action="/admin/forums/${n.id}/delete" data-confirm="Delete “${n.title}”?"><button class="btn danger">Delete</button> <span class="hint">Only possible when nothing is left in it.</span></form>`}`);
 }
@@ -155,6 +158,8 @@ const nodeOr404 = (c: Ctx) => { const n = forumOf(c, c.id); if (!n) throw notFou
 get("/admin/forums/new", (c) => { c.needAdmin(); return c.html(nodeForm(c, { type: c.q("type") === "category" ? "category" : "forum", parent_id: Number(c.q("parent")) || null, kind: isKind(c.q("kind")) ? c.q("kind") : "", ...({ articles: { menu: 1, icon: "news" }, blogs: { menu: 1, icon: "book" }, data: { menu: 1, icon: "scroll" }, gallery: { menu: 1, icon: "camera" }, downloads: { menu: 1, icon: "download" } }[c.q("kind")]) })); });
 get("/admin/forums/:id", (c) => { c.needAdmin(); return c.html(nodeForm(c, nodeOr404(c))); });
 
+/** No forum has this number. Asks what somebody may give in one that doesn't exist yet. */
+const NEW = -1;
 async function saveNode(c: Ctx, old?: Row) {
   c.needAdmin();
   const f = await c.form();
@@ -162,6 +167,7 @@ async function saveNode(c: Ctx, old?: Row) {
   const parentId = type === "forum" ? f.int("parent") || null : null;
   const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: !f.has("questions") ? old?.questions ?? "" : f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: chosenSymbol(f.str("icon", 40), old?.icon) };
   v.kind = type === "forum" && isKind(f.str("kind")) ? f.str("kind") : ""; v.menu = f.has("menu") ? 1 : 0; v.private_topics = type === "forum" && f.has("private") ? 1 : 0; v.answers = !v.kind && f.has("answers") ? 1 : 0;
+  v.inherit = f.has("rights") ? type === "forum" && f.has("inherit") ? 1 : 0 : old?.inherit ?? 0;
   v.display = f.has("display") ? f.str("display") === "cards" ? "cards" : "" : old?.display ?? ""; if (v.kind) v.questions = "";
   if (f.has("support")) { v.support_id = f.int("support") || null; v.guests = f.has("guests"); }
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
@@ -170,22 +176,23 @@ async function saveNode(c: Ctx, old?: Row) {
     if (p.id === old?.id || depth > 4) return c.html(nodeForm(c, v, "A forum can't be inside itself."), 422);
   }
   if (parentId && parentId !== old?.parent_id && !forumOf(c, parentId)) return c.html(nodeForm(c, v, "The parent forum doesn't exist."), 422);
-  const id = db.tx(() => {
+  const id = AR.guarded(c.access, () => {
     let nodeId = old?.id;
     if (nodeId) db.run("UPDATE nodes SET title = ?, description = ?, hint = ?, questions = ?, parent_id = ?, position = ?, voting = ?, icon = ? WHERE id = ?", v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon, nodeId);
     else nodeId = db.run("INSERT INTO nodes (type, title, description, hint, questions, parent_id, position, voting, icon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", type, v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon).id;
-    db.run("UPDATE nodes SET kind = ?, display = ?, menu = ?, private_topics = ?, answers = ? WHERE id = ?", v.kind, v.display, v.menu, v.private_topics, v.answers, nodeId);
+    db.run("UPDATE nodes SET kind = ?, display = ?, menu = ?, private_topics = ?, answers = ?, inherit = ? WHERE id = ?", v.kind, v.display, v.menu, v.private_topics, v.answers, v.inherit, nodeId);
     if (v.kind === "downloads" && f.has("support")) {
       const support = c.access.nodes.get(f.int("support"));
       db.run("UPDATE nodes SET support_id = ? WHERE id = ?", support?.type === "forum" && !support.kind && !support.private_topics && known(c, support) ? support.id : null, nodeId);
-      AR.setFine(GUEST, nodeId!, "download", f.has("guests") ? undefined : 0);
+      AR.setValue(GUEST, nodeId!, "download", f.has("guests") ? undefined : 0);
     }
     if (v.private_topics && old && !old.private_topics) forgetTitles(db.all("SELECT id FROM topics WHERE forum_id = ?", nodeId).map((t) => t.id));
-    if (type === "forum") {
-      for (const g of db.all("SELECT id FROM groups WHERE is_admin = 0")) {
-        const had = old && db.get("SELECT * FROM permissions WHERE node_id = ? AND group_id = ?", nodeId, g.id);
-        const on = (r: Right) => (f.has(`r-${g.id}-${r}`) && (g.id !== GUEST || r === "view") && (had?.[r] || mayGrant(c.access, r, old?.id)) ? 1 : 0);
-        db.run("INSERT OR REPLACE INTO permissions VALUES (?, ?, ?, ?, ?, ?)", nodeId, g.id, on("view"), on("topic"), on("reply"), on("moderate"));
+    if (type === "forum" || f.has("rights")) for (const g of db.all("SELECT id FROM groups WHERE is_admin = 0")) {
+      const had = old ? AR.valuesOf(g.id, old.id) : {};
+      for (const r of BASE) {
+        // Without a word about it the answer is no. What a limited administrator can't give stays off
+        const wish = f.has(`r-${g.id}-${r}`) && (g.id !== GUEST || r === "view") ? chosenValue(f.str(`r-${g.id}-${r}`)) : 0;
+        AR.setValue(g.id, nodeId!, r, (wish ?? 0) > 0 && !((had[r] ?? 0) > 0) && !AR.holds(c.access, r, old?.id ?? NEW) ? 0 : wish);
       }
     }
     return nodeId;
@@ -244,7 +251,7 @@ function memberPage(c: Ctx, error = "") {
       <td><span class="who-cell">${avatar(u as any, "s")}<span><a href="/admin/members/${u.id}"><b>${u.username}</b></a>${stateTags(u)}<small>${u.email}</small></span></span></td><td>${u.is_staff ? html`<span class="tag team">${tr(u.group_name)}</span>` : tr(u.group_name)}</td>
       <td class="end">${fmt(u.post_count)}</td><td class="still">${shortDate(u.created_at)}</td><td class="still">${u.last_seen_at ? when(u.last_seen_at) : "–"}</td><td>${u.totp_at ? tr("On") : tr("Off")}</td>
       <td class="end"><a class="btn quiet small" href="/admin/members/${u.id}">Manage<span class="sr"> ${u.username}</span></a></td></tr>`)}</tbody></table></div>
-      <div class="panel form bulk"><b>With the chosen members</b><select name="do" aria-label="What to do">${given.map((g) => html`<option value="group-${g.id}">${tr`Move to “${tr(g.name)}”`}</option>`)}${c.access.isStaff && html`<option value="ban">Ban for good</option><option value="unban">Lift the ban</option>`}</select>
+      <div class="panel form bulk"><b>With the chosen members</b><select name="do" aria-label="What to do">${given.map((g) => html`<option value="group-${g.id}">${tr`Move to “${tr(g.name)}”`}</option>`)}${c.access.team("ban") && html`<option value="ban">Ban for good</option><option value="unban">Lift the ban</option>`}</select>
         <input name="reason" maxlength="300" placeholder="Reason, for a ban" aria-label="Reason, for a ban"><button class="btn quiet" data-confirm="Do this with all chosen members?">Do it</button></div></form>` : html`<p class="empty panel">Nobody fits.</p>`}${
       c.req.method === "GET" && pager(c, c.page, Math.ceil(total / 30))}`);
 }
@@ -253,6 +260,7 @@ function memberSheet(c: Ctx, u: Row, link = ""): Raw {
   const may = mayChangeMember(c.access, u), me = u.id === c.user!.id, g = db.get("SELECT * FROM groups WHERE id = ?", u.group_id)!;
   const given = db.all("SELECT * FROM groups WHERE id <> ? ORDER BY id", GUEST).filter((x) => !hasMore(c.access, x)), profile = url("member", u.id, u.username);
   const more = db.all("SELECT g.name FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ?", u.id), warnings: number = db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND kind = 'warning' AND withdrawn_at IS NULL", u.id);
+  const exceptions: number = db.value("SELECT COUNT(*) FROM member_rights WHERE user_id = ?", u.id);
   const inviter = u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   const facts: [string, unknown][] = [[tr("Email"), html`${u.email}${mailEnabled && html` <span class="hint">(${u.email_verified_at ? tr("confirmed") : tr("not confirmed")})</span>`}`], [tr("Joined"), when(u.created_at)], [tr("Last seen"), u.last_seen_at ? when(u.last_seen_at) : "–"],
     [tr("Posts"), fmt(u.post_count)], [tr("Warnings"), fmt(warnings)], ...(inviter ? [[tr("Invited by"), userLink(inviter.id, inviter.username)] as [string, unknown]] : []), ...(more.length ? [[tr("Further groups"), more.map((x) => tr(x.name)).join(", ")] as [string, unknown]] : [])];
@@ -265,15 +273,16 @@ function memberSheet(c: Ctx, u: Row, link = ""): Raw {
     <div class="duo">
       <section class="panel form"><h2>Group</h2>${me ? html`<p class="hint">You can't change your own group. That way there is always an administrator left.</p>` : !may ? html`<p>${tr(g.name)}</p>` : html`<form method="post" action="/admin/members/${u.id}/group"><input type="hidden" name="back" value="1">
         <div class="field"><label for="m-group">Main group</label><select id="m-group" name="group">${given.map((x) => html`<option value="${x.id}"${x.id === u.group_id && raw(" selected")}>${tr(x.name)}</option>`)}</select><small>It decides the rights. Further groups are added on the page of the group.</small></div><button class="btn">Save group</button></form>`}</section>
+      ${!g.is_admin && html`<section class="panel form"><h2>Exceptions</h2><p class="hint">What this member can do beyond the groups, or never, for example moderate a single forum.</p><p>${exceptions ? plural(exceptions, "setting", "settings") : tr("None so far.")}</p>${may && !me && html`<a class="btn quiet" href="/admin/members/${u.id}/rights">Change exceptions</a>`}</section>`}
       <section class="panel form"><h2>Name</h2><p>${u.username}</p>${may && html`<a class="btn quiet" href="/admin/members/${u.id}/name">Change the name</a>`}</section>
       <section class="panel form"><h2>Login</h2><p class="hint">You never see a password. With a link, the member sets a new one.</p>
         ${may ? html`<form method="post" action="/admin/members/${u.id}/link"><input type="hidden" name="back" value="1"><button class="btn quiet">Create a password link</button></form>` : ""}
         <p class="gap-top">Two-factor login: <b>${u.totp_at ? tr("On") : tr("Off")}</b></p>${may && u.totp_at && !me ? html`<form method="post" action="/admin/members/${u.id}/2fa" data-confirm="Turn off two-factor login for ${u.username}? Make sure it is really them asking."><input type="hidden" name="back" value="1"><button class="btn quiet">Turn off</button></form>` : ""}</section>
       ${may && !me && html`<section class="panel form"><h2>Email address</h2><form method="post" action="/admin/members/${u.id}/email">${field({ label: tr("Address"), name: "email", type: "email", value: u.email, attrs: 'required maxlength="200" autocomplete="off"' })}
         ${mailEnabled && html`<label class="check"><input type="checkbox" name="sure"> I know that it is theirs: no confirmation needed</label>`}<button class="btn quiet">Save address</button></form></section>`}
-      ${c.access.isStaff && !g.is_staff && !me && html`<section class="panel form"><h2>Ban</h2>${banned(u) ? html`<p>Banned ${u.banned_until ? html`until ${shortDate(u.banned_until)}` : tr("for good")}. Reason: ${u.ban_reason}</p><form method="post" action="/member/${u.id}/unban"><button class="btn quiet">Lift the ban</button></form>`
+      ${c.access.team("ban") && !g.is_staff && !me && html`<section class="panel form"><h2>Ban</h2>${banned(u) ? html`<p>Banned ${u.banned_until ? html`until ${shortDate(u.banned_until)}` : tr("for good")}. Reason: ${u.ban_reason}</p><form method="post" action="/member/${u.id}/unban"><button class="btn quiet">Lift the ban</button></form>`
         : html`<form method="post" action="/member/${u.id}/ban">${field({ label: tr("Reason"), name: "reason", attrs: 'required maxlength="300"', hint: tr("The member reads it.") })}${select(tr("For how long"), "days", [["1", tr("1 day")], ["7", tr("7 days")], ["30", tr("30 days")], ["0", tr("For good")]], "7")}
-          <div class="row"><button class="btn danger">Ban</button><a class="btn quiet" href="/member/${u.id}/warn">Warn instead</a></div></form>`}</section>`}
+          <div class="row"><button class="btn danger">Ban</button>${c.access.team("warn") && html`<a class="btn quiet" href="/member/${u.id}/warn">Warn instead</a>`}</div></form>`}</section>`}
       ${may && !me && c.access.isAdmin && html`<section class="panel form"><h2>Delete the account</h2><p class="hint">The account, the profile and private data are removed for good. Posts stay without a name, unless you remove them, too.</p>
         <form method="post" action="/admin/members/${u.id}/delete" data-confirm="Delete the account of ${u.username} for good? This can't be undone."><label class="check"><input type="checkbox" name="posts"> Remove their posts, too</label><button class="btn danger">Delete the account</button></form></section>`}
     </div>`, false);
@@ -291,7 +300,7 @@ post("/admin/members/bulk", async (c) => {
   const me = c.needAdmin(), f = await c.form(), what = f.str("do"), reason = f.str("reason", 300), ids = [...new Set(f.all("member").map(Number))].filter((n) => n > 0 && n !== me.id).slice(0, 100);
   const g = what.startsWith("group-") ? db.get("SELECT * FROM groups WHERE id = ? AND id <> ?", Number(what.slice(6)), GUEST) : undefined;
   if (!ids.length) return c.redirect("/admin/members", "Nobody was chosen.");
-  if (g) mustMayGive(c.access, g); else if (!["ban", "unban"].includes(what)) throw notFound(); else if (!c.access.isStaff) throw forbidden();
+  if (g) mustMayGive(c.access, g); else if (!["ban", "unban"].includes(what)) throw notFound(); else if (!c.access.team("ban")) throw forbidden();
   if (what === "ban" && !reason) return c.html(memberPage(c, "Give a reason for the ban."), 422);
   let done = 0;
   for (const id of ids) {
@@ -390,8 +399,12 @@ post("/admin/groups", async (c) => {
   const from = f.has("staff") ? MODERATOR : MEMBER;
   const id = db.run("INSERT INTO groups (name, is_staff) VALUES (?, ?)", name, f.has("staff") ? 1 : 0).id;
   // Without stored rights a group would see every forum, so it starts with those of members, or for the team with those of moderators.
-  db.run("INSERT INTO permissions SELECT node_id, ?1, view, topic, reply, moderate AND ?2 FROM permissions WHERE group_id = ?3", id, f.has("staff") ? 1 : 0, from);
+  db.run("INSERT INTO permissions SELECT node_id, ?, view, topic, reply, moderate FROM permissions WHERE group_id = ?", id, from);
   db.run("INSERT INTO fine_rights SELECT ?, node_id, name, value FROM fine_rights WHERE group_id = ?", id, from);
+  if (from === MEMBER) {
+    db.run("UPDATE permissions SET moderate = 0 WHERE group_id = ? AND moderate > 0", id);
+    for (const r of db.all("SELECT node_id, name FROM fine_rights WHERE group_id = ? AND value > 0", id)) if (isPower(r.name)) AR.setValue(id, r.node_id ?? 0, r.name as AnyRight, undefined);
+  }
   logAction(me.id, "Group created", name, "/admin/groups");
   return c.redirect("/admin/groups", tr`Group “${name}” created.`);
 });
@@ -412,6 +425,7 @@ post("/admin/groups/:id/delete", (c) => {
   const g = db.get("SELECT * FROM groups WHERE id = ?", c.id);
   if (!g || g.builtin || g.id === ADMIN) throw notFound();
   mustMayGive(c.access, g);
+  AR.mustMayLift(c.access, g);
   if (db.get("SELECT 1 FROM users WHERE group_id = ? LIMIT 1", g.id)) return c.html(groupPage(c, "This group still has members."), 422);
   db.run("DELETE FROM groups WHERE id = ?", g.id);
   logAction(me.id, "Group deleted", g.name);

@@ -6,7 +6,7 @@ import { get, post, forbidden, notFound, HttpError, type Ctx } from "../http.ts"
 import { block } from "../hooks.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
-import { type Access, idList } from "../access.ts";
+import { type Access, type Team, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
 import { Limiter, HOUR, fmt, plural, shortDate, url } from "../util.ts";
@@ -52,11 +52,11 @@ get("/member/:id", (c) => {
   const all = W.seesProfile(c.access, u), online = W.seesOnline(c.access, u);
   const banned = isBanned(u);
   const blocked = c.user ? !!db.get("SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", c.user.id, u.id) : false;
-  const history = c.access.isStaff ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
-  const mayBan = c.access.isStaff && c.user!.id !== u.id && (!u.is_staff || c.access.isAdmin);
+  const history = c.access.team("warn") ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
+  const reach = !!c.user && c.user.id !== u.id && (!u.is_staff || c.access.isAdmin), may = (r: Team) => reach && c.access.team(r);
   const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = all ? C.groupsOf(u.id) : [];
   const blogs = [...c.access.nodes.values()].filter((n) => byMember(n.kind) && c.access.can("view", n.id) && db.get(`SELECT 1 FROM topics t WHERE t.forum_id = ? AND t.user_id = ? AND ${F.visibleTopics(c.access)} LIMIT 1`, n.id, u.id));
-  const by = c.access.isStaff && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
+  const by = c.access.team("private") && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   return c.html(layout(c, { title: u.username, body: html`
     ${u.cover_at && all && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
       <p>${title}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
@@ -65,21 +65,21 @@ get("/member/:id", (c) => {
         ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}${watchMenu(c, "member", u.id, u.username)}` : ""}
       ${blogs.map((n) => html`<a class="btn quiet" href="${url("forum", n.id, n.title)}?by=${u.id}">${symbol(n.icon || "book")}${n.title}</a>`)}
       ${c.user?.id === u.id ? html`<a class="btn quiet" href="/account">Edit profile</a>` : ""}</div>
-    ${c.access.isStaff && c.user!.id !== u.id && (u.see_profile !== "all" || u.see_online !== "all") && html`<p class="note">You see more here than others because you're in the team. This member shows ${u.see_profile === "all" ? tr("the last visit") : u.see_online === "all" ? tr("the details") : tr("the details and the last visit")} only to some people.</p>`}
+    ${c.access.team("private") && c.user!.id !== u.id && (u.see_profile !== "all" || u.see_online !== "all") && html`<p class="note">You see more here than others because you're in the team. This member shows ${u.see_profile === "all" ? tr("the last visit") : u.see_online === "all" ? tr("the details") : tr("the details and the last visit")} only to some people.</p>`}
     <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions received</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
     ${!all && html`<p class="empty panel">${tr`${u.username} shows more only to some people.`}</p>`}${u.bio && all && html`<section><h2>About me</h2><div class="panel form prose">${raw(F.render(u.bio).html)}</div></section>`}
     ${values.length > 0 && html`<section><h2>Profile</h2><dl class="panel facts">${values.map((f) => html`<div><dt>${f.title}</dt><dd>${fieldValue(f)}</dd></div>`)}</dl></section>`}${all && badgeView(c, u)}
     ${all && html`<section><h2>Recent posts</h2>${recent.length ? html`<ul class="hits panel">${recent.map((p) => html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
       <p>${shorten(plain(p.html), 200)}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>`}
-    ${mayBan && html`<section><h2>Moderation</h2>
-      <p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>
-      ${history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
-      ${banned ? html`<form method="post" action="/member/${u.id}/unban" class="panel form">
+    ${(["warn", "ban", "spam", "notes"] as const).some(may) && html`<section><h2>Moderation</h2>
+      ${may("warn") && html`<p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>`}
+      ${may("warn") && history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
+      ${!may("ban") ? "" : banned ? html`<form method="post" action="/member/${u.id}/unban" class="panel form">
         <p>Banned ${u.banned_until ? tr`until ${shortDate(u.banned_until)}` : tr("permanently")}.${u.ban_reason && tr` Reason: ${u.ban_reason}`}</p><button class="btn">Lift ban</button></form>`
       : html`<form method="post" action="/member/${u.id}/ban" class="panel form inline" data-confirm="Ban ${u.username}?">
         <div class="field"><label for="f-days">Duration</label><select id="f-days" name="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">30 days</option><option value="0">Permanent</option></select></div>
         ${field({ label: tr("Reason"), name: "reason", hint: tr("Shown when they try to log in."), attrs: 'required maxlength="200"' })}<button class="btn danger">Ban</button></form>`}
-      ${!banned && !u.is_staff && (M.looksNew(u) || c.access.isAdmin) && html`<form method="post" action="/member/${u.id}/spam" class="panel form" data-confirm="Remove all posts by ${u.username} and ban the account?"><p>A spammer? This removes all their posts, topics and unanswered messages and bans the account.</p><button class="btn danger">Remove as spam</button></form>`}${memberTools(c, u)}</section>`}
+      ${may("spam") && !banned && !u.is_staff && (M.looksNew(u) || c.access.isAdmin) && html`<form method="post" action="/member/${u.id}/spam" class="panel form" data-confirm="Remove all posts by ${u.username} and ban the account?"><p>A spammer? This removes all their posts, topics and unanswered messages and bans the account.</p><button class="btn danger">Remove as spam</button></form>`}${may("notes") && memberTools(c, u)}</section>`}
     ${c.user?.id === u.id && !u.is_staff && html`<section><h2>Your level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`}${block("member.bottom", c, { member: u })}` }));
 });
 
@@ -140,12 +140,12 @@ post("/notifications/read", (c) => {
 /* ---------- Private messages ---------- */
 
 const pmLimit = new Limiter(30, HOUR), pmLimitNew = new Limiter(10, HOUR);
-const refused = (c: Ctx, text: string) => !c.access.isStaff && checkText(text) === "refuse" ? REFUSED : "";
+const refused = (c: Ctx, text: string) => !c.access.team("fast") && checkText(text) === "refuse" ? REFUSED : "";
 /** The name of a recipient who has blocked the sender or only takes messages from others, if any. */
 const refusing = (a: Access, to: number[]) => to.map((id) => db.get("SELECT id, username, may_write FROM users WHERE id = ?", id)!).find((u) => F.blockedBy(u.id).has(a.user!.id) || !W.mayWrite(a, u))?.username as string | undefined;
 function pmThrottle(c: Ctx) {
   c.needConfirmed();
-  if (c.access.isStaff) return;
+  if (c.access.team("fast")) return;
   const key = String(c.user!.id);
   const limit = trustOf(c.user!) === NEW ? pmLimitNew : pmLimit;
   if (limit.blocked(key)) throw new HttpError(429, "You've sent a lot of messages in the last hour. Try again later.");
@@ -248,10 +248,10 @@ export function sendTo(c: Ctx, x: Row, body: string): number {
 get("/mod", (c) => {
   c.need();
   if (!c.access.moderatesAny) throw forbidden();
-  const mine = idList(c.access.forums("moderate"));
+  const mine = idList(c.access.moderated);
   const cases = [...Map.groupBy(M.openReports(c.access), (r) => r.post_id).values()], waiting = M.waitingPosts(c.access), lonely = F.lonely(c.access), objections = M.objections(c.access);
-  const log = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE l.forum_id IN ${mine} ${c.access.isStaff ? "OR l.forum_id IS NULL" : ""} ORDER BY l.id DESC LIMIT 50`);
-  return c.html(layout(c, { title: tr("Moderation"), body: html`<div class="head"><h1>Moderation</h1><a class="btn quiet" href="/mod/bin">Bin</a></div>
+  const log = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE l.forum_id IN ${mine} ${c.access.team("warn") || c.access.team("ban") ? "OR l.forum_id IS NULL" : ""} ORDER BY l.id DESC LIMIT 50`);
+  return c.html(layout(c, { title: tr("Moderation"), body: html`<div class="head"><h1>Moderation</h1>${c.access.forums("remove").length > 0 && html`<a class="btn quiet" href="/mod/bin">Bin</a>`}</div>
     ${caseList(c)}
     ${objections.length > 0 && html`<h2>Objections</h2>${objections.map((d) => html`<article class="panel form report"><h3>${userLink(d.user_id, d.username)}: ${({ warning: tr("Warning"), ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}</h3>
       <p class="hint">Decided by ${d.by_name}, ${when(d.created_at)}. Reason: ${d.reason}</p>${d.body && html`<blockquote>${d.body.slice(0, 400)}</blockquote>`}<p class="pre">${d.objection}</p>${teamBox(c, `objection:${d.id}`)}
@@ -268,14 +268,14 @@ get("/mod", (c) => {
       ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}${r.body && html`<blockquote>${r.body.slice(0, 400)}</blockquote>`}${attachedTo(c, r.post_id)}
       <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.${!!r.hidden && tr(" Hidden until you decide, because several regular members reported it.")}</p>${teamBox(c, `report:${r.id}`)}
       <form method="post" action="/mod/report/${r.id}"><div class="field"><label for="n-${r.id}">Note to ${all.length > 1 ? tr("everyone who reported it") : r.reporter} (optional)</label><input id="n-${r.id}" name="note" maxlength="300"></div><button class="btn">Leave the post online</button></form>
-      <div class="row"><a class="btn quiet" href="/post/${r.post_id}/remove">Remove post</a>${c.access.isStaff && html`<a class="btn quiet" href="/member/${r.author_id}/warn?post=${r.post_id}">Warn ${r.author}</a>`}</div></article>`; }) : html`<p class="empty panel">All done.</p>`}
+      <div class="row">${c.access.can("remove", r.forum_id) && html`<a class="btn quiet" href="/post/${r.post_id}/remove">Remove post</a>`}${c.access.team("warn") && html`<a class="btn quiet" href="/member/${r.author_id}/warn?post=${r.post_id}">Warn ${r.author}</a>`}</div></article>`; }) : html`<p class="empty panel">All done.</p>`}
     ${workloadView(c)}<h2>Log</h2>${log.length ? html`<div class="panel scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Target</th></tr></thead><tbody>${log.map((l) => html`<tr>
       <td>${when(l.created_at)}</td><td>${l.username}</td><td>${logged(l.action)}</td><td>${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}</td></tr>`)}</tbody></table></div>` : html`<p class="empty panel">No entries yet.</p>`}` }));
 });
 post("/mod/report/:id", async (c) => {
   const u = c.need();
   const r = db.get("SELECT r.*, t.title, t.forum_id, p.topic_id FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ?", c.id);
-  if (!r || !c.access.can("moderate", r.forum_id)) throw notFound("This report doesn't exist.");
+  if (!r || !c.access.can("approve", r.forum_id)) throw notFound("This report doesn't exist.");
   if (r.handled_at) return c.redirect("/mod", "Someone else was faster. This report is already closed.");
   M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", r.post_id)!, db.get("SELECT * FROM topics WHERE id = ?", r.topic_id)!, u.id, (await c.form()).str("note", 300));
   return c.redirect("/mod", tr`Report closed. ${db.value("SELECT username FROM users WHERE id = ?", r.user_id)} will be told.`);

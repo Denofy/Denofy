@@ -26,7 +26,7 @@ export const reactionsOf = (id: number): number => db.value("SELECT COUNT(*) FRO
 export const solutionsOf = (id: number): number => db.value("SELECT COUNT(*) FROM topics t JOIN posts p ON p.id = t.solution_id WHERE p.user_id = ? AND t.deleted_at IS NULL", id);
 /** Names from before, for everyone to see for a while. The team sees all of them. */
 export const formerly = (c: Ctx, u: Row): Raw => {
-  const list = c.access.isStaff ? N.oldNames(u.id) : N.formerNames(u);
+  const list = c.access.team("private") ? N.oldNames(u.id) : N.formerNames(u);
   return list.length ? html`<p class="hint">Formerly ${list.map((o, i) => html`${i > 0 && ", "}${o.name} (until ${shortDate(o.changed_at)})`)}</p>` : html``;
 };
 

@@ -174,11 +174,11 @@ function insertPost(topicId: number, userId: number, body: string, ftsTitle: str
 
 /** New members wait for approval if the administration has turned that on, and so do texts that match a rule. */
 export const needsApproval = (a: Access, forumId: number, body: string) =>
-  !a.can("moderate", forumId) && (!!a.user!.held || (trustOf(a.user!) < REGULAR && checkText(body) === "hold") || a.user!.post_count < Number(settings().approval) || linksHeld(a, forumId, body));
+  !a.can("free", forumId) && (!!a.user!.held || (trustOf(a.user!) < REGULAR && checkText(body) === "hold") || a.user!.post_count < Number(settings().approval) || linksHeld(a, forumId, body));
 
 /** Spammers often post something harmless first and add their link later, so this also applies to edits. */
 export const linksHeld = (a: Access, forumId: number, body: string) =>
-  !a.can("moderate", forumId) && a.user!.post_count < Number(settings().holdLinks) && outsideLinks(body).length > 0;
+  !a.can("free", forumId) && a.user!.post_count < Number(settings().holdLinks) && outsideLinks(body).length > 0;
 export function outsideLinks(body: string): string[] {
   const own = new URL(config.siteUrl).host;
   return (body.match(/(?:https?:\/\/|\bwww\.)[^\s<>()\[\]"]+/gi) ?? []).filter((l) => {
@@ -703,7 +703,7 @@ export function highlights(a: Access, days: number, limit: number): Row[] {
   return top.map((t) => list.get(t.id)!);
 }
 /** First topics of new members that nobody has answered. */
-export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.forums("moderate"))} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0
+export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.moderated)} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0
   AND t.created_at BETWEEN ${Date.now() - 14 * 86400_000} AND ${Date.now() - 12 * 3600_000}
   AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.user_id = t.user_id AND p.id < t.first_post_id)
   AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = u.group_id AND g.is_staff = 1)`, "t.id", 20);

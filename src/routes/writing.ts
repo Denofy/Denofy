@@ -104,7 +104,7 @@ post("/file/:key/delete", (c) => {
 post("/post/:id/files/delete", (c) => {
   const u = c.need();
   const p = db.get("SELECT p.id, t.forum_id, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", c.id);
-  if (!p || !c.access.can("moderate", p.forum_id)) throw notFound();
+  if (!p || !c.access.can("remove", p.forum_id)) throw notFound();
   const list = files.ofPost(p.id);
   for (const f of list) files.remove(f, true);
   logAction(u.id, "Files deleted for good", `${p.title} (${list.length})`, `/post/${p.id}`, p.forum_id);

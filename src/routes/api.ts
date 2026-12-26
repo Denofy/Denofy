@@ -169,9 +169,9 @@ call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a to
   body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], reveal: ["boolean", "Needed when a private topic moves to where others can read it"], ...EXTRAS, ...SHELF },
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), first = db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!;
-    const mod = c.access.can("moderate", t.forum_id), log = (what: string) => F.logAction(u.id, `Topic ${what}`, t.title, `/topic/${t.id}`, t.forum_id);
-    if (["pinned", "locked", "forum"].some((k) => f.has(k)) && !mod) throw forbidden("Only moderators can pin, lock and move.");
-    if (f.has("forum") && !c.access.can("moderate", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
+    const log = (what: string) => F.logAction(u.id, `Topic ${what}`, t.title, `/topic/${t.id}`, t.forum_id);
+    if (([["pinned", "pin"], ["locked", "lock"], ["forum", "move"]] as const).some(([k, right]) => f.has(k) && !c.access.can(right, t.forum_id))) throw forbidden("Only moderators can pin, lock and move.");
+    if (f.has("forum") && !c.access.can("move", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
     if (f.has("forum") && !f.bool("reveal") && F.reveals(t, { forum_id: f.int("forum") })) throw new HttpError(422, "This topic is private, and others could read it there. Send “reveal” if that is intended.");
     const title = f.has("title") ? f.str("title") : undefined, labels = f.list("labels", "number") as number[], pinned = f.bool("pinned"), locked = f.bool("locked");
     const extras = { summary: f.has("summary") ? f.text("summary") : undefined, values: f.has("fields") ? valuesFrom(f, t.forum_id, valuesOf([t.id]).get(t.id)) : undefined, attached: Object.keys(SHELF).some((k) => f.has(k)) ? attachedFrom(f, c.access.nodes.get(t.forum_id)!.kind, X.attachedOf(first.id)) : undefined };
@@ -191,7 +191,7 @@ call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a to
 call({ method: "DELETE", path: "/topics/:id", scope: "moderate", about: "Remove a topic. The author reads the reason", body: { reason: ["string", "Why. Required for topics of others"] }, gives: "",
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), reason = f.text("reason").slice(0, 1000);
-    if (!c.access.can("moderate", t.forum_id)) throw forbidden();
+    if (!c.access.can("remove", t.forum_id) && !(t.pending && c.access.can("approve", t.forum_id))) throw forbidden();
     if (t.deleted_at && !t.pending) throw new HttpError(409, "This topic was already removed.");
     if (!reason && t.user_id !== u.id) throw new HttpError(422, "Give a reason. The author will read it.");
     M.removeTopic(t, u.id, reason);

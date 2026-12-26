@@ -891,4 +891,28 @@ export const migrations: string[] = [
   CREATE INDEX failed_logins_time ON failed_logins(created_at);
   CREATE INDEX failed_logins_user ON failed_logins(user_id);
   `,
+  /* 23: permissions: never, taking over from above, exceptions for single members */
+  `
+  -- Takes over what isn't set here from the forum or category above. Forums from before keep standing on their own
+  ALTER TABLE nodes ADD COLUMN inherit INTEGER NOT NULL DEFAULT 0;
+  -- 1 = yes, 0 = no, -1 = never, NULL = nothing set here
+  CREATE TABLE permissions_new (
+    node_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    view INTEGER, topic INTEGER, reply INTEGER, moderate INTEGER,
+    PRIMARY KEY (node_id, group_id)
+  );
+  INSERT INTO permissions_new SELECT node_id, group_id, view, topic, reply, moderate FROM permissions;
+  DROP TABLE permissions;
+  ALTER TABLE permissions_new RENAME TO permissions;
+  -- What one member may do beyond the groups, or never: in one place, or everywhere without a node
+  CREATE TABLE member_rights (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    node_id INTEGER REFERENCES nodes(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    value INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX member_rights_place ON member_rights(user_id, COALESCE(node_id, 0), name);
+  CREATE INDEX member_rights_node ON member_rights(node_id) WHERE node_id IS NOT NULL;
+  `,
 ];

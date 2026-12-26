@@ -1,4 +1,5 @@
 /** Warnings, removals with a reason, objections, spam clean-up and blocking. */
+import type { Team } from "../access.ts";
 import { tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
@@ -9,8 +10,8 @@ import { adder, adminPage } from "../views/admin.ts";
 import * as M from "../moderation.ts";
 
 /** The member a team member wants to act on. */
-export function target(c: Ctx): Row {
-  const me = c.needStaff();
+export function target(c: Ctx, right: Team): Row {
+  const me = c.needTeam(right);
   const u = db.get("SELECT u.*, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
   if (!u || u.deleted_at) throw notFound("This member doesn't exist.");
   if (u.id === me.id || (u.is_staff && !c.access.isAdmin)) throw forbidden("You can't do this with this member.");
@@ -36,9 +37,9 @@ const warnPage = (c: Ctx, u: Row, p?: Row, error = "", v = from(M.warningTypes()
     <div class="field"><label for="f-reason">Reason</label><textarea id="f-reason" name="reason" rows="4" maxlength="1000" required aria-describedby="h-reason">${"\n"}${v.reason}</textarea><small id="h-reason">${u.username} will read this. Say what went wrong and what you expect.</small></div>
     <div class="inline two">${field({ label: tr("Points"), name: "points", type: "number", value: v.points, attrs: 'required min="0" max="100"' })}${field({ label: tr("Days until it expires"), name: "days", type: "number", value: v.days, hint: tr("0 = never"), attrs: 'required min="0" max="3650"' })}</div>
     <button class="btn">Send warning</button></form>` });
-get("/member/:id/warn", (c) => { const u = target(c); return c.html(warnPage(c, u, quoted(c, Number(c.q("post")) || 0, u.id))); });
+get("/member/:id/warn", (c) => { const u = target(c, "warn"); return c.html(warnPage(c, u, quoted(c, Number(c.q("post")) || 0, u.id))); });
 post("/member/:id/warn", async (c) => {
-  const u = target(c);
+  const u = target(c, "warn");
   const f = await c.form();
   const p = quoted(c, f.int("post"), u.id);
   const type = db.get("SELECT * FROM warning_types WHERE id = ?", f.int("type")), filled = db.get("SELECT * FROM warning_types WHERE id = ?", f.int("filled"));
@@ -52,7 +53,7 @@ post("/member/:id/warn", async (c) => {
   return c.redirect(home(u), banned ? tr`${u.username} was warned and is now banned, following the rules for points.` : tr`${u.username} was warned.`);
 });
 post("/member/:id/ban", async (c) => {
-  const u = target(c);
+  const u = target(c, "ban");
   const f = await c.form();
   const reason = f.str("reason");
   if (!reason) throw new HttpError(422, "Give a reason for the ban.");
@@ -60,12 +61,12 @@ post("/member/:id/ban", async (c) => {
   return c.redirect(home(u), tr`${u.username} is banned.`);
 });
 post("/member/:id/unban", (c) => {
-  const u = target(c);
+  const u = target(c, "ban");
   M.unban(u, c.user!.id);
   return c.redirect(home(u), "Ban lifted.");
 });
 post("/member/:id/spam", (c) => {
-  const u = target(c);
+  const u = target(c, "spam");
   if (u.is_staff || (!M.looksNew(u) && !c.access.isAdmin)) throw forbidden("Only administrators can do this with long-standing members.");
   M.removeSpammer(u, c.user!.id);
   return c.redirect(home(u), tr`Everything by ${u.username} was removed and the account is banned.`);

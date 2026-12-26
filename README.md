@@ -112,7 +112,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 <details>
 <summary><b>Administration</b></summary>
 
-- Permissions per group and forum, with an explanation of why somebody may do something
+- Permissions per group, category, forum and member, with “Never”, single rights for moderators, an overview, and an explanation of why somebody may do something
 - Limited administrators, who look after the design but don't see the members, for example
 - Two themes in blue and green, each light and dark, a style editor for colours, fonts, logo and CSS, and [your own themes](docs/THEMES.md) as a single file
 - Your own words for every text of the interface, your own reactions, announcements for certain groups, pages or times

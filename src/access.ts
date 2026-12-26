@@ -4,20 +4,49 @@ import { AREAS, FULL, isArea } from "./admin-menu.ts";
 import { settings } from "./settings.ts";
 
 export const GUEST = 1, MEMBER = 2, MODERATOR = 3, ADMIN = 4;
+/** The four rights in the table of every forum. "moderate" is the umbrella over MOD. */
 export type Right = "view" | "topic" | "reply" | "moderate";
 export type Rights = Record<Right, boolean>;
-/** Finer rights, on top of those above. Without an entry in fine_rights the main group has them, and further groups say nothing. */
+export const RIGHTS: Record<Right, string> = { view: "Read", topic: "Start topics", reply: "Reply", moderate: "Moderate" };
+/** Finer rights about one's own things. Where nothing is set the main group has them, and further groups say nothing. */
 export type Fine = "edit" | "delete" | "attach" | "poll" | "vote" | "react" | "message" | "download";
 export const FINE: Record<Fine, string> = { edit: "Edit own posts", delete: "Delete own posts", attach: "Attach files", poll: "Create polls", vote: "Vote in polls, for topics and for answers", react: "React to posts", message: "Start private messages", download: "Download files of versions" };
+/** The single parts of moderating a forum. Where nothing is set, they follow "moderate" there, except for deleting for good. */
+export type Mod = "editall" | "remove" | "lock" | "pin" | "move" | "approve" | "stop" | "solve" | "seeall" | "schedule" | "free" | "erase";
+export const MOD: Record<Mod, string> = {
+  editall: "Change posts of others and see earlier versions", remove: "Remove and restore topics and posts", lock: "Lock topics, reply in locked ones, set slow mode", pin: "Pin topics", move: "Move, split and merge topics",
+  approve: "Approve posts, decide about reports and objections", stop: "Stop a member from replying in a topic", solve: "Choose solutions and labels in topics of others", seeall: "Read private topics of others", schedule: "Publish topics and replies later",
+  free: "Write without approval and waiting times", erase: "Delete for good what is in the bin",
+};
+/** What the team does with members and the forum as a whole. Where nothing is set, team groups have it. */
+export type Team = "warn" | "ban" | "spam" | "notes" | "badges" | "cases" | "private" | "events" | "invite" | "official" | "fast";
+export const TEAM: Record<Team, string> = {
+  warn: "Warn members and see earlier warnings", ban: "Ban members and lift bans", spam: "Remove new members as spammers", notes: "Write notes about members and set their level", badges: "Give and take away badges",
+  cases: "Handle reports of illegal content, messages and events", private: "See what members show only to some people", events: "Add and change all events in the calendar", invite: "Invite people at any time, several with one link",
+  official: "Mark own replies as the official answer", fast: "Write without speed limits and rules for words",
+};
+export type AnyRight = Right | Fine | Mod | Team;
+export const isRight = (s: string): s is Right => Object.hasOwn(RIGHTS, s);
 export const isFine = (s: string): s is Fine => Object.hasOwn(FINE, s);
+export const isMod = (s: string): s is Mod => Object.hasOwn(MOD, s);
+export const isTeam = (s: string): s is Team => Object.hasOwn(TEAM, s);
+export const LABELS: Record<AnyRight, string> = { ...RIGHTS, ...FINE, ...MOD, ...TEAM };
+/** Power over others. Needs an API key with "moderate", two-factor login if that is required, and never comes from a group that people enter on their own. */
+export const isPower = (s: string): boolean => s === "moderate" || isMod(s) || isTeam(s);
+/** Whoever has one of these somewhere counts as a moderator there. The rest only makes writing or reading easier. */
+const ACTING: Mod[] = ["editall", "remove", "lock", "pin", "move", "approve", "stop", "solve"];
+
+/** Stored instead of yes (1) and no (0). It beats every yes of other groups and of places further up. */
+export const NEVER = -1;
 
 /** Why something is allowed or not, see explain.ts for the words. */
 export type Reason =
   /** No such forum, or the one above is hidden, or an API key without this permission. */
   | { code: "unknown" | "hidden" | "key"; node?: Row }
   | { code: "admin" | "guest" | "confirm" | "agree" }
-  /** What one group says: stored for this forum, for the whole group, or the standard. */
-  | { code: "group"; group: Row; yes: boolean; from: "forum" | "group" | "standard" | "nothing"; main: boolean; but?: "read" | "joining"; minutes?: number };
+  /** What one group says, or the exception for this member: stored for this forum, further up (then with `node`), for everything, or the standard. */
+  | { code: "group"; group?: Row; yes: boolean; from: "forum" | "above" | "group" | "standard" | "nothing"; main: boolean; node?: Row; never?: boolean; umbrella?: boolean; but?: "read" | "joining" | "paused" };
+export type Said = Extract<Reason, { code: "group" }>;
 export interface Decision { yes: boolean; reasons: Reason[] }
 const no = (reason: Reason): Decision => ({ yes: false, reasons: [reason] });
 
@@ -25,6 +54,14 @@ const no = (reason: Reason): Decision => ({ yes: false, reasons: [reason] });
 export function defaultRights(group: Row): Rights {
   return { view: true, topic: group.id !== GUEST, reply: group.id !== GUEST, moderate: !!group.is_staff };
 }
+/** The standard of every right for people with this main group. The parts of moderating follow "moderate". */
+export const standard = (group: Row, right: AnyRight): boolean => isRight(right) ? defaultRights(group)[right] : isFine(right) ? group.id !== GUEST || right === "download" : right !== "erase" && !!group.is_staff;
+
+/** A group of the member, or without one the exceptions for the member alone. */
+interface Source { key: string; group?: Row; main: boolean }
+/** What is stored: the value, and the forum or category where. 0 = everywhere. */
+export interface Stored { value: number; place: number }
+const ME = "me";
 
 /** Answers every permission question for one member (or guest). One instance per request. */
 export class Access {
@@ -37,8 +74,9 @@ export class Access {
   /** Further groups the member belongs to. They only add rights, and are never team groups. */
   private more?: Row[];
   private nodeMap?: Map<number, Row>;
-  private perms?: Map<string, Row>;
-  private fines?: Map<string, number>;
+  private stored?: Map<string, number>;
+  private readonly ways = new Map<number, number[]>();
+  private readonly known = new Map<string, boolean>();
   private open?: ReadonlySet<string>;
   private confirm?: boolean;
   private agree?: boolean;
@@ -47,12 +85,15 @@ export class Access {
     this.user = user;
     this.scopes = scopes;
     this.group = db.get("SELECT * FROM groups WHERE id = ?", user?.group_id ?? GUEST)!;
-    if (user && (this.group.is_staff || this.group.areas) && !user.totp_at && settings().staff2fa === "1") {
-      this.paused = true;
-      this.group = db.get("SELECT * FROM groups WHERE id = ?", MEMBER)!;
+    if (user && !user.totp_at && settings().staff2fa === "1") {
+      if (this.group.is_staff || this.group.areas) {
+        this.paused = true;
+        this.group = db.get("SELECT * FROM groups WHERE id = ?", MEMBER)!;
+      } else this.paused = db.all("SELECT name FROM member_rights WHERE user_id = ? AND value > 0", user.id).some((r) => isPower(r.name));
     }
   }
   allows(scope: string) { return !this.scopes || this.scopes.has(scope); }
+  /** Belongs to a team group. What that allows is a question for team(). */
   get isStaff() { return !!this.group.is_staff && this.allows("moderate"); }
   /** Never with an API key: nothing in the admin area can be reached with one. */
   get isAdmin() { return !!this.group.is_admin && !this.scopes; }
@@ -89,29 +130,92 @@ export class Access {
     return map;
   }
 
-  can(right: Right, nodeId: number): boolean { return this.decide(right, nodeId).yes; }
+  /* ---------- What is stored ---------- */
+
+  private get rows(): Map<string, number> {
+    if (this.stored) return this.stored;
+    const map = this.stored = new Map<string, number>(), ids = idList(this.groups.map((g) => g.id));
+    for (const p of db.all(`SELECT * FROM permissions WHERE group_id IN ${ids}`)) for (const r of Object.keys(RIGHTS)) if (p[r] !== null) map.set(`${p.group_id}:${p.node_id}:${r}`, p[r]);
+    for (const f of db.all(`SELECT * FROM fine_rights WHERE group_id IN ${ids}`)) map.set(`${f.group_id}:${f.node_id ?? 0}:${f.name}`, f.value);
+    if (this.user) for (const m of db.all("SELECT * FROM member_rights WHERE user_id = ?", this.user.id)) map.set(`${ME}:${m.node_id ?? 0}:${m.name}`, m.value);
+    return map;
+  }
+  private get sources(): Source[] {
+    return [...this.groups.map((group, i) => ({ key: String(group.id), group, main: i === 0 })), ...(this.user ? [{ key: ME, main: false }] : [])];
+  }
+  /** Where to look for a setting: the forum, whatever it takes over from, and last what counts everywhere. */
+  way(nodeId: number): number[] {
+    let way = this.ways.get(nodeId);
+    if (!way) {
+      way = [];
+      for (let n = this.nodes.get(nodeId); n && !way.includes(n.id); n = n.inherit ? this.nodes.get(n.parent_id) : undefined) way.push(n.id);
+      way.push(0);
+      this.ways.set(nodeId, way);
+    }
+    return way;
+  }
+  /** The closest setting on the way counts, but a "never" further up beats it. `key` is the number of a group, or "me". */
+  find(key: string, name: string, nodeId: number, above = false): Stored | undefined {
+    let first: Stored | undefined;
+    // `above` leaves out the place itself, to say what would count without a setting there
+    for (const place of above ? this.way(nodeId).slice(1) : this.way(nodeId)) {
+      const value = this.rows.get(`${key}:${place}:${name}`);
+      if (value === undefined) continue;
+      if (value < 0) return { value, place };
+      first ??= { value, place };
+    }
+    return first;
+  }
+
+  /** What every group and the exceptions say about a right in one place, without asking who is allowed to act at all. */
+  weigh(right: AnyRight, nodeId = 0): Decision {
+    const node = this.nodes.get(nodeId), reasons = this.sources.map((s): Said => {
+      const own = this.find(s.key, right, nodeId), above = isMod(right) ? this.find(s.key, "moderate", nodeId) : undefined;
+      const never = own && own.value < 0 ? own : above && above.value < 0 ? above : undefined;
+      // Deleting for good has to be allowed by name, it doesn't come with moderating
+      const hit = never ?? own ?? (right === "erase" ? undefined : above), umbrella = !!hit && hit === above;
+      const from = hit ? hit.place === 0 ? "group" : hit.place === nodeId ? "forum" : "above" : s.main ? "standard" : "nothing";
+      const has = hit ? hit.value > 0 : s.main && standard(s.group!, right);
+      return { code: "group", group: s.group, main: s.main, yes: has, from, ...(from === "above" ? { node: this.nodes.get(hit!.place) } : {}), ...(never ? { never: true } : {}), ...(umbrella ? { umbrella } : {}) };
+    });
+    for (const [i, r] of reasons.entries()) {
+      if (!r.yes) continue;
+      const s = this.sources[i];
+      if (node && right !== "view" && !isFine(right) && !isTeam(right) && (this.find(s.key, "view", nodeId)?.value ?? 1) <= 0) r.but = "read";
+      else if (isPower(right) && !s.main && this.paused) r.but = "paused";
+      // Nobody becomes a moderator by joining a group on their own.
+      else if (isPower(right) && !s.main && s.group && (s.group.joining === "open" || s.group.joining === "auto")) r.but = "joining";
+      if (r.but) r.yes = false;
+    }
+    return { yes: !reasons.some((r) => r.never) && reasons.some((r) => r.yes), reasons };
+  }
+
+  /* ---------- Questions ---------- */
+
+  can(right: Right | Mod, nodeId: number): boolean {
+    const key = `${right}:${nodeId}`, known = this.known.get(key);
+    if (known !== undefined) return known;
+    const { yes } = this.decide(right, nodeId);
+    this.known.set(key, yes);
+    return yes;
+  }
 
   /** Every answer about a right in a forum comes from here, with its reasons. */
-  decide(right: Right, nodeId: number): Decision {
+  decide(right: Right | Mod, nodeId: number): Decision {
     const node = this.nodes.get(nodeId);
     if (!node || node.type !== "forum") return no({ code: "unknown" });
     // A subforum is only visible if the forum above it is.
     const parent = node.parent_id ? this.nodes.get(node.parent_id) : undefined;
     if (parent?.type === "forum" && !this.can("view", parent.id)) return no({ code: "hidden", node: parent });
-    if (right !== "view" && !this.allows(right === "moderate" ? "moderate" : "write")) return no({ code: "key" });
+    if (right !== "view" && !this.allows(isPower(right) ? "moderate" : "write")) return no({ code: "key" });
     if (this.group.is_admin) return { yes: true, reasons: [{ code: "admin" }] };
     if (right !== "view" && !this.user) return no({ code: "guest" });
     if (right !== "view" && this.mustConfirm) return no({ code: "confirm" });
     if (right !== "view" && this.mustAgree) return no({ code: "agree" });
-    this.perms ??= new Map(db.all(`SELECT * FROM permissions WHERE group_id IN ${idList(this.groups.map((g) => g.id))}`).map((p) => [`${p.group_id}:${p.node_id}`, p]));
-    const reasons = this.groups.map((group, i): Reason => {
-      const stored = this.perms!.get(`${group.id}:${nodeId}`), rights = stored ?? (i === 0 ? defaultRights(group) : undefined);
-      const has = !!rights?.[right], from = stored ? "forum" : rights ? "standard" : "nothing";
-      // Nobody becomes a moderator by joining a group on their own.
-      const but = has && !rights!.view ? "read" : has && i > 0 && right === "moderate" && (this.paused || group.joining === "open" || group.joining === "auto") ? "joining" : undefined;
-      return { code: "group", group, yes: has && !but, from, main: i === 0, but };
-    });
-    return { yes: reasons.some((r) => r.code === "group" && r.yes), reasons };
+    const d = this.weigh(right, nodeId);
+    // One group may say yes to replying while another one, or a "never", takes away reading
+    if (d.yes && right !== "view" && !this.can("view", nodeId)) return { yes: false, reasons: d.reasons.map((r) => r.code === "group" && r.yes ? { ...r, yes: false, but: "read" } : r) };
+    return d;
   }
 
   /** The same for the finer rights. Without a forum it asks what counts where nothing else is set. */
@@ -120,35 +224,39 @@ export class Access {
     if (!this.user && right !== "download") return no({ code: "guest" });
     if (right !== "download" && !this.allows("write")) return no({ code: "key" });
     if (this.group.is_admin) return { yes: true, reasons: [{ code: "admin" }] };
-    const reasons = this.groups.map((group, i): Reason => {
-      const { value, from } = this.fineValue(group, right, nodeId);
-      return { code: "group", group, yes: value === undefined ? i === 0 : value > 0, from: from ?? (i === 0 ? "standard" : "nothing"), main: i === 0 };
-    });
-    return { yes: reasons.some((r) => r.code === "group" && r.yes), reasons };
+    return this.weigh(right, nodeId);
   }
   fine(right: Fine, nodeId = 0): boolean { return this.decideFine(right, nodeId).yes; }
   /** In at least one forum. */
   fineSomewhere(right: Fine): boolean { return this.fine(right) || [...this.nodes.keys()].some((id) => this.fine(right, id) && this.can("view", id)); }
+
+  /** What somebody does with members, not in a forum. */
+  decideTeam(right: Team): Decision {
+    if (!this.user) return no({ code: "guest" });
+    if (!this.allows("moderate")) return no({ code: "key" });
+    return this.group.is_admin ? { yes: true, reasons: [{ code: "admin" }] } : this.weigh(right);
+  }
+  team(right: Team): boolean {
+    let yes = this.known.get(right);
+    if (yes === undefined) this.known.set(right, yes = this.decideTeam(right).yes);
+    return yes;
+  }
+
   /** How long own posts can be changed there, in minutes: the best of all groups. 0 = always. */
   minutes(nodeId: number): number {
     if (this.group.is_admin) return 0;
-    const all = this.groups.flatMap((group, i) => this.fineValue(group, "minutes", nodeId).value ?? (i === 0 ? [Number(settings().editMinutes) || 0] : []));
+    const all = this.groups.flatMap((group, i) => this.find(String(group.id), "minutes", nodeId)?.value ?? (i === 0 ? [Number(settings().editMinutes) || 0] : []));
     return all.includes(0) ? 0 : Math.max(...all);
   }
-  private fineValue(group: Row, name: Fine | "minutes", nodeId: number): { value?: number; from?: "forum" | "group" } {
-    this.fines ??= new Map(db.all(`SELECT * FROM fine_rights WHERE group_id IN ${idList(this.groups.map((g) => g.id))}`).map((r) => [`${r.group_id}:${r.node_id ?? 0}:${r.name}`, r.value]));
-    const here = nodeId ? this.fines.get(`${group.id}:${nodeId}:${name}`) : undefined, all = this.fines.get(`${group.id}:0:${name}`);
-    return here !== undefined ? { value: here, from: "forum" } : all !== undefined ? { value: all, from: "group" } : {};
-  }
 
-  forums(right: Right = "view"): number[] {
+  forums(right: Right | Mod = "view"): number[] {
     return [...this.nodes.keys()].filter((id) => this.can(right, id));
   }
 
   /* Private topics: in some forums, members see their own topics only. Whatever shows topics asks one of these. */
 
   /** Sees nothing but own topics in this forum. Its moderators see all. */
-  ownOnly(nodeId: number): boolean { return !!this.nodes.get(nodeId)?.private_topics && !this.can("moderate", nodeId); }
+  ownOnly(nodeId: number): boolean { return !!this.nodes.get(nodeId)?.private_topics && !this.can("seeall", nodeId); }
   /** May read every topic in this forum. */
   seesAll(nodeId: number): boolean { return this.can("view", nodeId) && !this.ownOnly(nodeId); }
   /** May read this topic, as far as the place where it is decides about that. Needs forum_id and user_id. */
@@ -159,7 +267,16 @@ export class Access {
     const all = this.forums(), own = all.filter((id) => this.ownOnly(id)), rest = `+t.forum_id IN ${idList(all.filter((id) => !own.includes(id)))}`;
     return own.length && this.user ? `(${rest} OR (+t.forum_id IN ${idList(own)} AND t.user_id = ${Math.trunc(Number(this.user.id))}))` : rest;
   }
-  get moderatesAny() { return this.isStaff || this.forums("moderate").length > 0; }
+
+  /* ---------- Moderating ---------- */
+
+  /** Has at least one part of moderating in this forum. */
+  moderates(nodeId: number): boolean { return ACTING.some((r) => this.can(r, nodeId)); }
+  get moderated(): number[] { return [...this.nodes.keys()].filter((id) => this.moderates(id)); }
+  /** What was removed, or waits for approval, can be read by those who decide about it. */
+  seesRemoved(nodeId: number): boolean { return this.can("remove", nodeId) || this.can("approve", nodeId); }
+  /** Has something to do on the page for moderators. */
+  get moderatesAny(): boolean { return this.isStaff || (["warn", "ban", "cases"] as const).some((r) => this.team(r)) || this.moderated.length > 0; }
 }
 
 /** IDs as a safe SQL list. Accepts numbers only. */
