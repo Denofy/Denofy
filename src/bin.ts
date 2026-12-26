@@ -4,6 +4,7 @@ import { keysOf, starsOf, versionOf } from "./attached.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { checkBody, editPost, setPostDeleted } from "./forum.ts";
+import * as search from "./search.ts";
 import { settings } from "./settings.ts";
 import { DAY } from "./util.ts";
 
@@ -35,7 +36,7 @@ function erasePost(p: Row) {
   for (const t of ["decisions", "cases"]) db.run(`UPDATE ${t} SET post_id = NULL WHERE post_id = ?`, p.id);
   db.run("UPDATE topics SET solution_id = NULL WHERE solution_id = ?", p.id);
   db.run("UPDATE topic_reads SET position_id = 0 WHERE position_id = ?", p.id);
-  db.run("DELETE FROM posts_fts WHERE rowid = ?", p.id);
+  search.remove(p.id);
   db.run("DELETE FROM posts WHERE id = ?", p.id); // the rest follows, see migrations.ts
   for (const f of used) if (!db.get("SELECT 1 FROM file_uses WHERE file_id = ?", f.id)) files.remove(f);
 }
@@ -45,7 +46,7 @@ export function erase(kind: Kind, id: number) {
     // Addresses of topics that were merged into this one lead nowhere now
     for (const m of db.all("SELECT id FROM topics WHERE merged_into = ?", id)) erase("topic", m.id);
     db.run("UPDATE topics SET first_post_id = NULL, last_post_id = NULL, solution_id = NULL WHERE id = ?", id);
-    for (const p of db.all("SELECT * FROM posts WHERE topic_id = ?", id)) erasePost(p);
+    for (const p of db.all("SELECT * FROM posts WHERE topic_id = ? ORDER BY id", id)) erasePost(p);
     db.run("DELETE FROM poll_votes WHERE option_id IN (SELECT id FROM poll_options WHERE topic_id = ?)", id);
     for (const t of ["poll_options", "polls", "topic_reads", "follows"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, id);
     db.run("UPDATE decisions SET topic_id = NULL WHERE topic_id = ?", id);
@@ -80,12 +81,14 @@ export function mergePosts(topic: Row, ids: number[], byId: number): string {
     const solution = rest.some((p) => p.id === topic.solution_id);
     editPost(first, topic, byId, body);
     for (const p of rest) {
-      for (const [t, column] of [["reactions", "user_id"], ["post_votes", "user_id"], ["bookmarks", "user_id"]] as const) {
-        db.run(`UPDATE OR IGNORE ${t} SET post_id = ?1 WHERE post_id = ?2 AND ${column} <> ?3`, first.id, p.id, t === "bookmarks" ? 0 : first.user_id);
+      for (const t of ["reactions", "post_votes", "bookmarks"]) {
+        // Everybody counts once, and nobody for their own post
+        const there = new Set<number>([...(t === "bookmarks" ? [] : [first.user_id]), ...db.all(`SELECT user_id FROM ${t} WHERE post_id = ?`, first.id).map((r) => r.user_id)]);
+        for (const r of db.all(`SELECT user_id FROM ${t} WHERE post_id = ?`, p.id)) if (!there.has(r.user_id)) db.run(`UPDATE ${t} SET post_id = ? WHERE post_id = ? AND user_id = ?`, first.id, p.id, r.user_id);
         db.run(`DELETE FROM ${t} WHERE post_id = ?`, p.id);
       }
       db.run("UPDATE notifications SET post_id = ? WHERE post_id = ?", first.id, p.id);
-      db.run("UPDATE OR IGNORE reports SET post_id = ? WHERE post_id = ? AND handled_at IS NULL", first.id, p.id);
+      db.run("UPDATE reports SET post_id = ? WHERE post_id = ? AND handled_at IS NULL", first.id, p.id);
       setPostDeleted(p, db.get("SELECT * FROM topics WHERE id = ?", topic.id)!, byId, true);
     }
     for (const id of posts.map((p) => p.id)) db.run("UPDATE posts SET vote_count = (SELECT COUNT(*) FROM post_votes v WHERE v.post_id = posts.id) WHERE id = ?", id);

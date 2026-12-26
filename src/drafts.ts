@@ -21,8 +21,8 @@ export function saveDraft(userId: number, key: string, title: string, body: stri
   if (!KEY.test(key) || body.length > config.maxPostLength * 2) return 0;
   if (!body && !title) { dropDraft(userId, key); return 0; }
   const now = Date.now();
-  db.run("INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?, ?)", userId, key, title, body, now);
-  db.run("DELETE FROM drafts WHERE user_id = ?1 AND key NOT IN (SELECT key FROM drafts WHERE user_id = ?1 ORDER BY updated_at DESC LIMIT ?2)", userId, MAX);
+  db.put("drafts", ["user_id", "key"], { user_id: userId, key, title, body, updated_at: now });
+  for (const d of db.all("SELECT key FROM drafts WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100 OFFSET ?", userId, MAX)) db.run("DELETE FROM drafts WHERE user_id = ? AND key = ?", userId, d.key);
   return now;
 }
 export const cleanUp = (now = Date.now()) => db.run("DELETE FROM drafts WHERE updated_at < ?", now - KEEP);

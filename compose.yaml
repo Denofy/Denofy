@@ -6,6 +6,8 @@ services:
     environment:
       BASE_URL: https://${DOMAIN:?Set DOMAIN in .env}
       TRUST_PROXY: "1"
+      # Set DATABASE_URL in .env to use another server
+      DATABASE_URL: ${DATABASE_URL:-postgres://denofy:${DB_PASSWORD:?Set DB_PASSWORD in .env}@database/denofy}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-forum@localhost}
     volumes:
@@ -17,6 +19,21 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    depends_on:
+      database:
+        condition: service_healthy
+  database:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: denofy
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "denofy"]
+      interval: 5s
+      retries: 20
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -29,4 +46,5 @@ services:
         condition: service_healthy
 volumes:
   forum:
+  database:
   caddy:

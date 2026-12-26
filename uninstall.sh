@@ -55,6 +55,11 @@ main() {
   rm -rf "$app/releases" "$app/node" "$app/current" "$app/install.json" "$app/update-pending.json" "$app/update.lock"
   [ -z "$shared" ] || rm -rf "$shared"
   if [ "$delete" = 1 ]; then
+    # Only the database that install.sh itself creates. One on another server is never deleted.
+    if [ -z "$prefix" ] && [ "$user" = denofy ] && grep -q '^DATABASE_URL="postgres://denofy@/denofy?host=/var/run/postgresql"$' "$envfile" 2>/dev/null; then
+      (cd / && setpriv --reuid=postgres --regid=postgres --init-groups sh -c 'dropdb --if-exists denofy && dropuser --if-exists denofy') || echo "The database denofy in PostgreSQL is still there. Delete it yourself."
+      echo "PostgreSQL itself stays installed."
+    elif grep -q '^DATABASE_URL=' "$envfile" 2>/dev/null; then echo "The tables in the database from DATABASE_URL are still there. Delete them yourself."; fi
     rm -rf "$app" "$data" "$envfile"
     if [ -z "$prefix" ] && [ "$user" = denofy ]; then userdel "$user" || true; fi
     echo "Denofy and all of its data are gone. Copies of backups on other machines are not."
@@ -71,7 +76,7 @@ docker_too() {
     docker compose down --volumes --rmi local
     echo "The containers and all data are gone. The folder $here with your settings is still there, delete it yourself."
   else
-    sure "This removes the containers. The data stays in the volume 'forum', and the settings in $here/.env." yes
+    sure "This removes the containers. The data stays in the volumes 'forum' and 'database', and the settings in $here/.env." yes
     docker compose down --rmi local
     echo "The containers are removed. To bring the forum back with all its data: docker compose up -d --build"
   fi

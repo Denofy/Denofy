@@ -6,7 +6,7 @@
 
 **The forum software for communities that want to keep what they know.**
 
-Fast, calm and complete. One process, one SQLite file, no dependencies, no build step.
+Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no framework, no build step.
 
 [![Tests](https://github.com/Soup-97/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Soup-97/Denofy/actions/workflows/test.yml)
 
@@ -22,7 +22,7 @@ Fast, calm and complete. One process, one SQLite file, no dependencies, no build
 ## Why Denofy
 
 - **It is all there.** Forums, articles, blogs, a gallery, downloads, small databases and your own pages use the same members, permissions, search and moderation. What you don't need never appears.
-- **It is easy to run.** Your whole forum is one file and a folder with uploads. No database server, no cache, no packages from strangers. Backups are made and checked every day.
+- **It is easy to run.** Your whole forum is one database and a folder with uploads. It runs with PostgreSQL, MySQL or MariaDB, and the installer can set one up. No cache server, and only the two packages that talk to the databases. Backups are made and checked every day.
 - **It respects people.** No trackers, no cookies except for the login and notices, nothing loaded from other servers by the forum itself. Members can take their data with them, or have it deleted.
 - **It is fair.** Whoever is moderated sees why, and can object. Even while banned.
 - **It works for everyone.** On a phone, with a keyboard, with a screen reader, and without JavaScript.
@@ -39,11 +39,17 @@ Fast, calm and complete. One process, one SQLite file, no dependencies, no build
 
 ## Try it in a minute
 
-You need [Node.js](https://nodejs.org) 22.20 or later.
+You need [Node.js](https://nodejs.org) 22.20 or later, and an empty database in PostgreSQL 14, MySQL 8.0 or MariaDB 10.6, or anything later. With Docker, this starts one to try it:
+
+```bash
+docker run -d --name denofy-try -p 127.0.0.1:5432:5432 -e POSTGRES_USER=denofy -e POSTGRES_PASSWORD=try postgres:17-alpine
+```
 
 ```bash
 git clone https://github.com/Soup-97/Denofy
 cd Denofy
+npm ci --omit=peer
+export DATABASE_URL=postgres://denofy:try@localhost/denofy
 npm run seed     # optional: sample content
 npm start
 ```

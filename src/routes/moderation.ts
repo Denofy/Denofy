@@ -12,7 +12,7 @@ import * as M from "../moderation.ts";
 /** The member a team member wants to act on. */
 export function target(c: Ctx, right: Team): Row {
   const me = c.needTeam(right);
-  const u = db.get("SELECT u.*, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
+  const u = db.get("SELECT u.*, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
   if (!u || u.deleted_at) throw notFound("This member doesn't exist.");
   if (u.id === me.id || (u.is_staff && !c.access.isAdmin)) throw forbidden("You can't do this with this member.");
   return u;
@@ -77,7 +77,7 @@ post("/member/:id/spam", (c) => {
 post("/member/:id/block", async (c) => {
   const me = c.need();
   const on = (await c.form()).str("on") === "1";
-  const u = db.get("SELECT u.*, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
+  const u = db.get("SELECT u.*, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   if (!on) db.run("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?", me.id, u.id);
   else {
@@ -177,7 +177,7 @@ post("/admin/warnings/type/:id/delete", (c) => {
 post("/admin/warnings/rule", async (c) => {
   c.needAdmin();
   const f = await c.form();
-  db.run("INSERT OR REPLACE INTO ban_rules VALUES (?, ?)", within(f.int("points"), 1, 1000), within(f.int("days"), 0, 3650));
+  db.put("ban_rules", ["points"], { points: within(f.int("points"), 1, 1000), days: within(f.int("days"), 0, 3650) });
   return c.redirect("/admin/warnings", "Rule saved.");
 });
 post("/admin/warnings/rule/:id/delete", (c) => {

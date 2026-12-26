@@ -43,7 +43,7 @@ get("/members", (c) => {
 });
 
 get("/member/:id", (c) => {
-  const u = db.get("SELECT u.*, g.name group_name, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
+  const u = db.get("SELECT u.*, g.name group_name, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   if (u.deleted_at) throw notFound("This account was deleted.");
   const recent = !W.seesProfile(c.access, u) ? [] : db.all(
@@ -199,7 +199,7 @@ const conversationPage = (c: Ctx, x: Row, draft = "", error = "") => {
   const pages = Math.max(1, Math.ceil(total / 30));
   const page = Math.min(c.q("page") ? c.page : pages, pages);
   const list = db.all("SELECT m.*, u.username, u.avatar_at FROM messages m JOIN users u ON u.id = m.user_id WHERE conversation_id = ? ORDER BY m.id LIMIT 30 OFFSET ?", x.id, (page - 1) * 30);
-  db.run("UPDATE conversation_members SET last_read_id = MAX(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?", list.at(-1)?.id ?? 0, x.id, c.user!.id);
+  db.run("UPDATE conversation_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?", list.at(-1)?.id ?? 0, x.id, c.user!.id);
   const people = members(x.id), left = db.all("SELECT u.username FROM conversation_left l JOIN users u ON u.id = l.user_id WHERE l.conversation_id = ? ORDER BY l.left_at", x.id);
   const pageLink = (n: number, l: string) => html`<a href="?page=${n}">${l}</a>`;
   c.noFiles = !c.access.fine("attach");

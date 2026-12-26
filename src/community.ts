@@ -26,7 +26,7 @@ export type Kind = "forum" | "label" | "member";
 export const KINDS: Kind[] = ["forum", "label", "member"];
 export const watching = (userId: number, kind: Kind, ref: number): number => db.value("SELECT level FROM watches WHERE user_id = ? AND kind = ? AND ref = ?", userId, kind, ref) ?? 0;
 export function watch(userId: number, kind: Kind, ref: number, level: number) {
-  if (level) db.run("INSERT OR REPLACE INTO watches VALUES (?, ?, ?, ?)", userId, kind, ref, level > 0 ? 1 : -1);
+  if (level) db.put("watches", ["user_id", "kind", "ref"], { user_id: userId, kind, ref, level: level > 0 ? 1 : -1 });
   else db.run("DELETE FROM watches WHERE user_id = ? AND kind = ? AND ref = ?", userId, kind, ref);
 }
 /**
@@ -75,7 +75,7 @@ export const leaveGroup = (userId: number, groupId: number) => db.run("DELETE FR
 const REACTIONS = "(SELECT COUNT(DISTINCT r.user_id) FROM reactions r JOIN posts p ON p.id = r.post_id WHERE p.user_id = u.id AND p.deleted_at IS NULL)";
 /** Members enter automatic groups when they fulfil the rules, and leave when they no longer do. */
 export function promote(now = Date.now()) {
-  for (const g of db.all("SELECT * FROM groups WHERE joining = 'auto' AND is_staff = 0 AND areas = '' AND builtin = 0")) {
+  for (const g of db.all("SELECT * FROM groups WHERE joining = 'auto' AND is_staff = 0 AND areas = '' AND builtin = 0 ORDER BY id")) {
     const fits = `u.deleted_at IS NULL AND u.banned_at IS NULL AND u.post_count >= ${g.need_posts} AND u.created_at <= ${now - g.need_days * DAY} AND (${g.need_reactions} = 0 OR ${REACTIONS} >= ${g.need_reactions})`;
     for (const u of db.all(`SELECT u.id FROM users u WHERE ${fits} AND NOT EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ?) LIMIT 1000`, g.id)) {
       joinGroup(u.id, g.id, true);
@@ -96,7 +96,7 @@ export const RULES: Record<string, { label: string; count: string }> = {
   topics: { label: "Topics started", count: "(SELECT COUNT(*) FROM topics t WHERE t.user_id = u.id AND t.deleted_at IS NULL)" },
   reactions: { label: "Reactions received", count: "(SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id = r.post_id WHERE p.user_id = u.id AND p.deleted_at IS NULL)" },
   solutions: { label: "Topics solved", count: "(SELECT COUNT(*) FROM topics t JOIN posts p ON p.id = t.solution_id WHERE p.user_id = u.id AND t.deleted_at IS NULL)" },
-  days: { label: "Days as a member", count: `((unixepoch() * 1000 - u.created_at) / ${DAY})` },
+  days: { label: "Days as a member", count: `((:now - u.created_at) / ${DAY})` },
 };
 export function giveBadge(userId: number, b: Row, reason = ""): boolean {
   if (!db.run("INSERT OR IGNORE INTO user_badges VALUES (?, ?, ?, ?)", userId, b.id, reason, Date.now()).changes) return false;
@@ -105,8 +105,8 @@ export function giveBadge(userId: number, b: Row, reason = ""): boolean {
 }
 /** Only looks at people who were here lately, so it stays quick in large forums. */
 export function awardBadges(now = Date.now()) {
-  for (const b of db.all("SELECT * FROM badges WHERE rule <> ''")) {
-    const due = db.all(`SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND u.last_seen_at > ? AND NOT EXISTS (SELECT 1 FROM user_badges x WHERE x.user_id = u.id AND x.badge_id = ?) AND ${RULES[b.rule].count} >= ? LIMIT 1000`, now - 2 * DAY, b.id, b.amount);
+  for (const b of db.all("SELECT * FROM badges WHERE rule <> '' ORDER BY id")) {
+    const due = db.all(`SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND u.last_seen_at > ? AND NOT EXISTS (SELECT 1 FROM user_badges x WHERE x.user_id = u.id AND x.badge_id = ?) AND ${RULES[b.rule].count.replace(":now", String(Math.trunc(now)))} >= ? LIMIT 1000`, now - 2 * DAY, b.id, b.amount);
     for (const u of due) giveBadge(u.id, b);
   }
 }
@@ -129,7 +129,7 @@ export function checkValue(f: Row, v: string): string {
   return "";
 }
 export function setValue(userId: number, fieldId: number, value: string) {
-  if (value) db.run("INSERT OR REPLACE INTO profile_values VALUES (?, ?, ?)", userId, fieldId, value);
+  if (value) db.put("profile_values", ["user_id", "field_id"], { user_id: userId, field_id: fieldId, value });
   else db.run("DELETE FROM profile_values WHERE user_id = ? AND field_id = ?", userId, fieldId);
 }
 

@@ -1,11 +1,12 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
+const { excerpt, matchFor, put } = await import("../src/search.ts");
 const { Access } = await import("../src/access.ts");
 
 const PW = "a-long-test-password", guest = new Browser(), admin = new Browser(), anna = new Browser();
@@ -61,7 +62,7 @@ test("Search page and API", async () => {
 });
 
 test("Excerpts", () => {
-  const show = (text: string, q: string) => F.excerpt(text, F.matchFor(q)).replaceAll("\x01", "[").replaceAll("\x02", "]");
+  const show = (text: string, q: string) => excerpt(text, matchFor(q)).replaceAll("\x01", "[").replaceAll("\x02", "]");
   assert.equal(show("The Öl and the oak-tree, oaks", "oak ol"), "The [Öl] and the [oak]-[tree], [oaks]".replace("[tree]", "tree"));
   assert.equal(show("no match here", "zebra"), "no match here"); assert.equal(show("", "zebra"), ""); assert.equal(show("!!!", "zebra"), "");
   const long = `${"word ".repeat(100)}needle ${"more ".repeat(100)}`;
@@ -70,8 +71,11 @@ test("Excerpts", () => {
 });
 
 test("Very common words are cut off, short words are taken literally", () => {
-  assert.equal(F.matchFor("pc oak"), '("pc" AND "oak"*)');
-  db.tx(() => { for (let i = 0; i < 10_050; i++) { const id = db.run("INSERT INTO posts (topic_id, user_id, body, html, created_at) VALUES (1, 1, 'common', 'common', 1)").id; db.run("INSERT INTO posts_fts (rowid, title, body) VALUES (?, '', 'common')", id); } });
+  assert.deepEqual(matchFor("pc oak"), { all: [{ words: ["pc"], start: false }, { words: ["oak"], start: true }], not: [], titles: false });
+  const first = db.run("INSERT INTO posts (topic_id, user_id, body, html, created_at) VALUES (1, 1, 'common', 'common', 1)").id, words = db.kind === "postgres" ? "words" : "title_words, body_words";
+  put(first, "", "common");
+  for (let i = 0; i < 14; i++) db.run("INSERT INTO posts (topic_id, user_id, body, html, created_at) SELECT topic_id, user_id, body, html, created_at FROM posts WHERE id >= ?", first);
+  db.run(`INSERT INTO post_search (post_id, title, body, ${words}) SELECT p.id, s.title, s.body, ${words} FROM posts p CROSS JOIN post_search s WHERE s.post_id = ? AND p.id > ?`, first, first);
   const r = F.search(new Access(null), { q: "common" }, 20, 0);
   assert.deepEqual([r.total, r.more, r.hits.length], [10_000, true, 20]);
 });

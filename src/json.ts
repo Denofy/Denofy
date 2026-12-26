@@ -41,7 +41,7 @@ export const topicJson = (t: Row, a = new Access(null)) => ({
   labels: labelsOf(t.id).map((l) => ({ id: l.id, name: l.name })), state: state(t), ...shelf(t, a), url: absolute(url("topic", t.id, t.title)),
 });
 export function postJson(p: Row, userId = 0) {
-  const reactions = db.all("SELECT type, COUNT(*) n, MAX(user_id = ?) mine FROM reactions WHERE post_id = ? GROUP BY type", userId, p.id);
+  const reactions = db.all("SELECT type, COUNT(*) n, MAX(CASE WHEN user_id = ? THEN 1 ELSE 0 END) mine FROM reactions WHERE post_id = ? GROUP BY type ORDER BY type", userId, p.id);
   const version = versionOf(p.id), stars = starsOf(p.id), list = filesJson(p.id);
   return {
     id: p.id, topic_id: p.topic_id, author: person(p.user_id, p.username), text: p.body, html: p.html, created_at: iso(p.created_at), edited_at: iso(p.edited_at),

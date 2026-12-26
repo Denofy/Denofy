@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -5,7 +6,6 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { Access } = await import("../src/access.ts");
@@ -33,14 +33,13 @@ function consistent() {
   for (const t of db.all("SELECT * FROM topics WHERE merged_into IS NULL")) {
     const p = db.all("SELECT id, user_id FROM posts WHERE topic_id = ? AND (deleted_at IS NULL OR id = ?) ORDER BY id", t.id, t.first_post_id);
     assert.deepEqual([t.first_post_id, t.last_post_id, t.reply_count, t.user_id], [p[0].id, p.at(-1)!.id, p.length - 1, p[0].user_id], t.title);
-    assert.equal(db.value("SELECT title FROM posts_fts WHERE rowid = ?", t.first_post_id), t.title);
+    assert.equal(db.value("SELECT title FROM post_search WHERE post_id = ?", t.first_post_id), t.title);
   }
   for (const n of db.all("SELECT * FROM nodes")) {
     assert.equal(n.topic_count, db.value("SELECT COUNT(*) FROM topics WHERE forum_id = ? AND deleted_at IS NULL", n.id));
     assert.equal(n.post_count, db.value("SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id WHERE t.forum_id = ? AND t.deleted_at IS NULL AND p.deleted_at IS NULL", n.id));
   }
   for (const u of db.all("SELECT * FROM users")) assert.equal(u.post_count, db.value("SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND p.deleted_at IS NULL AND t.deleted_at IS NULL", u.id), u.username);
-  assert.equal(db.all("PRAGMA foreign_key_check").length, 0);
 }
 
 before(async () => {

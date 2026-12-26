@@ -45,7 +45,7 @@ export function deviceName(agent: string): string {
   return browser && system ? `${browser} on ${system}` : browser ?? system ?? "";
 }
 /** The session's number, for telling devices apart. */
-export const sessionId = (token: string): number => db.value("SELECT rowid FROM sessions WHERE token_hash = ?", sha256(token)) ?? 0;
+export const sessionId = (token: string): number => db.value("SELECT id FROM sessions WHERE token_hash = ?", sha256(token)) ?? 0;
 
 /** Remembers the browser and tells the member if it is a new one. Returns the browser's token. */
 export function rememberDevice(u: Row, token: string, device: string): string {
@@ -119,7 +119,7 @@ export const isFree = (username: string, userId = 0) => !db.get("SELECT 1 FROM u
 export const checkAccount = (username: string, email: string) => checkName(username) || checkEmail(email);
 /** The account for what somebody typed at the login. Browsers may still have an earlier name saved. */
 export const byLogin = (name: string) => db.get("SELECT * FROM users WHERE username_key = ? OR email = ?", nameKey(name), name.toLowerCase())
-  ?? db.get("SELECT u.* FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL LIMIT 1", nameKey(name));
+  ?? db.get("SELECT u.* FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL ORDER BY o.id LIMIT 1", nameKey(name));
 
 /** Then the page /setup is open to whoever comes first. install.sh makes the account before the forum can be reached. */
 export const needsSetup = () => !db.get("SELECT 1 FROM users LIMIT 1");

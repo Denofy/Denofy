@@ -1,6 +1,7 @@
 /** Started by update.test.ts with an old database: updates it, opens pages and prints what it saw. */
 import { Browser, listen } from "./browser.ts";
 
+await (await import("../src/import/sqlite.ts")).moveOld();
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 await listen(server);

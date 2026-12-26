@@ -1,9 +1,9 @@
 /** Votes for answers in forums for questions. */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { config } = await import("../src/config.ts");

@@ -1,3 +1,4 @@
+import { another } from "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, pbkdf2Sync } from "node:crypto";
@@ -9,7 +10,7 @@ import { gzipSync } from "node:zlib";
 import { Browser, listen } from "./browser.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "denofy-test-"));
-Object.assign(process.env, { FORUM_DB: ":memory:", FILES_DIR: join(dir, "files") });
+Object.assign(process.env, { FILES_DIR: join(dir, "files") });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { importForum } = await import("../src/import/run.ts");
@@ -226,8 +227,8 @@ test("A broken dump changes nothing", async () => {
   await assert.rejects(importForum({ kind: "toString", file: "x" }), /Can't import/); assert.equal(count(), n);
 });
 
-test("The command line manages members and settings", () => {
-  const env = { ...process.env, FORUM_DB: join(dir, "cli.db"), BACKUP_DIR: join(dir, "backups") };
+test("The command line manages members and settings", async () => {
+  const env = { ...process.env, DATABASE_URL: await another(), BACKUP_DIR: join(dir, "backups") };
   const cli = (args: string[], input = "") => { try { return execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "src/cli.ts", ...args], { env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }); } catch (e: any) { return `FAILED ${e.stderr}`; } };
   assert.match(cli(["member:add", "Ada", "ada@x.example", "--group", "administrators"], PW), /Created Ada|no group/);
   const groups = db.all("SELECT name FROM groups WHERE id > 1 ORDER BY id").map((g) => g.name);

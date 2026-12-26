@@ -150,7 +150,7 @@ post("/groups/:id/leave", (c) => {
 });
 
 const JOINING: [string, string][] = [["closed", "Only administrators add members"], ["request", "Members can ask to join"], ["open", "Everyone can join"], ["auto", "Automatically, by the rules below"]];
-const groupOr404 = (c: Ctx) => { c.needAdmin(); const g = db.get("SELECT *, (is_staff OR areas <> '') is_staff FROM groups WHERE id = ?", c.id); if (!g || g.builtin) throw notFound("This group doesn't exist or can't be changed."); return g; };
+const groupOr404 = (c: Ctx) => { c.needAdmin(); const g = db.get("SELECT groups.*, CASE WHEN is_staff = 1 OR areas <> '' THEN 1 ELSE 0 END is_staff FROM groups WHERE id = ?", c.id); if (!g || g.builtin) throw notFound("This group doesn't exist or can't be changed."); return g; };
 get("/admin/groups/:id", (c) => {
   const g = groupOr404(c);
   const total: number = db.value("SELECT COUNT(*) FROM user_groups WHERE group_id = ?", g.id);
@@ -281,7 +281,7 @@ post("/admin/ranks", async (c) => {
   const rows = (await c.form()).text("ranks").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 50).map((l) => /^(\d{1,7})[\s:,-]+(.{1,40})$/.exec(l) ?? l);
   const wrong = rows.find((r) => typeof r === "string");
   if (wrong) throw new HttpError(422, tr`“${String(wrong).slice(0, 60)}” should be a number of posts and a title of up to 40 characters.`);
-  db.tx(() => { db.run("DELETE FROM ranks"); for (const r of rows as RegExpExecArray[]) db.run("INSERT OR REPLACE INTO ranks VALUES (?, ?)", Number(r[1]), r[2].trim()); });
+  db.tx(() => { db.run("DELETE FROM ranks"); for (const r of rows as RegExpExecArray[]) db.put("ranks", ["posts"], { posts: Number(r[1]), title: r[2].trim() }); });
   return c.redirect("/admin/badges", "Ranks saved.");
 });
 post("/member/:id/badge", async (c) => {

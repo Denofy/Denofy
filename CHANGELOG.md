@@ -8,6 +8,8 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **New**
 
+- **PostgreSQL, MySQL and MariaDB** instead of SQLite. Forums move by themselves at the first start, see “Please check”
+- **Backups fit every database**, so you can also change from one to another. They contain the tables of extensions, too
 - **A new look:** calm, light and roomy, with the menu at the top, a plain header and one row of tabs. Text, spacing and corners follow one scale on every page. Lists show the number of replies and the last post, long topics link to their last pages, and a green dot shows who is online. It fits phones, tablets and wide screens
 - **Two themes, in blue and green**, each light and dark: Standard, and Classic with a header in colour, the menu at the top and members beside their posts. **Admin → Themes** changes them with one click. Themes can bring colours of their own with `variants`
 - **On the spot:** reacting, voting, following and closing an announcement no longer load the page again. Questions before deleting are part of the page, and short messages appear at the bottom. Without JavaScript everything works as before
@@ -64,6 +66,10 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **Please check**
 
+- **The forum now needs a database server:** PostgreSQL 14, MySQL 8.0 or MariaDB 10.6, or anything later. Read [how the move works](docs/BACKUPS.md#from-sqlite-to-a-database-server) before you update. The installer can set up PostgreSQL. With Docker or by hand, set `DATABASE_URL` first
+- If you installed by hand, there are two packages now: run `npm ci --omit=peer --ignore-scripts` after every update
+- Extensions with SQL of their own: what only SQLite understands no longer works. The rules are in [docs/EXTENSIONS.md](docs/EXTENSIONS.md#tables-and-sql)
+- Scripts that copy `forum.db`: copy the folder `backups` instead
 - Visitors can now write a reply before they sign up. To turn that off: **Admin → Settings**
 - To allow videos in a forum whose list of file types you changed, add `mp4, webm` under **Admin → Settings**, and look at the size limits of your groups
 - Your privacy policy: it should name the cookies `look`, `folded` and `text`, and that failed logins are noted for 30 days. The template for new forums has the words

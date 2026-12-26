@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
@@ -5,7 +6,7 @@ import { FakeSmtp } from "./smtp-server.ts";
 
 const smtp = new FakeSmtp();
 await smtp.start();
-Object.assign(process.env, { FORUM_DB: ":memory:", SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, MAIL_FROM: "forum@forum.example", BASE_URL: "http://forum.example", TRUST_PROXY: "1" });
+Object.assign(process.env, { SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, MAIL_FROM: "forum@forum.example", BASE_URL: "http://forum.example", TRUST_PROXY: "1" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { flush } = await import("../src/mail.ts");
@@ -135,7 +136,7 @@ test("Reports: anonymous where the law allows it, and only for those who may see
   assert.equal(db.value("SELECT user_id FROM cases ORDER BY id DESC LIMIT 1"), null);
   assert.doesNotMatch((await anna.get(r.location)).text, /Secret|Some text/);
   // Moderators don't learn about it if they can't moderate there
-  db.run("INSERT OR REPLACE INTO permissions VALUES (?, 3, 0, 0, 0, 0)", hidden);
+  db.put("permissions", ["node_id", "group_id"], { node_id: hidden, group_id: 3, view: 0, topic: 0, reply: 0, moderate: 0 });
   assert.doesNotMatch((await mod.get("/mod")).text, new RegExp(`/post/${secret}`));
   assert.match((await admin.get("/mod")).text, new RegExp(`/post/${secret}`));
   assert.equal(postAt("http://forum.example/topic/999999"), null);

@@ -20,7 +20,7 @@ REPO=https://github.com/Soup-97/Denofy
 MIN_NODE=22.20.0
 NODE_LINE=latest-v24.x
 # What a forum consists of. tools/release.ts packs the same.
-FILES="package.json LICENSE CHANGELOG.md Dockerfile compose.yaml .dockerignore install.sh uninstall.sh docs/INSTALL.md docs/BACKUPS.md src public extensions languages themes server"
+FILES="package.json package-lock.json node_modules LICENSE CHANGELOG.md Dockerfile compose.yaml .dockerignore install.sh uninstall.sh docs/INSTALL.md docs/BACKUPS.md src public extensions languages themes server"
 # What Denofy brings along. Anything else in these folders is yours and moves to the folder "own".
 BUNDLED="extensions/copy-code extensions/info-box extensions/word-filter languages/de.json themes/classic themes/modern"
 # What earlier versions brought along. It is not yours and isn't kept either.
@@ -42,6 +42,8 @@ Usage: sudo sh install.sh [options]
   --no-caddy         You set up a web server yourself
   --mail-from ADDR   Sender of emails. The mail server comes from the variable SMTP_URL, because
                      everyone on this machine can read options: SMTP_URL='smtp://user:password@host:587'
+                     The same goes for the database. DATABASE_URL='postgres://user:password@host/name', or
+                     with mysql:// or mariadb://, uses one you have. Without it, PostgreSQL is installed here
   --docker           Use Docker, in the folder of this script or in ./denofy
   --dir FOLDER       With --docker: use this folder
   --from FOLDER      Install the source code in this folder instead of a release
@@ -86,6 +88,43 @@ ask_mail() {
   ask "Sender address" "forum@$domain"; mail_from=$answer
   scheme=smtp; [ "$mail_port" != 465 ] || scheme=smtps
   if [ -n "$mail_user" ]; then smtp="$scheme://$(encode "$mail_user"):$(encode "$secret")@$host:$mail_port"; else smtp="$scheme://$host:$mail_port"; fi
+}
+
+# The database. Its address can contain a password, so it is never an option.
+ask_database() {
+  [ -z "$database" ] || return 0
+  if [ "$yes" = 0 ]; then
+    say "The forum needs a database server: PostgreSQL, MySQL or MariaDB. This script can install PostgreSQL here, or you use one that you have." >&3
+    ask_secret "Address of your database, such as mysql://user:password@host/name. Empty: PostgreSQL on this server (nothing appears while you type)"
+    database=$answer
+  fi
+  [ -n "$database" ] || [ -z "$prefix" ] || die "Say where the database is, in the variable DATABASE_URL."
+}
+check_database() {
+  case $database in
+    *"
+"*) die "DATABASE_URL contains a line break." ;;
+    "" | postgres://* | postgresql://* | mysql://* | mariadb://*) ;;
+    *) die "DATABASE_URL must start with postgres://, mysql:// or mariadb://." ;;
+  esac
+}
+as_postgres() { (cd / && setpriv --reuid=postgres --regid=postgres --init-groups "$@"); }
+# The forum logs in through a socket of the system, which knows its user, so there is no password that could get lost.
+setup_postgres() {
+  step "Setting up PostgreSQL"
+  if ! id postgres >/dev/null 2>&1 || ! have psql; then
+    if have apt-get; then DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null 2>&1 || true; DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql >"$work/postgres.log" 2>&1 || true
+    elif have dnf; then dnf install -y -q postgresql-server >"$work/postgres.log" 2>&1 || true
+    fi
+    have psql || { tail -n 5 "$work/postgres.log" 2>/dev/null || true; die "PostgreSQL can't be installed from the packages of this system. Install it yourself and run this script again, or use another server with DATABASE_URL."; }
+  fi
+  if have postgresql-setup && [ ! -f /var/lib/pgsql/data/PG_VERSION ]; then postgresql-setup --initdb >/dev/null; fi
+  systemctl enable --now postgresql >/dev/null 2>&1 || true
+  i=0
+  until as_postgres psql -tAc "SELECT 1" >/dev/null 2>&1; do i=$((i + 1)); [ "$i" -lt 30 ] || die "PostgreSQL doesn't answer. Look at: journalctl -u postgresql"; sleep 1; done
+  [ "$(as_postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$user'")" = 1 ] || as_postgres createuser "$user"
+  [ "$(as_postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$user'")" = 1 ] || as_postgres createdb -O "$user" -E UTF8 -T template0 "$user"
+  database="postgres://$user@/$user?host=/var/run/postgresql"
 }
 
 # The first account administers the forum, and whoever comes first gets it. So it is made before the forum can be reached.
@@ -139,6 +178,7 @@ get_address() {
   url="https://$domain"
 }
 check_values() {
+  check_database
   case "$smtp$mail_from" in *"
 "*) die "The mail settings contain a line break." ;; esac
   if [ -n "$smtp" ]; then
@@ -238,9 +278,21 @@ Get the source code and start the script from there:
 
 # ---------- Files ----------
 
+get_packages() { # What talks to the databases, for source code from git
+  packages=$source/node_modules
+  if [ -d "$packages/pg" ] && [ -d "$packages/mysql2" ]; then return; fi
+  step "Getting the packages for the databases from npmjs.org"
+  mkdir "$work/packages"
+  "$node_path" --disable-warning=ExperimentalWarning "$source/server/packages.ts" "$source" "$work/packages" || die "Without them, the forum can't use a database."
+  packages=$work/packages/node_modules
+}
 copy_program() { # copy_program <from> <to>: only what belongs to the program
   mkdir -p "$2/docs"
+  # With Docker, the image gets them itself
+  if [ "$docker" = 0 ]; then cp -R "${packages:-$1/node_modules}" "$2/node_modules"; fi
+  rm -rf "$2/node_modules/@types" "$2/node_modules/undici-types" "$2/node_modules/.bin" "$2/node_modules/.package-lock.json"
   for f in $FILES; do
+    [ "$f" != node_modules ] || continue
     [ -e "$1/$f" ] || die "$1/$f is missing."
     case $f in extensions | themes | languages) mkdir -p "$2/$f" ;; *) cp -R "$1/$f" "$2/$f" ;; esac
   done
@@ -268,7 +320,7 @@ write_units() {
 # Written by install.sh. To change something, use: systemctl edit denofy
 [Unit]
 Description=Denofy
-After=network.target
+After=network.target postgresql.service mysql.service mariadb.service
 
 [Service]
 User=$user
@@ -427,15 +479,21 @@ install_server() {
     keep_env=1
     url=$(setting BASE_URL); port=$(setting PORT); port=${port:-8000}
     domain=$(printf %s "$url" | sed 's,^https*://,,; s,[:/].*$,,')
-    db=$(setting FORUM_DB)
-    [ -n "$db" ] || die "$envfile has no FORUM_DB, so the database would be inside the program and lost with the next update. Move it to $data and add FORUM_DB=$data/forum.db."
-    case $db in "$app"/*) die "The database is in $app, together with the program. Stop the forum, move the folder of the database to $data and change FORUM_DB in $envfile." ;; esac
-    data=$(dirname "$db")
+    # Forums from the time of SQLite have FORUM_DB, a file in the folder of the data
+    dir_now=$(setting DATA_DIR); old_db=$(setting FORUM_DB)
+    old_file=${old_db:-$dir_now/forum.db}
+    [ -n "$dir_now" ] || [ -z "$old_db" ] || dir_now=$(dirname "$old_db")
+    [ -n "$dir_now" ] || die "$envfile has no DATA_DIR, so uploads and backups would be inside the program and lost with the next update. Move them to $data and add DATA_DIR=$data."
+    case $dir_now in "$app" | "$app"/*) die "The data is in $app, together with the program. Stop the forum, move it to $data and change DATA_DIR or FORUM_DB in $envfile." ;; esac
+    data=$dir_now
+    has_database=$(setting DATABASE_URL)
+    [ -n "$has_database" ] || ask_database
     for v in FILES_DIR BACKUP_DIR; do case $(setting $v) in /*) more="$more $(setting $v)" ;; esac; done
     [ -n "$caddy" ] || caddy=0
   else
-    keep_env=0
+    keep_env=0; has_database=; old_file=$data/forum.db
     get_address
+    ask_database
     [ -n "$smtp" ] || [ "$yes" = 1 ] || ask_mail
     if busy "$port"; then
       [ "$port_given" = 0 ] || die "Something else uses port $port already."
@@ -464,6 +522,8 @@ $([ -z "$installed" ] || echo "  - replace version $installed. A backup comes fi
 $([ -z "$by_hand" ] || echo "  - move the forum that was installed by hand from $app to $app-by-hand. It stays there until you delete it")
   - $(if id "$user" >/dev/null 2>&1; then echo "use the user $user"; else echo "create the user $user, who can't log in"; fi)
   - $([ "$keep_env" = 1 ] && echo "keep the settings in $envfile and the data in $data" || echo "write the settings to $envfile, only for root to read, and keep the data in $data")
+$([ -n "$has_database" ] || { [ -n "$database" ] && echo "  - keep accounts and posts in the database from DATABASE_URL" || echo "  - install PostgreSQL from the packages of this system, unless it is there, and create the database $user in it"; })
+$([ -n "$has_database" ] || [ ! -f "$old_file" ] || echo "  - move the forum from $old_file to the database. The file stays as it is")
   - ask for your account, if the forum has none
   - start the services denofy and denofy-update, and add the command $command
 $([ "$caddy" = 0 ] || { have caddy && echo "  - add $domain to the settings of Caddy, which is installed already" || echo "  - install Caddy from the packages of this system, for $domain"; })
@@ -504,13 +564,16 @@ PLAN
     chown "0:$gid" "$shared" "$shared/inbox"
     if [ "$data" = "$prefix/var/lib/denofy" ]; then
       # Data from before, whose user was removed and has another number now
-      if [ -f "$data/forum.db" ] && [ "$(stat -c %u "$data/forum.db")" != "$uid" ]; then chown -Rh "$uid:$gid" "$data"; else chown -h "$uid:$gid" "$data"; fi
+      # shellcheck disable=SC2012 # one name is enough
+      some=$data/$(ls -A "$data" | head -n 1)
+      if [ "$some" != "$data/" ] && [ "$(stat -c %u "$some")" != "$uid" ]; then chown -Rh "$uid:$gid" "$data"; else chown -h "$uid:$gid" "$data"; fi
     fi
   fi
   [ "$data" != "$prefix/var/lib/denofy" ] || chmod 700 "$data"
   chmod 750 "$shared"; chmod 770 "$shared/inbox"
   mkdir -p "$own/extensions" "$own/themes" "$own/languages"
   [ -L "$own/src" ] || ln -s ../current/src "$own/src" # extensions import from ../../src
+  [ -n "$has_database$database" ] || setup_postgres
   if [ "$keep_env" = 0 ]; then
     (
       umask 077
@@ -521,11 +584,15 @@ PLAN
         echo "PORT=$port"
         [ "$caddy" = 1 ] || [ "${url#https}" != "$url" ] || echo "HOST=0.0.0.0"
         [ "${url#https}" = "$url" ] || echo "TRUST_PROXY=1"
-        echo "FORUM_DB=$(quoted "$data/forum.db")"
+        echo "DATABASE_URL=$(quoted "$database")"
+        echo "DATA_DIR=$(quoted "$data")"
         if [ -n "$smtp" ]; then echo "SMTP_URL=$(quoted "$smtp")"; echo "MAIL_FROM=$(quoted "$mail_from")"; else echo "#SMTP_URL=\"smtp://user:password@mail.example.org:587\""; echo "#MAIL_FROM=\"forum@$domain\""; fi
         for v in RELEASES_URL RELEASE_KEY PRIVATE_NETWORK NODE_MIRROR; do eval "x=\${$v:-}"; [ -z "$x" ] || echo "$v=$(quoted "$x")"; done
       } > "$envfile.new"
     )
+    mv "$envfile.new" "$envfile"
+  elif [ -z "$has_database" ]; then
+    (umask 077; { cat "$envfile"; printf '\nDATABASE_URL=%s\n' "$(quoted "$database")"; } > "$envfile.new")
     mv "$envfile.new" "$envfile"
   fi
   chmod 600 "$envfile"
@@ -537,6 +604,7 @@ JSON
   if [ -z "$source" ] && [ -z "$installed" ]; then fetch_release "$node_path"; fi
   if [ -n "$source" ]; then
     copy_own "$source"
+    get_packages
     rm -rf "$app/releases/.new-local"
     copy_program "$source" "$app/releases/.new-local"
   fi
@@ -563,6 +631,8 @@ JSON
     mv "$app/releases/.new-local" "$app/releases/$version"
     ln -sfn "../../node/$node_name" "$app/releases/$version/node"
     ln -sfn "releases/$version" "$app/current"
+    # A forum from the time of SQLite moves first, so that its accounts are there
+    "$app/current/node/bin/node" --disable-warning=ExperimentalWarning "$app/current/server/run.ts" src/move-old.ts || die "See above. After repairing it, run this script again, nothing is lost."
     if no_account; then step "Your account"; make_account || true; fi
     systemctl enable denofy denofy-update.service denofy-update.path >/dev/null 2>&1
     systemctl restart denofy
@@ -587,6 +657,12 @@ existing() { d=$1; while [ ! -d "$d" ]; do d=$(dirname "$d"); done; printf %s "$
 
 # ---------- With Docker ----------
 
+# The password of the database, which only the containers know. compose.yaml doesn't work without it.
+database_env() {
+  [ -f "$dir/.env" ] || return 0
+  if ! grep -q '^DB_PASSWORD=' "$dir/.env"; then (umask 077; printf '\nDB_PASSWORD=%s\n' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" >> "$dir/.env"); fi
+  if [ -n "$database" ] && ! grep -q '^DATABASE_URL=' "$dir/.env"; then (umask 077; printf "DATABASE_URL='%s'\n" "$database" >> "$dir/.env"); fi
+}
 install_docker() {
   have docker || die "Docker is missing. See https://docs.docker.com/engine/install/"
   docker compose version >/dev/null 2>&1 || die "Docker needs the Compose plugin. See https://docs.docker.com/compose/install/linux/"
@@ -603,7 +679,7 @@ install_docker() {
     [ -n "$smtp" ] || [ "$yes" = 1 ] || ask_mail
   fi
   check_values
-  case "$smtp$mail_from" in *"'"*) die "Write the ' in SMTP_URL as %27." ;; esac
+  case "$smtp$mail_from$database" in *"'"*) die "Write the ' in SMTP_URL and DATABASE_URL as %27." ;; esac
   sed '/^$/d; s/^~$//' <<PLAN
 ~
 This will happen:
@@ -612,7 +688,7 @@ This will happen:
   - $([ -f "$dir/.env" ] && echo "keep the settings in $dir/.env" || echo "write the settings to $dir/.env")
 $([ "$present" = 0 ] || echo "  - make a backup, if the forum is running")
   - ask for your account, if the forum has none
-  - build the image and start the forum and Caddy, which needs the ports 80 and 443
+  - build the image and start the forum, $([ -n "$database" ] || echo "PostgreSQL ")and Caddy, which needs the ports 80 and 443
 PLAN
   [ "$yes" = 1 ] || agree "Go ahead?" yes || die "Nothing was changed."
   umask 022
@@ -629,6 +705,7 @@ PLAN
     was=$(version_of "$dir")
     if [ -n "$was" ] && ! at_least "$version" "$was"; then die "$dir has version $was, which is newer than the release $version."; fi
   fi
+  database_env
   if [ "$present" = 1 ] && [ -n "$(cd "$dir" && docker compose ps -q forum 2>/dev/null)" ]; then
     step "Making a backup"
     (cd "$dir" && docker compose exec -T forum node src/make-backup.ts) || die "The backup failed, so nothing was changed."
@@ -637,7 +714,7 @@ PLAN
     copy_own "$source"
     [ "$present" = 0 ] || copy_own "$dir"
     copy_program "$source" "$work/new"
-    for f in $FILES; do rm -rf "${dir:?}/$f"; mkdir -p "$dir/$(dirname "$f")"; mv "$work/new/$f" "$dir/$f"; done
+    for f in $FILES; do [ -e "$work/new/$f" ] || continue; rm -rf "${dir:?}/$f"; mkdir -p "$dir/$(dirname "$f")"; mv "$work/new/$f" "$dir/$f"; done
   fi
   if [ ! -f "$dir/.env" ]; then
     (
@@ -645,6 +722,7 @@ PLAN
       { echo "DOMAIN=$domain"; [ -z "$smtp" ] || { echo "SMTP_URL='$smtp'"; echo "MAIL_FROM='$mail_from'"; }; } > "$dir/.env"
     )
   fi
+  database_env
   step "Building and starting. The first time, this takes a few minutes"
   cd "$dir"
   forum() { docker compose exec -T forum node --disable-warning=ExperimentalWarning src/cli.ts "$@"; }
@@ -664,7 +742,7 @@ PLAN
 }
 
 main() {
-  domain=; url=; port=8000; port_given=0; caddy=; mail_from=${MAIL_FROM:-}; smtp=${SMTP_URL:-}; docker=0; dir=; source=; release=0; yes=0; prefix=; user=denofy; node_given=; node_name=; node_path=
+  domain=; url=; port=8000; port_given=0; caddy=; mail_from=${MAIL_FROM:-}; smtp=${SMTP_URL:-}; docker=0; database=${DATABASE_URL:-}; packages=; dir=; source=; release=0; yes=0; prefix=; user=denofy; node_given=; node_name=; node_path=
   while [ $# -gt 0 ]; do
     case $1 in
       --domain | --url | --port | --mail-from | --dir | --from | --prefix | --user | --node) [ $# -gt 1 ] || die "$1 needs a value." ;;

@@ -74,7 +74,7 @@ export async function readNow(id: number, now = Date.now()): Promise<number> {
     let made = 0, more = false;
     if (got.feed) inLanguage(settings().language, () => {
       const known = (e: Entry) => e.keys.some((k) => db.get("SELECT 1 FROM feed_entries WHERE feed_id = ? AND hash = ?", id, k));
-      const note = (e: Entry, topic: number | null) => { for (const k of e.keys) db.run("INSERT INTO feed_entries VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET seen_at = ?4, topic_id = COALESCE(topic_id, ?3)", id, k, topic, now); };
+      const note = (e: Entry, topic: number | null) => { for (const k of e.keys) db.run("INSERT INTO feed_entries VALUES (?1, ?2, ?3, ?4) ON CONFLICT (feed_id, hash) DO UPDATE SET seen_at = ?4, topic_id = COALESCE(feed_entries.topic_id, ?3)", id, k, topic, now); };
       const fresh: Entry[] = [], here = new Set<string>();
       for (const e of got.feed!.entries) {
         const twice = e.keys.some((k) => here.has(k));

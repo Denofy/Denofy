@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -5,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, listen } from "./browser.ts";
 
-Object.assign(process.env, { FORUM_DB: ":memory:", FORUM_FILES: mkdtempSync(join(tmpdir(), "denofy-admin-")) });
+Object.assign(process.env, { FORUM_FILES: mkdtempSync(join(tmpdir(), "denofy-admin-")) });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
@@ -68,9 +69,9 @@ test("The administration asks for the password, and what was sent isn't lost", a
 test("It stays open with activity and closes without", async () => {
   const b = new Browser(); b.confirms = false;
   await b.post("/login", { name: "Boss", password: PW }); await b.post("/admin/confirm", { current: PW });
-  const row: number = db.value("SELECT MAX(rowid) FROM sessions"), at = (min: number) => db.run("UPDATE sessions SET admin_at = ? WHERE rowid = ?", Date.now() - min * 60_000, row);
+  const row: number = db.value("SELECT MAX(id) FROM sessions"), at = (min: number) => db.run("UPDATE sessions SET admin_at = ? WHERE id = ?", Date.now() - min * 60_000, row);
   at(50); assert.equal((await b.get("/admin")).status, 200);
-  assert.ok(db.value("SELECT admin_at FROM sessions WHERE rowid = ?", row) > Date.now() - 60_000, "renewed");
+  assert.ok(db.value("SELECT admin_at FROM sessions WHERE id = ?", row) > Date.now() - 60_000, "renewed");
   at(61); assert.equal((await b.get("/admin")).status, 303);
   assert.equal((await b.send("POST", "/admin/style/logo", Buffer.from("x"), { accept: "application/json" })).status, 403);
   assert.equal((await b.get("/")).status, 200, "the forum itself doesn't ask");
@@ -80,14 +81,14 @@ test("Who has no password logs in again, and members don't even see the question
   await b.post("/login", { name: "Boss", password: PW });
   db.run("UPDATE users SET no_password = 1 WHERE id = 1");
   assert.equal((await b.get("/admin")).status, 200, "a fresh login is enough");
-  const row: number = db.value("SELECT MAX(rowid) FROM sessions");
-  db.run("UPDATE sessions SET admin_at = NULL, created_at = ? WHERE rowid = ?", Date.now() - 3600_000, row);
+  const row: number = db.value("SELECT MAX(id) FROM sessions");
+  db.run("UPDATE sessions SET admin_at = NULL, created_at = ? WHERE id = ?", Date.now() - 3600_000, row);
   assert.match((await b.get((await b.get("/admin/groups")).location)).text, /action="\/admin\/confirm\/again"/);
   assert.equal((await b.post("/admin/confirm", {})).status, 422);
   assert.match((await b.post("/admin/labels", { name: "Lost" })).text, /wasn't saved/);
   const out = await b.post("/admin/confirm/again", { next: "/admin/groups" });
   assert.equal(out.location, `/login?next=${encodeURIComponent("/admin/groups")}`);
-  assert.equal(db.get("SELECT 1 FROM sessions WHERE rowid = ?", row), undefined);
+  assert.equal(db.get("SELECT 1 FROM sessions WHERE id = ?", row), undefined);
   db.run("UPDATE users SET no_password = 0 WHERE id = 1");
   assert.equal((await anna.get("/admin/confirm")).status, 403);
   assert.equal((await anna.get("/admin")).status, 403);
@@ -161,7 +162,7 @@ test("The guide after the setup", async () => {
   assert.equal(settings().guide, "done");
   assert.doesNotMatch((await boss.get("/admin")).text, /Continue with the first steps/);
   assert.equal((await boss.get("/admin/start")).status, 200, "still there");
-  db.run("DELETE FROM nodes WHERE id > ?", team);
+  for (const n of db.all("SELECT id FROM nodes WHERE id > ? ORDER BY id DESC", team)) db.run("DELETE FROM nodes WHERE id = ?", n.id);
 });
 
 /* ---------- Limited administrators ---------- */
@@ -284,7 +285,7 @@ test("Two-factor login counts for limited administrators, too", async () => {
 
 /* ---------- Finer rights ---------- */
 
-const only = (rights: Record<string, number>, node: number | null = null, g = 2) => { db.run("DELETE FROM fine_rights"); for (const [k, v] of Object.entries(rights)) db.run("INSERT INTO fine_rights VALUES (?, ?, ?, ?)", g, node, k, v); };
+const only = (rights: Record<string, number>, node: number | null = null, g = 2) => { db.run("DELETE FROM fine_rights"); for (const [k, v] of Object.entries(rights)) db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (?, ?, ?, ?)", g, node, k, v); };
 test("Finer rights hold in the pages, the API and wherever else something is written", async () => {
   const t = F.createTopic(open, uid("Ben"), "Shelves", "How do you build them?", { poll: { question: "Which?", options: ["Oak", "Pine"], multi: false, days: 0 } }), first = topic(t).first_post_id;
   const mine = F.createReply(topic(t), uid("Anna"), "Mine", false), option = String(db.value("SELECT MIN(id) FROM poll_options WHERE topic_id = ?", t));
@@ -342,14 +343,14 @@ test("A forum, further groups and the time for changes", async () => {
   await boss.post("/admin/groups", { name: "Friends" }); const g = group("Friends"); db.run("DELETE FROM fine_rights WHERE group_id = ?", g);
   db.run("INSERT INTO user_groups VALUES (?, ?, 0, 1)", uid("Anna"), g);
   assert.equal(access("Anna").fine("react", open), false, "nothing set in the further group");
-  db.run("INSERT INTO fine_rights VALUES (?, NULL, 'react', 1)", g);
+  db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (?, NULL, 'react', 1)", g);
   assert.equal(access("Anna").fine("react", open), true);
   only({ minutes: 60 });
   db.run("UPDATE posts SET created_at = ? WHERE id = ?", Date.now() - 30 * 60_000, p); assert.equal(await edit(), 200);
   db.run("UPDATE posts SET created_at = ? WHERE id = ?", Date.now() - 90 * 60_000, p); assert.equal(await edit(), 403);
-  db.run("INSERT INTO fine_rights VALUES (?, ?, 'minutes', 0)", 2, open); assert.equal(await edit(), 200, "always in this forum");
+  db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (?, ?, 'minutes', 0)", 2, open); assert.equal(await edit(), 200, "always in this forum");
   only({}); saveSettings({ editMinutes: "15" }); assert.equal(await edit(), 403, "the setting for everybody");
-  db.run("INSERT INTO fine_rights VALUES (?, NULL, 'minutes', 0)", g); assert.equal(await edit(), 200, "the best of all groups");
+  db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (?, NULL, 'minutes', 0)", g); assert.equal(await edit(), 200, "the best of all groups");
   saveSettings({ editMinutes: "0" }); only({});
   await boss.post(`/admin/groups/${g}/members`, { name: "Anna", action: "remove" });
 });
@@ -364,7 +365,7 @@ test("Scheduled topics follow the rights at the time they appear", () => {
 test("Finer rights are set on the pages", async () => {
   await boss.post("/admin/groups/2/rights", { react: "0", minutes: "15" });
   await boss.post(`/admin/forums/${open}/rights`, { "2-react": "1", "3-poll": "0" });
-  assert.deepEqual(db.all("SELECT group_id, node_id, name, value FROM fine_rights ORDER BY name, node_id").map((r) => Object.values(r).join()), ["2,,minutes,15", `3,${open},poll,0`, "2,,react,0", `2,${open},react,1`]);
+  assert.deepEqual(db.all("SELECT group_id, node_id, name, value FROM fine_rights ORDER BY name, COALESCE(node_id, 0)").map((r) => Object.values(r).join()), ["2,,minutes,15", `3,${open},poll,0`, "2,,react,0", `2,${open},react,1`]);
   assert.equal((await boss.get(`/admin/forums/${open}/rights`)).location, `/admin/permissions?place=${open}&who=2`);
   assert.match((await boss.get(`/admin/permissions?place=${open}&who=2`)).text, /name="2-react" value="1" checked/);
   await boss.post("/admin/groups/2/rights", { react: "", minutes: "" }); await boss.post(`/admin/forums/${open}/rights`, { "2-react": "", "3-poll": "" });

@@ -18,11 +18,11 @@ export const report = (kind: Kind, ref: number, userId: number, authorId: number
   db.run("INSERT OR IGNORE INTO other_reports (kind, ref, user_id, author_id, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)", kind, ref, userId, authorId, reason, Date.now()).changes > 0;
 export const hasReported = (kind: Kind, ref: number, userId: number) => !!db.get("SELECT 1 FROM other_reports WHERE kind = ? AND ref = ? AND user_id = ?", kind, ref, userId);
 
-const where = (a: Access) => `r.handled_at IS NULL AND ${a.team("cases") ? `r.author_id <> ${Number(a.user!.id)} AND NOT EXISTS (SELECT 1 FROM other_reports o WHERE o.kind = r.kind AND o.ref = r.ref AND o.user_id = ${Number(a.user!.id)})` : "0"}`;
+const where = (a: Access) => `r.handled_at IS NULL AND ${a.team("cases") ? `r.author_id <> ${Number(a.user!.id)} AND NOT EXISTS (SELECT 1 FROM other_reports o WHERE o.kind = r.kind AND o.ref = r.ref AND o.user_id = ${Number(a.user!.id)})` : "1 = 0"}`;
 export const open = (a: Access): Row[] => db.all(
   `SELECT r.*, u.username reporter, w.username author, m.html, m.created_at written_at FROM other_reports r JOIN users u ON u.id = r.user_id JOIN users w ON w.id = r.author_id
    LEFT JOIN messages m ON r.kind = 'message' AND m.id = r.ref WHERE ${where(a)} ORDER BY r.id LIMIT 100`);
-export const openCount = (a: Access): number => db.value(`SELECT COUNT(*) FROM (SELECT DISTINCT r.kind, r.ref FROM other_reports r WHERE ${where(a)})`);
+export const openCount = (a: Access): number => db.value(`SELECT COUNT(*) FROM (SELECT DISTINCT r.kind, r.ref FROM other_reports r WHERE ${where(a)}) x`);
 export const find = (a: Access, id: number): Row | undefined => db.get(`SELECT r.* FROM other_reports r WHERE r.id = ? AND ${where(a)}`, id);
 /** Files in a message can be looked at while it is reported. */
 export const showsMessage = (a: Access, messageId: number): boolean => a.team("cases") && !!db.get(`SELECT 1 FROM other_reports r WHERE r.kind = 'message' AND r.ref = ? AND ${where(a)}`, messageId);

@@ -82,7 +82,7 @@ export function saveExtras(topicId: number, x: { summary?: string; values?: Valu
   for (const f of fields) {
     const v = x.values[f.id];
     if (!v) db.run("DELETE FROM data_values WHERE topic_id = ? AND field_id = ?", topicId, f.id);
-    else db.run("INSERT OR REPLACE INTO data_values VALUES (?, ?, ?, ?)", topicId, f.id, f.type === "text" || f.type === "long" ? filterText(v) : v, f.type === "number" ? Number(v) : f.type === "date" ? Date.parse(v) : null);
+    else db.put("data_values", ["topic_id", "field_id"], { topic_id: topicId, field_id: f.id, value: f.type === "text" || f.type === "long" ? filterText(v) : v, number: f.type === "number" ? Number(v) : f.type === "date" ? Date.parse(v) : null });
   }
 }
 
@@ -100,12 +100,12 @@ export function filterSql(fields: DataField[], f: Filter): { where: string; valu
 }
 /** `sort` is new, title, votes, or a field: 7 upwards, -7 downwards. Entries without a value come last. */
 export function orderSql(fields: DataField[], sort: string): string {
-  if (sort === "title") return "t.title COLLATE NOCASE, t.id";
+  if (sort === "title") return "LOWER(t.title), t.id";
   if (sort === "votes") return "t.vote_count DESC, t.id DESC";
   const f = fields.find((x) => String(x.id) === sort.replace("-", "") && x.type !== "long");
   if (!f) return "t.pinned DESC, t.id DESC";
   const v = `(SELECT ${f.type === "number" || f.type === "date" ? "v.number" : "v.value"} FROM data_values v WHERE v.topic_id = t.id AND v.field_id = ${Number(f.id)})`;
-  return `${v} IS NULL, ${v} COLLATE NOCASE ${sort.startsWith("-") ? "DESC" : "ASC"}, t.id DESC`;
+  return `${v} IS NULL, ${f.type === "number" || f.type === "date" ? v : `LOWER(${v})`} ${sort.startsWith("-") ? "DESC" : "ASC"}, t.id DESC`;
 }
 /** Who writes in these blogs, those with the latest entry first. */
 export const writers = (nodeId: number, limit = 12): Row[] => db.all(

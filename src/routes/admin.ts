@@ -231,7 +231,7 @@ post("/admin/forums/:id/delete", (c) => {
 
 const memberOr404 = (c: Ctx) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound(); return u; };
 const SORTS: Record<string, [string, string]> = { new: ["Newest first", "u.id DESC"], name: ["By name", "u.username_key"], posts: ["Most posts", "u.post_count DESC, u.id"], seen: ["Last seen", "u.last_seen_at DESC, u.id"] };
-const STATES: Record<string, [string, string]> = { "": ["Everyone", "1"], banned: ["Banned", "u.banned_at IS NOT NULL AND (u.banned_until IS NULL OR u.banned_until > :now)"], open: ["Email not confirmed", "u.email_verified_at IS NULL"],
+const STATES: Record<string, [string, string]> = { "": ["Everyone", "1 = 1"], banned: ["Banned", "u.banned_at IS NOT NULL AND (u.banned_until IS NULL OR u.banned_until > :now)"], open: ["Email not confirmed", "u.email_verified_at IS NULL"],
   twofactor: ["With two-factor login", "u.totp_at IS NOT NULL"], quiet: ["Never wrote", "u.post_count = 0"], team: ["Team", "g.is_staff = 1"] };
 const banned = (u: Row) => !!u.banned_at && (!u.banned_until || u.banned_until > Date.now());
 const stateTags = (u: Row) => html`${banned(u) && html`<span class="tag bad">Banned</span>`}${mailEnabled && !u.email_verified_at && html`<span class="tag">Not confirmed</span>`}`;
@@ -262,7 +262,7 @@ function memberPage(c: Ctx, error = "") {
 function memberSheet(c: Ctx, u: Row, link = ""): Raw {
   const may = mayChangeMember(c.access, u), me = u.id === c.user!.id, g = db.get("SELECT * FROM groups WHERE id = ?", u.group_id)!;
   const given = db.all("SELECT * FROM groups WHERE id <> ? ORDER BY id", GUEST).filter((x) => !hasMore(c.access, x)), profile = url("member", u.id, u.username);
-  const more = db.all("SELECT g.name FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ?", u.id), warnings: number = db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND kind = 'warning' AND withdrawn_at IS NULL", u.id);
+  const more = db.all("SELECT g.name FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ? ORDER BY g.id", u.id), warnings: number = db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND kind = 'warning' AND withdrawn_at IS NULL", u.id);
   const exceptions: number = db.value("SELECT COUNT(*) FROM member_rights WHERE user_id = ?", u.id);
   const inviter = u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   const facts: [string, unknown][] = [[tr("Email"), html`${u.email}${mailEnabled && html` <span class="hint">(${u.email_verified_at ? tr("confirmed") : tr("not confirmed")})</span>`}`], [tr("Joined"), when(u.created_at)], [tr("Last seen"), u.last_seen_at ? when(u.last_seen_at) : "–"],
@@ -403,7 +403,7 @@ post("/admin/groups", async (c) => {
   const id = db.run("INSERT INTO groups (name, is_staff) VALUES (?, ?)", name, f.has("staff") ? 1 : 0).id;
   // Without stored rights a group would see every forum, so it starts with those of members, or for the team with those of moderators.
   db.run("INSERT INTO permissions SELECT node_id, ?, view, topic, reply, moderate FROM permissions WHERE group_id = ?", id, from);
-  db.run("INSERT INTO fine_rights SELECT ?, node_id, name, value FROM fine_rights WHERE group_id = ?", id, from);
+  db.run("INSERT INTO fine_rights (group_id, node_id, name, value) SELECT ?, node_id, name, value FROM fine_rights WHERE group_id = ?", id, from);
   if (from === MEMBER) {
     db.run("UPDATE permissions SET moderate = 0 WHERE group_id = ? AND moderate > 0", id);
     for (const r of db.all("SELECT node_id, name FROM fine_rights WHERE group_id = ? AND value > 0", id)) if (isPower(r.name)) AR.setValue(id, r.node_id ?? 0, r.name as AnyRight, undefined);

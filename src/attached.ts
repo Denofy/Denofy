@@ -84,9 +84,10 @@ export const starsOf = (postId: number): number | undefined => db.value("SELECT 
 /** The review somebody wrote for this download, if it is still there. */
 export const reviewBy = (topicId: number, userId: number): Row | undefined => db.get("SELECT p.id, r.stars FROM posts p JOIN ratings r ON r.post_id = p.id WHERE p.topic_id = ? AND p.user_id = ? AND (p.deleted_at IS NULL OR p.pending > 0) ORDER BY p.id DESC LIMIT 1", topicId, userId);
 /** After merging topics somebody can have two, or one for their own work: per person only the latest counts, and none by the author. Needs the topic `t`. */
-const VALID = "(SELECT MAX(p.id), r.stars FROM posts p JOIN ratings r ON r.post_id = p.id WHERE p.topic_id = t.id AND p.user_id <> t.user_id AND p.deleted_at IS NULL GROUP BY p.user_id)";
+const VALID = `posts p JOIN ratings r ON r.post_id = p.id WHERE p.topic_id = t.id AND p.user_id <> t.user_id AND p.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM posts later JOIN ratings lr ON lr.post_id = later.id WHERE later.topic_id = t.id AND later.user_id = p.user_id AND later.deleted_at IS NULL AND later.id > p.id)`;
 export function ratingOf(topicId: number): { count: number; average: number; spread: number[] } {
-  const all: number[] = JSON.parse(db.value(`SELECT (SELECT json_group_array(stars) FROM ${VALID}) FROM topics t WHERE t.id = ?`, topicId) ?? "[]"), spread = [1, 2, 3, 4, 5].map((n) => all.filter((s) => s === n).length);
+  const all = db.all(`SELECT r.stars FROM topics t CROSS JOIN ${VALID} AND t.id = ?`, topicId).map((r) => r.stars as number), spread = [1, 2, 3, 4, 5].map((n) => all.filter((s) => s === n).length);
   return { count: all.length, average: all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0, spread };
 }
 
@@ -95,9 +96,9 @@ export function ratingOf(topicId: number): { count: number; average: number; spr
 /** One perfect rating doesn't beat fifty good ones: everybody starts with three average votes. */
 const ORDERS: Record<string, string> = {
   updated: "(SELECT MAX(v.post_id) FROM versions v JOIN posts p ON p.id = v.post_id WHERE p.topic_id = t.id AND p.deleted_at IS NULL) DESC",
-  rating: `(SELECT (COALESCE(SUM(stars), 0) + 10.5) / (COUNT(*) + 3) FROM ${VALID}) DESC`,
+  rating: `(SELECT (COALESCE(SUM(r.stars), 0) + 10.5) / (COUNT(*) + 3) FROM ${VALID}) DESC`,
   downloads: "(SELECT COALESCE(SUM(v.clicks), 0) + COALESCE(SUM((SELECT SUM(a.downloads) FROM attachments a WHERE a.post_id = v.post_id)), 0) FROM versions v JOIN posts p ON p.id = v.post_id WHERE p.topic_id = t.id AND p.deleted_at IS NULL) DESC",
-  title: "t.title COLLATE NOCASE",
+  title: "LOWER(t.title)",
 };
 export const sortsOf = (kind: string): [string, string][] => kind === "downloads" ? [["", tr("Latest update")], ["rating", tr("Best rated")], ["downloads", tr("Most downloads")], ["title", tr("By name")]] : [];
 export const orderOf = (kind: string, sort: string): string => kind !== "downloads" ? "" : sort && sort !== "updated" && Object.hasOwn(ORDERS, sort) ? `${ORDERS[sort]}, t.id DESC` : `t.pinned DESC, ${ORDERS.updated}, t.id DESC`;

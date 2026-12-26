@@ -30,7 +30,7 @@ export function setValue(groupId: number, place: number, name: Name, value: numb
   if (place && isRight(name)) {
     const now = { ...db.get("SELECT * FROM permissions WHERE group_id = ? AND node_id = ?", groupId, place), [name]: value ?? null }, row = BASE.map((r) => now[r] ?? null);
     if (row.every((x) => x === null)) db.run("DELETE FROM permissions WHERE group_id = ? AND node_id = ?", groupId, place);
-    else db.run("INSERT OR REPLACE INTO permissions (node_id, group_id, view, topic, reply, moderate) VALUES (?, ?, ?, ?, ?, ?)", place, groupId, ...row);
+    else db.put("permissions", ["node_id", "group_id"], { node_id: place, group_id: groupId, ...Object.fromEntries(BASE.map((r, i) => [r, row[i]])) });
     return;
   }
   db.run("DELETE FROM fine_rights WHERE group_id = ? AND COALESCE(node_id, 0) = ? AND name = ?", groupId, place, name);
@@ -44,7 +44,7 @@ export function setException(userId: number, place: number, name: AnyRight, valu
 /** Members with exceptions in one place, with what is set for them. */
 export function exceptionsAt(place: number): { id: number; username: string; list: [AnyRight, number][] }[] {
   const all = new Map<number, { id: number; username: string; list: [AnyRight, number][] }>();
-  for (const r of db.all("SELECT r.name, r.value, u.id, u.username FROM member_rights r JOIN users u ON u.id = r.user_id WHERE COALESCE(r.node_id, 0) = ? ORDER BY u.username_key, r.rowid", place)) {
+  for (const r of db.all("SELECT r.name, r.value, u.id, u.username FROM member_rights r JOIN users u ON u.id = r.user_id WHERE COALESCE(r.node_id, 0) = ? ORDER BY u.username_key, r.id", place)) {
     if (!all.has(r.id)) all.set(r.id, { id: r.id, username: r.username, list: [] });
     all.get(r.id)!.list.push([r.name, r.value]);
   }
@@ -120,7 +120,7 @@ export function mustMayGive(a: Access, g: Row) {
 }
 /** Everything that could take over or change an account. */
 export const mayChangeMember = (a: Access, u: Row): boolean => a.isAdmin || (
-  ![db.get("SELECT * FROM groups WHERE id = ?", u.group_id)!, ...db.all("SELECT g.* FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ?", u.id)].some((g) => hasMore(a, g))
+  ![db.get("SELECT * FROM groups WHERE id = ?", u.group_id)!, ...db.all("SELECT g.* FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ? ORDER BY g.id", u.id)].some((g) => hasMore(a, g))
   && !db.all("SELECT * FROM member_rights WHERE user_id = ? AND value > 0", u.id).some((r) => !holds(a, r.name, r.node_id ?? 0)));
 export function mustMayChange(a: Access, u: Row) {
   if (!mayChangeMember(a, u)) throw forbidden(tr`You can't change ${u.username}, because this member has rights that you don't have yourself. Ask a full administrator.`);
@@ -158,12 +158,12 @@ function levels(): Levels {
       if (time !== undefined) minutes.set(`${who}|${place}`, time);
     }
   };
-  for (const g of db.all("SELECT * FROM groups WHERE is_admin = 0")) {
+  for (const g of db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id")) {
     const a = nobodyIn(g);
     each(a, `main ${g.id}`, String(g.id), true);
     if (g.id !== GUEST) each(a, `more ${g.id}`, String(g.id), false);
   }
-  for (const u of db.all("SELECT * FROM users WHERE id IN (SELECT user_id FROM member_rights)")) each(new Access(u), `member ${u.id}`, "me", false);
+  for (const u of db.all("SELECT * FROM users WHERE id IN (SELECT user_id FROM member_rights) ORDER BY id")) each(new Access(u), `member ${u.id}`, "me", false);
   return { of, minutes };
 }
 /**

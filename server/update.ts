@@ -138,7 +138,7 @@ async function fetchRelease(m: Manifest): Promise<string> {
   const temp = join(releases, `.new-${m.version}`), name = m.version;
   rmSync(temp, { recursive: true, force: true });
   unpack(readArchive(archive, `denofy-${m.version}`, m.unpacked), temp);
-  if (version(temp) !== m.version || ["src/main.ts", "server/update.ts", "server/forum-side.ts"].some((f) => !existsSync(join(temp, f)))) throw new Refusal("archive", "not a complete forum");
+  if (version(temp) !== m.version || ["src/main.ts", "server/update.ts", "server/forum-side.ts", "node_modules/pg/package.json", "node_modules/mysql2/package.json"].some((f) => !existsSync(join(temp, f)))) throw new Refusal("archive", "not a complete forum");
   symlinkSync(await chooseNode(m), join(temp, "node"));
   return place(temp, name);
 }
@@ -170,6 +170,8 @@ async function undo(p: Pending, why: Reason, detail: string): Promise<never> {
       if (r.code) lost = `The backup ${p.backup} could not be restored.`;
     }
   } catch (e) { lost = (e as Error).message; }
+  // The old version still has SQLite, and goes on with its file
+  if (existsSync(join(releases, p.to, "server/forget.ts")) && !existsSync(join(link, "src/db-driver.ts"))) say((await asForum(i, [join(releases, p.to, "server/forget.ts")], { minutes: 10 })).out.trim());
   start();
   const back = !lost && await healthy(p);
   rmSync(PENDING, { force: true });
@@ -181,10 +183,10 @@ const backupEnv = (path: string) => ({ BACKUP_DIR: join(path, "..") });
 async function replace(name: string) {
   tell({ step: "trial" });
   const drop = () => rmSync(join(releases, name), { recursive: true, force: true }), folder = join(releases, name);
-  const trial = await asForum(i, [join(folder, "server/trial.ts")], { node: join(folder, "node/bin/node"), minutes: 2, env: { FORUM_DB: ":memory:", FILES_DIR: "/tmp", BACKUP_DIR: "off", SAFE_MODE: "1" } });
+  const trial = await asForum(i, [join(folder, "server/trial.ts")], { node: join(folder, "node/bin/node"), minutes: 2, env: { FORUM_DB: "", DATA_DIR: "/tmp", FILES_DIR: "/tmp", BACKUP_DIR: "off", SAFE_MODE: "1" } });
   if (trial.code) { drop(); throw new Refusal("trial", trial.out.slice(-3000)); }
   const now = await side();
-  // A backup, another copy that the new version makes before it changes something, and room for the change itself
+  // A backup, another copy that the new version makes before it changes something, and room for the change itself, in case the database is on this machine
   if (now.free < 3 * now.size + 50 * MB) { drop(); throw new Refusal("space", `The database needs ${Math.ceil((3 * now.size) / MB) + 50} MB for the backup and the change.`); }
 
   for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(s, () => say("Please wait, stopping now would leave the forum half updated."));
@@ -200,7 +202,7 @@ async function swap(p: Pending) {
   systemctl("stop", i.service);
   // Only now, so that nothing written in the meantime can get lost
   if (p.step) {
-    const off = env.BACKUP_DIR === "off", r = await asForum(i, [join(link, "src/make-backup.ts"), "before-update"], { minutes: 60, env: off ? { BACKUP_DIR: join(env.FORUM_DB ?? "", "../backups") } : {} });
+    const off = env.BACKUP_DIR === "off", r = await asForum(i, [join(link, "src/make-backup.ts"), "before-update"], { minutes: 60, env: off ? { BACKUP_DIR: join(env.DATA_DIR || join(env.FORUM_DB ?? "", ".."), "backups") } : {} });
     p.backup = r.code ? "" : /^Saved and checked: (\/.+)$/m.exec(r.out)?.[1] ?? "";
     if (!p.backup) await undo(p, "backup", r.out.slice(-3000));
     say(`Backup: ${p.backup}`);

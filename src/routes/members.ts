@@ -31,7 +31,7 @@ export const formerly = (c: Ctx, u: Row): Raw => {
 };
 
 get("/member/:id/card", (c) => {
-  const u = db.get("SELECT u.*, g.name group_name, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
+  const u = db.get("SELECT u.*, g.name group_name, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   const page = url("member", u.id, u.username);
   if (c.req.headers["sec-fetch-mode"] === "navigate") return c.redirect(page); // only a piece of a page
@@ -165,7 +165,7 @@ post("/account/notifications", async (c) => {
     if (mailEnabled) {
       for (const k of KINDS) if (k.mail) db.run(`UPDATE users SET mail_${k.mail} = ? WHERE id = ?`, f.has(k.mail) ? 1 : 0, u.id);
       // The first weekly letter comes a week after somebody asked for it.
-      db.run("UPDATE users SET mail_weekly = ?, weekly_at = CASE WHEN mail_weekly = 0 THEN ? ELSE weekly_at END WHERE id = ?", f.has("weekly") ? 1 : 0, Date.now(), u.id);
+      db.run("UPDATE users SET weekly_at = CASE WHEN mail_weekly = 0 THEN ? ELSE weekly_at END, mail_weekly = ? WHERE id = ?", Date.now(), f.has("weekly") ? 1 : 0, u.id);
     }
     if (!f.has("all")) return; // a page from before the update only knew about emails
     const off = (way: string, kinds: typeof KINDS) => kinds.filter((k) => !f.has(`${way}-${k.key}`)).map((k) => k.key).join(" ");

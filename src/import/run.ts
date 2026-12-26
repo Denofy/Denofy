@@ -8,6 +8,7 @@ import { db, type Row } from "../db.ts";
 import * as files from "../files.ts";
 import { render } from "../forum.ts";
 import { withoutSpoilers } from "../markdown.ts";
+import * as search from "../search.ts";
 import { DAY, fmt } from "../util.ts";
 import { sources, type Place, type Upload } from "./sources.ts";
 import { Dump } from "./sql.ts";
@@ -113,7 +114,7 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
   const used = new Set<number>();
   for (const t of source.topics(d)) used.add(t.forum);
   for (const p of [...old.values()].sort((a, b) => a.position - b.position)) {
-    if (p.kind === "label") labels.set(p.id, db.value("SELECT id FROM labels WHERE name = ? COLLATE NOCASE", cut(p.title, 30)) ?? db.run("INSERT INTO labels (name, color) VALUES (?, ?)", cut(p.title, 30), p.id % 6).id);
+    if (p.kind === "label") labels.set(p.id, db.value("SELECT id FROM labels WHERE LOWER(name) = LOWER(?)", cut(p.title, 30)) ?? db.run("INSERT INTO labels (name, color) VALUES (?, ?)", cut(p.title, 30), p.id % 6).id);
     else if (p.id !== 0 || used.has(0)) place(p.id);
   }
   let spare = 0;
@@ -169,7 +170,7 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
     body ||= "(empty)";
     const html = render(body), created = past(p.created);
     const id = db.run("INSERT INTO posts (topic_id, user_id, body, html, created_at, edited_at, edited_by) VALUES (?, ?, ?, ?, ?, ?, ?)", topic, owner, body, html.html, created, p.edited > created ? past(p.edited) : null, p.edited > created ? owner : null).id;
-    db.run("INSERT INTO posts_fts (rowid, title, body) VALUES (?, ?, ?)", id, first.has(topic) ? "" : titles.get(topic)!, withoutSpoilers(body));
+    search.put(id, first.has(topic) ? "" : titles.get(topic)!, withoutSpoilers(body));
     first.add(topic);
     for (const f of new Set([...stored.values()].filter((x): x is Row => !!x))) db.run("INSERT INTO file_uses (file_id, post_id) VALUES (?, ?)", f.id, id);
     posts.set(p.id, id);

@@ -1,4 +1,5 @@
 /** Pictures from other sites through this server. */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -6,7 +7,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:"; process.env.MAIL_DIR = "unused";
+process.env.MAIL_DIR = "unused";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { config } = await import("../src/config.ts");
@@ -19,7 +20,7 @@ const PW = "a-long-test-password", admin = new Browser(), anna = new Browser(), 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 let answer: { status?: number; type?: string; body?: string | Buffer; wait?: number; headers?: Record<string, string> } = {}, asked: { url: string; headers: Record<string, unknown> }[] = [], most = 0, open = 0, host = "";
 const other = createServer((q, r) => { asked.push({ url: q.url!, headers: q.headers }); most = Math.max(most, ++open); const a = answer; setTimeout(() => { open--; r.writeHead(a.status ?? 200, { "Content-Type": a.type ?? "image/png", ...a.headers }); r.end(a.body ?? PNG); }, a.wait ?? 0); });
-const pic = "https://pics.example/cat.png?a=1&b=2", rows = () => db.all("SELECT * FROM outside_pictures"), files = () => { const d = join(config.filesDir, "outside"); return existsSync(d) ? readdirSync(d).flatMap((x) => readdirSync(join(d, x))) : []; };
+const pic = "https://pics.example/cat.png?a=1&b=2", rows = () => db.all("SELECT * FROM outside_pictures"), files = () => { const d = join(config.dataDir, "pictures"); return existsSync(d) ? readdirSync(d).flatMap((x) => readdirSync(join(d, x))) : []; };
 const at = (path: string) => `${host}${path}`, get = (url: string, b = guest) => b.get(P.signed(url));
 let topic = 0;
 
@@ -95,7 +96,7 @@ test("Room, age, and copies that are gone", async () => {
   age(); answer = { status: 404 }; await get(at("/old")); await settle(); assert.equal((await get(at("/old"))).status, 404); assert.equal(files().length, 0); answer = {};
   // Files and the list don't agree, as after restoring a backup
   P.empty(); await get(at("/a")); db.run("DELETE FROM outside_pictures"); P.reconcile(); assert.equal(files().length, 0);
-  await get(at("/a")); const { rmSync } = await import("node:fs"); rmSync(join(config.filesDir, "outside"), { recursive: true }); assert.equal((await get(at("/a"))).status, 200);
+  await get(at("/a")); const { rmSync } = await import("node:fs"); rmSync(join(config.dataDir, "pictures"), { recursive: true }); assert.equal((await get(at("/a"))).status, 200);
   const page = (await admin.get("/admin/pictures")).text; assert.match(page, /1 copy at the moment/); await admin.post("/admin/pictures/empty"); assert.equal(rows().length, 0);
 });
 

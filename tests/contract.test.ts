@@ -2,6 +2,7 @@
  * What other programs and extensions rely on. contract.json holds what was promised: it may grow, but nothing in it may go or change.
  * After adding something: UPDATE_CONTRACT=1 node --test tests/contract.test.ts
  */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { Browser, listen } from "./browser.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "denofy-contract-")), FILE = join(import.meta.dirname, "contract.json");
-Object.assign(process.env, { FORUM_DB: ":memory:", FORUM_EXTENSIONS: folder });
+Object.assign(process.env, { FORUM_EXTENSIONS: folder });
 mkdirSync(join(folder, "look"));
 writeFileSync(join(folder, "look/extension.json"), '{ "denofy": 1, "name": "Look" }');
 writeFileSync(join(folder, "look/index.ts"), "export default { setup(api) { globalThis.seenApi = Object.keys(api); } };");

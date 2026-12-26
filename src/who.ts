@@ -19,7 +19,7 @@ export const seesOnline = (a: Access, u: Row) => within(a, u.id, u.see_online);
 /** Only for starting a conversation: whoever was written to can always answer. */
 export const mayWrite = (a: Access, u: Row) => !!a.user && within(a, u.id, u.may_write);
 /** The same as seesOnline for lists, with the member as `u`. */
-export const seesOnlineSql = (a: Access): string => a.team("private") ? "1" : !a.user ? "u.see_online = 'all'"
+export const seesOnlineSql = (a: Access): string => a.team("private") ? "1 = 1" : !a.user ? "u.see_online = 'all'"
   : `(u.see_online IN ('all', 'members') OR u.id = ${Number(a.user.id)} OR (u.see_online = 'follow' AND EXISTS (SELECT 1 FROM watches w WHERE w.user_id = u.id AND w.kind = 'member' AND w.ref = ${Number(a.user.id)} AND w.level = 1)))`;
 /** Once a minute: remembers when the most members were here at the same time. Only the number, not who. */
 export function countOnline(now = Date.now()) {

@@ -14,8 +14,9 @@ export function logError(place: string, e: unknown) {
     // Numbers differ from case to case, the lines in the program don't.
     const hash = sha256(place + (stack.split("\n").slice(1, 4).join("\n") || message.replace(/\d+/g, "#")));
     db.run(`INSERT INTO errors VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)
-      ON CONFLICT (hash) DO UPDATE SET count = count + 1, last_at = excluded.last_at, message = excluded.message, stack = excluded.stack`, hash, place, message, stack, now);
-    db.run("DELETE FROM errors WHERE last_at < ? OR hash NOT IN (SELECT hash FROM errors ORDER BY last_at DESC LIMIT ?)", now - KEEP, MAX);
+      ON CONFLICT (hash) DO UPDATE SET count = errors.count + 1, last_at = excluded.last_at, message = excluded.message, stack = excluded.stack`, hash, place, message, stack, now);
+    expireErrors(now);
+    for (const e of db.all("SELECT hash FROM errors ORDER BY last_at DESC, hash LIMIT 100 OFFSET ?", MAX)) db.run("DELETE FROM errors WHERE hash = ?", e.hash);
   } catch (again) { console.error("The error could not be stored:", again); }
 }
 export const errors = () => db.all("SELECT * FROM errors ORDER BY last_at DESC LIMIT 50");

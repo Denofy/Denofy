@@ -34,8 +34,8 @@ export function open(n: NewCase): Row {
 }
 
 /** Contact messages are for administrators, reports of illegal content for the team. Nobody but an administrator handles a report about themselves. */
-const where = (a: Access) => `x.answered_at IS NULL AND (${a.isAdmin ? "1" : a.team("cases")
-  ? `x.kind = 'illegal' AND (x.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = x.post_id AND p.user_id <> ${Number(a.user!.id)} AND t.forum_id IN ${idList(a.forums("approve"))}))` : "0"})`;
+const where = (a: Access) => `x.answered_at IS NULL AND (${a.isAdmin ? "1 = 1" : a.team("cases")
+  ? `x.kind = 'illegal' AND (x.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = x.post_id AND p.user_id <> ${Number(a.user!.id)} AND t.forum_id IN ${idList(a.forums("approve"))}))` : "1 = 0"})`;
 export const waiting = (a: Access) => db.all(
   `SELECT x.*, p.body, p.user_id author_id, u.username author, (p.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL) gone FROM cases x LEFT JOIN posts p ON p.id = x.post_id LEFT JOIN topics t ON t.id = p.topic_id LEFT JOIN users u ON u.id = p.user_id
    WHERE ${where(a)} ORDER BY x.kind DESC, x.id LIMIT 50`);

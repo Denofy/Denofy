@@ -95,7 +95,7 @@ export function stopReplies(u: Row, t: Row, byId: number, days: number, reason: 
     const endsAt = days ? Date.now() + days * DAY : null, old = db.value("SELECT decision_id FROM topic_stops WHERE topic_id = ? AND user_id = ?", t.id, u.id);
     if (old) db.run("UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?", Date.now(), old); // the new one replaces it
     const id = decide({ userId: u.id, byId, kind: "reply", reason, topicId: t.id, endsAt });
-    db.run("INSERT OR REPLACE INTO topic_stops VALUES (?, ?, ?, ?, ?, ?, ?)", t.id, u.id, byId, id, reason, endsAt, Date.now());
+    db.put("topic_stops", ["topic_id", "user_id"], { topic_id: t.id, user_id: u.id, by_id: byId, decision_id: id, reason, ends_at: endsAt, created_at: Date.now() });
     logAction(byId, "Replies stopped", tr`${u.username} in “${t.title}”: ${reason}`, url("topic", t.id, t.title), t.forum_id);
   });
 }
@@ -156,11 +156,11 @@ export const restored = (kind: "post" | "topic", id: number) =>
 export function removeSpammer(u: Row, byId: number) {
   const reason = "Spam";
   db.tx(() => {
-    for (const t of db.all("SELECT * FROM topics WHERE user_id = ? AND (deleted_at IS NULL OR pending > 0)", u.id)) {
+    for (const t of db.all("SELECT * FROM topics WHERE user_id = ? AND (deleted_at IS NULL OR pending > 0) ORDER BY id", u.id)) {
       setTopicDeleted(t, true, byId);
       closeReports("post_id IN (SELECT id FROM posts WHERE topic_id = ?)", t.id, byId);
     }
-    for (const p of db.all("SELECT p.* FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND t.deleted_at IS NULL AND (p.deleted_at IS NULL OR p.pending > 0)", u.id)) {
+    for (const p of db.all("SELECT p.* FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND t.deleted_at IS NULL AND (p.deleted_at IS NULL OR p.pending > 0) ORDER BY p.id", u.id)) {
       setPostDeleted(p, db.get("SELECT * FROM topics WHERE id = ?", p.topic_id)!, byId, true);
       closeReports("post_id = ?", p.id, byId);
     }
@@ -214,17 +214,19 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
 /* ---------- What is waiting ---------- */
 
 const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("approve"))}`;
-const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("approve"))} AND p.id IN (SELECT id FROM posts WHERE pending = 1 UNION SELECT first_post_id FROM topics WHERE pending = 1)
+/** From the few that wait to their posts: the other way round, MySQL would go through all posts. */
+const WAITING = "(SELECT id FROM posts WHERE pending = 1 UNION SELECT first_post_id FROM topics WHERE pending = 1) x JOIN posts p ON p.id = x.id JOIN topics t ON t.id = p.topic_id";
+const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("approve"))}
   AND ((p.pending = 1 AND t.deleted_at IS NULL) OR (t.pending = 1 AND p.id = t.first_post_id))`;
 export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ? AND ${reportWhere(a)}`, id);
-export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ? AND ${waitingWhere(a)}`, id);
+export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM ${WAITING} WHERE p.id = ? AND ${waitingWhere(a)}`, id);
 export const openReports = (a: Access) => db.all(
   `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id
    JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)} ORDER BY r.id LIMIT 100`);
 export const waitingPosts = (a: Access) => db.all(
-  `SELECT p.id, p.html, p.created_at, p.user_id, u.username, t.id topic_id, t.title, t.pending topic_pending FROM posts p JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = p.user_id
+  `SELECT p.id, p.html, p.created_at, p.user_id, u.username, t.id topic_id, t.title, t.pending topic_pending FROM ${WAITING} JOIN users u ON u.id = p.user_id
    WHERE ${waitingWhere(a)} ORDER BY p.id LIMIT 50`);
 export const openCases = (a: Access): number =>
   db.value(`SELECT COUNT(DISTINCT r.post_id) FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE ${reportWhere(a)}`) +
-  db.value(`SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id WHERE ${waitingWhere(a)}`) +
+  db.value(`SELECT COUNT(*) FROM ${WAITING} WHERE ${waitingWhere(a)}`) +
   db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`) + waitingCount(a) + openCount(a);

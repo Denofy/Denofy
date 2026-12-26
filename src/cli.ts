@@ -6,13 +6,16 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { checkName, checkPassword, createUser, nameKey, needsSetup, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
-import { VERSION } from "./config.ts";
+import { config, VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
+import { connect } from "./db-driver.ts";
 import { render, logAction, searchable } from "./forum.ts";
 import { newFolder } from "./own-folder.ts";
 import { rename } from "./names.ts";
 import { isLastAdmin } from "./privacy.ts";
+import { rebuild as rebuildSearch } from "./search.ts";
 import { settings, saveSettings } from "./settings.ts";
+import { damage } from "./tables.ts";
 import { disable } from "./twofactor.ts";
 import { DAY, fmt, fullDate } from "./util.ts";
 
@@ -57,11 +60,11 @@ const commands: Record<string, Command> = {
     const n = (sql: string) => fmt(db.value(sql));
     out(`Denofy ${VERSION}`);
     table(["What", "How many"], [["Members", n("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["  seen in the last 30 days", n(`SELECT COUNT(*) FROM users WHERE last_seen_at > ${Date.now() - 30 * DAY}`)], ["Topics", n("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL")], ["Posts", n("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL")],
-      ["Files", n("SELECT COUNT(*) FROM files")], ["Megabytes of files", n("SELECT COALESCE(SUM(size), 0) / 1048576 FROM files")], ["Open reports", n("SELECT COUNT(*) FROM reports WHERE handled_at IS NULL")], ["Emails waiting", n("SELECT COUNT(*) FROM mail_queue")], ["Database version", n("PRAGMA user_version")]]);
+      ["Files", n("SELECT COUNT(*) FROM files")], ["Megabytes of files", n("SELECT ROUND(COALESCE(SUM(size), 0) / 1048576) FROM files")], ["Open reports", n("SELECT COUNT(*) FROM reports WHERE handled_at IS NULL")], ["Emails waiting", n("SELECT COUNT(*) FROM mail_queue")], ["Database version", n("SELECT version FROM schema_version")]]);
     out(`Maintenance mode is ${settings().maintenance === "1" ? "on" : "off"}.`);
   } },
   members: { usage: "members [search] [--group name]", text: "List members", options: { group: { type: "string" } }, run([q = ""], o) {
-    table(["Id", "Name", "Email", "Group", "Posts", "Last seen", ""], db.all(`SELECT u.*, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL AND (instr(u.username_key, ?1) OR instr(u.email, ?1)) AND (?2 = '' OR g.name = ?2 COLLATE NOCASE) ORDER BY u.id LIMIT 200`, nameKey(q), String(o.group ?? ""))
+    table(["Id", "Name", "Email", "Group", "Posts", "Last seen", ""], db.all(`SELECT u.*, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL AND (u.username_key LIKE ?1 ESCAPE '\\' OR u.email LIKE ?1 ESCAPE '\\') AND (?2 = '' OR LOWER(g.name) = LOWER(?2)) ORDER BY u.id LIMIT 200`, `%${nameKey(q).replace(/[\\%_]/g, "\\$&")}%`, String(o.group ?? ""))
       .map((u) => [u.id, u.username, u.email, u.group_name, u.post_count, fullDate(u.last_seen_at), u.banned_at ? "banned" : ""]));
   } },
   "member:add": { usage: "member:add <name> <email> [--group name]", text: "Create an account. Asks for the password. The first one administers the forum", options: { group: { type: "string" } }, async run([name, email], o) {
@@ -119,9 +122,9 @@ const commands: Record<string, Command> = {
   } },
   update: { usage: "update", text: "Install the newest version, or say how", run() { /* cli-update.ts, before the database is opened */ } },
   backup: { usage: "backup", text: "Make a backup now, also while the forum is running", async run() { out(`Saved and checked: ${await backup("manual")}`); } },
-  check: { usage: "check", text: "Look for damage in the database", run() {
-    const bad = db.all("PRAGMA integrity_check").map((r) => String(Object.values(r)[0])).filter((x) => x !== "ok"), lost = db.all("PRAGMA foreign_key_check");
-    if (bad.length || lost.length) { for (const x of bad) out(x); if (lost.length) out(`${lost.length} rows point to something that doesn't exist.`); throw new Wrong("The database is damaged. Restore a backup: npm run restore"); }
+  check: { usage: "check", text: "Look for damage in the database", async run() {
+    const d = await connect(config.databaseUrl), bad = await damage(d).finally(() => d.close());
+    if (bad.length) { for (const x of bad) out(x); throw new Wrong("The database is damaged. Restore a backup: npm run restore"); }
     out("The database is fine.");
   } },
   rebuild: { usage: "rebuild [counters|search|posts]", text: "Calculate counters, the search index or the look of all posts again", async run([what]) {
@@ -132,11 +135,7 @@ const commands: Record<string, Command> = {
       out("Posts: done");
     }
     if (!what || what === "search") {
-      db.tx(() => {
-        db.run("DELETE FROM posts_fts");
-        for (let id = 0, rows: Row[]; (rows = db.all("SELECT p.id, p.body, p.topic_id, t.first_post_id, CASE WHEN t.first_post_id = p.id THEN t.title ELSE '' END title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id > ? ORDER BY p.id LIMIT 1000", id)).length; id = rows.at(-1)!.id)
-          for (const p of rows) db.run("INSERT INTO posts_fts (rowid, title, body) VALUES (?, ?, ?)", p.id, p.title, searchable(p, { id: p.topic_id, first_post_id: p.first_post_id }, p.body));
-      });
+      db.slowly(() => rebuildSearch((p) => searchable(p, { id: p.topic_id, first_post_id: p.first_post_id }, p.body)));
       out("Search: done");
     }
     if (!what || what === "counters") { (await import("./import/run.ts")).recount(); out("Counters: done"); }
@@ -208,7 +207,7 @@ const commands: Record<string, Command> = {
   } },
 };
 function group(name = ""): Row {
-  const g = db.get("SELECT * FROM groups WHERE id > 1 AND name = ? COLLATE NOCASE", name);
+  const g = db.get("SELECT * FROM groups WHERE id > 1 AND LOWER(name) = LOWER(?)", name);
   if (!g) throw new Wrong(`There is no group called “${name}”. Possible are ${db.all("SELECT name FROM groups WHERE id > 1").map((x) => x.name).join(", ")}.`);
   return g;
 }

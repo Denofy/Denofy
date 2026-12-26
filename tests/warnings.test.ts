@@ -1,9 +1,10 @@
 /** Templates for warnings, and members who can't reply in one topic. */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:"; process.env.MAIL_DIR = "unused"; // emails stay in the queue
+process.env.MAIL_DIR = "unused"; // emails stay in the queue
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
@@ -63,7 +64,7 @@ test("Moderators of the forum stop a member in one topic, with a reason", async 
   assert.equal((await b.Mod.post(path, v)).status, 303);
   assert.equal(last().kind, "reply"); assert.equal(last().topic_id, t);
   assert.equal(db.value("SELECT COUNT(*) FROM mod_log WHERE action = 'Replies stopped' AND forum_id = ?", open), 1);
-  assert.match(db.value("SELECT body FROM mail_queue WHERE recipient = 'Ben@x.example' COLLATE NOCASE ORDER BY id DESC LIMIT 1"), /Endless argument[\s\S]*eleven times[\s\S]*\/objection\//);
+  assert.match(db.value("SELECT body FROM mail_queue WHERE LOWER(recipient) = 'ben@x.example' ORDER BY id DESC LIMIT 1"), /Endless argument[\s\S]*eleven times[\s\S]*\/objection\//);
 });
 
 test("It holds everywhere, and the member learns why", async () => {

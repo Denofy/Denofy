@@ -100,8 +100,8 @@ export function savePage(slug: string, body: string, agreeAgain: boolean): strin
   db.tx(() => {
     if (!body) db.run("DELETE FROM pages WHERE slug = ?", slug);
     // The page title is the h1, so "##" in the text becomes h2.
-    else db.run("INSERT OR REPLACE INTO pages VALUES (?, ?, ?, ?)", slug, body,
-      renderMarkdown(body, () => undefined).html.replace(/(<\/?h)([3-6])>/g, (_, tag, n) => `${tag}${Math.max(2, n - 2)}>`), now);
+    else db.put("pages", ["slug"], { slug, body, updated_at: now,
+      html: renderMarkdown(body, () => undefined).html.replace(/(<\/?h)([3-6])>/g, (_, tag, n) => `${tag}${Math.max(2, n - 2)}>`) });
     if (slug === "rules" && (agreeAgain || !body)) saveSettings({ rulesSince: body ? String(now) : "0" });
   });
   return "";

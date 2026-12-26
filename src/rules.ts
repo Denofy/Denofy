@@ -41,7 +41,7 @@ interface Compiled { row: Row; re?: RegExp; net?: BlockList }
 let cache: Compiled[] | undefined;
 export const changed = () => { cache = undefined; };
 function compiled(kind: Kind): Compiled[] {
-  cache ??= db.all("SELECT * FROM rules").map((row): Compiled => {
+  cache ??= db.all("SELECT * FROM rules ORDER BY id").map((row): Compiled => {
     if (row.kind === "word") return { row, re: new RegExp(`(?<![\\p{L}\\p{N}])${wild(row.pattern, "[\\p{L}\\p{N}]*")}(?![\\p{L}\\p{N}])`, "u") };
     if (row.kind === "name") return { row, re: new RegExp(`^${wild(row.pattern, ".*")}$`, "u") };
     if (row.kind !== "ip") return { row };

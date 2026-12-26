@@ -41,7 +41,7 @@ post("/login/code", async (c) => {
 const securityPage = (c: Ctx, error = "") => {
   const u = c.need();
   const current = sessionId(c.cookie("sid"));
-  const list = db.all("SELECT rowid id, * FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY used_at DESC", u.id, Date.now());
+  const list = db.all("SELECT * FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY used_at DESC", u.id, Date.now());
   return layout(c, { title: tr("Security"), narrow: true, body: html`${accountHead(c)}<h2>Security</h2>${problem(error)}
     ${u.totp_at ? html`<section class="panel form"><h2>Two-factor login <span class="tag good">On</span></h2>
         <p>You need a code from your app when you log in. ${plural(codesLeft(u.id), "recovery code", "recovery codes")} left.</p>
@@ -86,7 +86,7 @@ post("/account/2fa/enable", async (c) => {
   const { codes, error } = enable(u, (await c.form()).str("code", 40));
   if (!codes) return c.html(setupPage(c, error), 422);
   // Whoever was logged in elsewhere never passed the second step
-  db.run("DELETE FROM sessions WHERE user_id = ? AND rowid <> ?", u.id, sessionId(c.cookie("sid")));
+  db.run("DELETE FROM sessions WHERE user_id = ? AND id <> ?", u.id, sessionId(c.cookie("sid")));
   return c.html(codesPage(c, codes));
 });
 post("/account/2fa/codes", async (c) => {
@@ -108,11 +108,11 @@ post("/account/2fa/off", async (c) => {
 
 post("/account/sessions/:id/end", (c) => {
   const u = c.need();
-  if (!db.run("DELETE FROM sessions WHERE rowid = ? AND user_id = ?", c.id, u.id).changes) throw notFound("This device is already logged out.");
+  if (!db.run("DELETE FROM sessions WHERE id = ? AND user_id = ?", c.id, u.id).changes) throw notFound("This device is already logged out.");
   return c.redirect("/account/security", "The device is logged out.");
 });
 post("/account/sessions/end", (c) => {
   const u = c.need();
-  db.run("DELETE FROM sessions WHERE user_id = ? AND rowid <> ?", u.id, sessionId(c.cookie("sid")));
+  db.run("DELETE FROM sessions WHERE user_id = ? AND id <> ?", u.id, sessionId(c.cookie("sid")));
   return c.redirect("/account/security", "All other devices are logged out.");
 });

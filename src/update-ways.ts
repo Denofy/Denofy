@@ -11,6 +11,6 @@ export const way = (): Way => config.updateDir && existsSync(`${config.updateDir
 /** What to type on the server. */
 export const commands: Record<Exclude<Way, "button">, string[]> = {
   docker: ["docker compose exec forum node src/make-backup.ts", "git pull   # or, without git: sh install.sh --docker", "docker compose up -d --build"],
-  git: ["npm run backup", "git pull", "sudo systemctl restart denofy"],
-  hand: ["npm run backup", "# replace the source code with the new one", "sudo systemctl restart denofy"],
+  git: ["npm run backup", "git pull", "npm ci --omit=peer --ignore-scripts", "sudo systemctl restart denofy"],
+  hand: ["npm run backup", "# replace the source code with the new one", "npm ci --omit=peer --ignore-scripts", "sudo systemctl restart denofy"],
 };

@@ -1,3 +1,4 @@
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
@@ -8,12 +9,11 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:";
 process.env.MAIL_DIR = mkdtempSync(`${tmpdir()}/denofy-`);
 process.env.MAIL_FROM = "forum@mail.example";
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
-const { migrations } = await import("../src/migrations.ts");
+const { migrations } = await import("../src/import/old-migrations.ts");
 const { Access } = await import("../src/access.ts");
 const F = await import("../src/forum.ts");
 const C = await import("../src/community.ts");
@@ -77,7 +77,7 @@ test("Several groups add rights, but never team rights", async () => {
   assert.equal(access("Anna").can("view", secret), false);
   await admin.post(`/admin/groups/${id}/members`, { name: "Anna", action: "add" });
   assert.equal(access("Anna").can("view", secret), false, "A new group must not open closed forums");
-  db.run("INSERT OR REPLACE INTO permissions VALUES (?, ?, 1, 1, 1, 0)", secret, id);
+  db.put("permissions", ["node_id", "group_id"], { node_id: secret, group_id: id, view: 1, topic: 1, reply: 1, moderate: 0 });
   assert.equal(access("Anna").can("topic", secret), true);
   assert.equal(access("Ben").can("view", secret), false);
   assert.equal(access("Anna").isStaff, false);
@@ -96,7 +96,7 @@ test("Several groups add rights, but never team rights", async () => {
 
 test("Joining openly, on request and by rules", async () => {
   const club = await group("Club", { joining: "open" }), ask = await group("Circle", { joining: "request" });
-  db.run("INSERT OR REPLACE INTO permissions VALUES (?, ?, 1, 1, 1, 1)", other, club);
+  db.put("permissions", ["node_id", "group_id"], { node_id: other, group_id: club, view: 1, topic: 1, reply: 1, moderate: 1 });
   await b.Ben.post(`/groups/${club}/join`);
   assert.equal(access("Ben").can("reply", other), true);
   assert.equal(access("Ben").can("moderate", other), false, "Nobody makes themselves a moderator");
@@ -410,7 +410,7 @@ test("Emails about followed things and the weekly letter", async () => {
 test("Export and deletion include everything new", async () => {
   C.joinGroup(uid("Dora"), db.value("SELECT id FROM groups WHERE name = 'Club'")); C.setValue(uid("Dora"), db.value("SELECT id FROM profile_fields WHERE title = 'Phone'"), "555-0199");
   C.bookmark(uid("Dora"), topic(start("Dora", "Mine")).first_post_id, "Private note", null); C.watch(uid("Ben"), "member", uid("Dora"), 1);
-  db.run("INSERT INTO covers VALUES (?, 'image/png', x'00')", uid("Dora")); P.addDevice(uid("Dora"), "https://fcm.googleapis.com/x", "Test");
+  db.run("INSERT INTO covers VALUES (?, 'image/png', ?)", uid("Dora"), Buffer.from([0])); P.addDevice(uid("Dora"), "https://fcm.googleapis.com/x", "Test");
   C.alert(uid("Boss"), () => "Dora would like to join “Circle”", "/admin/groups/1");
   C.awardBadges();
   const data = JSON.stringify(exportUser(user("Dora")));
@@ -420,7 +420,6 @@ test("Export and deletion include everything new", async () => {
   for (const t of ["user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites"]) assert.equal(db.value(`SELECT COUNT(*) FROM ${t} WHERE user_id = ?`, id), 0, t);
   assert.equal(db.value("SELECT COUNT(*) FROM watches WHERE kind = 'member' AND ref = ?", id), 0);
   assert.equal(db.value("SELECT COUNT(*) FROM alerts WHERE text LIKE 'Dora %'"), 0);
-  assert.equal(db.all("PRAGMA foreign_key_check").length, 0);
 });
 
 test("A new group sees no more than members, and one of the team no more than moderators", async () => {

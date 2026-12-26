@@ -1,10 +1,11 @@
 /** Forums where members see only their own topics: nothing about the others may get out through any door. */
+import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:"; process.env.MAIL_DIR = "unused"; // emails stay in the queue
+process.env.MAIL_DIR = "unused"; // emails stay in the queue
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
@@ -45,7 +46,7 @@ before(async () => {
   saveSettings({ holdLinks: "0" });
   open = await area("Open", {}, [...ALL, "5-moderate"]);
   help = await area("Support", { private: "on" });
-  label = db.run("INSERT INTO labels (name, color) VALUES ('Urgent', 'red')").id;
+  label = db.run("INSERT INTO labels (name, color) VALUES ('Urgent', 1)").id;
   for (const n of ["Boss", ...names] as const) {
     const r = await all[n].send("POST", "/account/keys", Buffer.from(new URLSearchParams([["name", "Test"], ["days", "0"], ["current", PW], ...["read", "write", "moderate"].map((s) => ["scope", s])]).toString()));
     keys[n] = /dnf_[\w-]+/.exec(r.text)![0];
@@ -154,7 +155,7 @@ test("Notifications, reminders, emails, the weekly letter, hooks, feeds and expo
   assert.equal(F.unreadNoticesToMail(access("Ben"), 0, Date.now()).length, 0);
   remindDue(); queueWeekly(Date.now() + 8 * 86400_000);
   queueDigests(Date.now() + 3600_000);
-  assert.ok(db.value("SELECT COUNT(*) FROM mail_queue WHERE recipient = 'Anna@x.example' COLLATE NOCASE") > 0, "emails were written at all");
+  assert.ok(db.value("SELECT COUNT(*) FROM mail_queue WHERE LOWER(recipient) = 'anna@x.example'") > 0, "emails were written at all");
   for (const m of db.all("SELECT * FROM mail_queue WHERE recipient IN ('Ben@x.example', 'Elsewhere@x.example', 'ben@x.example', 'elsewhere@x.example')")) assert.doesNotMatch(m.subject + m.body, SECRET);
   for (const x of db.all("SELECT * FROM alerts WHERE user_id IN (?, ?)", uid("Ben"), uid("Elsewhere"))) assert.doesNotMatch(JSON.stringify(x), SECRET);
   assert.doesNotMatch(JSON.stringify(db.all("SELECT body FROM deliveries")), SECRET); assert.match(JSON.stringify(db.all("SELECT body FROM deliveries")), /An open topic/);
