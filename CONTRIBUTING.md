@@ -15,6 +15,7 @@ Glad you want to help! For larger changes, please open an issue first so nobody 
 | `server/`, `install.sh` | Installer and updater, run as root |
 | `tools/release.ts` | Builds and signs releases, see [docs/RELEASING.md](docs/RELEASING.md) |
 | `public/` | CSS and the small browser script |
+| `docs/`, `docs-site/` | The documentation, and what turns it into a website, see [docs-site/README.md](docs-site/README.md) |
 
 ## Rules
 
