@@ -24,6 +24,8 @@ export interface AdminPage {
   find?: string[];
   /** Nothing to find here. */
   silent?: boolean;
+  /** Has no entry of its own in the menu, because the tabs of this page lead to it. */
+  under?: string;
 }
 export interface MenuGroup { area: Area | typeof FULL; label: string; icon: string; pages: AdminPage[] }
 
@@ -43,16 +45,17 @@ export const MENU: MenuGroup[] = [
   ] },
   { area: "forums", label: "Forums", icon: "forums", pages: [
     { href: "/admin/forums", label: "Forums", find: ["/admin/forums/new"] },
-    { href: "/admin/permissions/overview", label: "All permissions", area: ["forums", "members"] },
-    { href: "/admin/permissions/copy", label: "Copy permissions" },
-    { href: "/admin/permissions", label: "Explain a permission", area: ["forums", "members"] },
+    { href: "/admin/permissions", label: "Permissions", area: ["forums", "members"] },
+    { href: "/admin/permissions/overview", label: "Compare groups", area: ["forums", "members"], under: "/admin/permissions" },
+    { href: "/admin/permissions/check", label: "Check a member", area: ["forums", "members"], under: "/admin/permissions" },
+    { href: "/admin/permissions/copy", label: "Copy permissions", under: "/admin/permissions" },
     { href: "/admin/labels", label: "Labels" },
     { href: "/admin/reactions", label: "Reactions" },
     { href: "/admin/feeds", label: "Feeds", area: FULL },
   ] },
   { area: "members", label: "Members", icon: "people", pages: [
     { href: "/admin/members", label: "Members" },
-    { href: "/admin/groups", label: "Groups", find: ["/admin/groups/2/rights", "/admin/groups/2/limits"] },
+    { href: "/admin/groups", label: "Groups", find: ["/admin/groups/2/limits"] },
     { href: "/admin/fields", label: "Profile fields" },
     { href: "/admin/notices", label: "Notifications" },
     { href: "/admin/mailings", label: "Messages", area: FULL },
@@ -92,6 +95,13 @@ export function pageAt(path: string): { group: MenuGroup; page: AdminPage } | un
   }
   return best;
 }
+/** The entry of the menu to mark for an address. */
+export function entryAt(path: string): AdminPage | undefined {
+  const at = pageAt(path);
+  return at?.page.under ? pageAt(at.page.under)?.page : at?.page;
+}
+/** Where permissions are set. `place` is a forum or category, 0 = everywhere. `who` is the number of a group, "members", or "u" and the number of a member. */
+export const permissionsAt = (place: number, who: string | number = 2): string => `/admin/permissions?place=${place}&who=${who}`;
 /** Which areas open this address. Without an entry only full administrators may. */
 export function areasAt(path: string): readonly string[] {
   if (path === "/admin/search" || path === "/admin/confirm" || path === "/admin/confirm/again") return Object.keys(AREAS);

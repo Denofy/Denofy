@@ -21,6 +21,7 @@ function* parts(page: string): Generator<{ id: string; label: string; hint: stri
     const options = start > 0 && page.slice(0, start).endsWith("<select") ? page.slice(start, page.indexOf("</select>", start)).replace(/^[^>]*>/, "").replace(/<\/option>\s*(?=<option)/g, " · ") : "";
     yield { id, label, hint: hints.get(/aria-describedby="([^"]+)"/.exec(tag)?.[1] ?? "") ?? "", more: text(options) };
   }
+  for (const m of page.matchAll(/<b class="perm-name" id="([^"]+)">([^<]*)<\/b>/g)) yield { id: m[1], label: text(m[2]), hint: "", more: "" };
 }
 
 async function search(c: Ctx, q: string): Promise<Hit[]> {

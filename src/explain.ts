@@ -1,5 +1,6 @@
 /** Says why a member may or may not do something. It asks the same functions that decide everywhere else, and only puts their answer into words. */
 import { Access, type AnyRight, type Decision, type Fine, type Reason, type Right, isFine, isTeam } from "./access.ts";
+import { permissionsAt } from "./admin-menu.ts";
 import { isBanned } from "./auth.ts";
 import type { Row } from "./db.ts";
 import { linksHeld, needsApproval } from "./forum.ts";
@@ -25,12 +26,12 @@ function words(r: Reason, forumId: number): { yes?: boolean; text: Raw } | undef
   if (r.but === "read") return { yes: false, text: html`${who}: has this permission, but can't read the forum, so it doesn't count.` };
   if (r.but === "joining") return { yes: false, text: html`${who}: people can join this group on their own, so it never gives the right to moderate.` };
   if (r.but === "paused") return { yes: false, text: html`${who}: allowed, but on hold until this member sets up two-factor login.` };
-  const place = r.from === "above" ? html`<a href="/admin/forums/${r.node!.id}/rights">${r.node!.title}</a>` : r.from === "forum" ? html`<a href="/admin/forums/${forumId}">${tr("this forum")}</a>` : undefined;
+  const by = r.group?.id ?? "members", place = r.from === "above" ? html`<a href="${permissionsAt(r.node!.id, by)}">${r.node!.title}</a>` : r.from === "forum" ? html`<a href="${permissionsAt(forumId, by)}">${tr("this forum")}</a>` : undefined;
   const part = r.umbrella ? html` ${tr("It follows from “Moderate”.")}` : "";
   if (r.never) return { yes: false, text: place ? html`${who}: never in ${place}. That beats every yes.${part}` : html`${who}: never, everywhere. That beats every yes.${part}` };
   if (place) return { yes: r.yes, text: r.yes ? html`${who}: allowed in ${place}.${part}` : html`${who}: not allowed in ${place}.${part}` };
   if (r.from === "group" && !r.group) return { yes: r.yes, text: html`${who}: allowed everywhere.${part}` };
-  if (r.from === "group") return { yes: r.yes, text: r.yes ? html`${who}: allowed in the <a href="/admin/groups/${r.group!.id}/rights">permissions of the group</a>.${part}` : html`${who}: not allowed in the <a href="/admin/groups/${r.group!.id}/rights">permissions of the group</a>.${part}` };
+  if (r.from === "group") return { yes: r.yes, text: r.yes ? html`${who}: allowed in the <a href="${permissionsAt(0, by)}">permissions of the group</a>.${part}` : html`${who}: not allowed in the <a href="${permissionsAt(0, by)}">permissions of the group</a>.${part}` };
   if (r.from === "standard") return { yes: r.yes, text: r.yes ? html`${who}: nothing is set, and the standard is yes.` : html`${who}: nothing is set, and the standard is no.` };
   return { text: html`${who}: says nothing about it.` };
 }

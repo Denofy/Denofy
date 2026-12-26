@@ -1,6 +1,6 @@
-/** Administration: finer rights, exceptions for members, limited administrators, the overview, copying and explaining permissions. */
-import { ADMIN, FINE, GUEST, LABELS, MEMBER, MOD, RIGHTS, TEAM, defaultRights, isMod, isRight, isTeam, standard, type AnyRight, type Right } from "../access.ts";
-import { AREAS, isArea, type Area } from "../admin-menu.ts";
+/** Administration: everything about permissions. One page to set them for groups and single members in any place, and tabs to compare, check and copy. */
+import { ADMIN, Access, FINE, GUEST, LABELS, MEMBER, MOD, RIGHTS, TEAM, defaultRights, isMod, isRight, isTeam, standard, type AnyRight, type Right } from "../access.ts";
+import { AREAS, isArea, permissionsAt, type Area } from "../admin-menu.ts";
 import * as AR from "../admin-rights.ts";
 import { db, type Row } from "../db.ts";
 import { explain } from "../explain.ts";
@@ -10,12 +10,12 @@ import { html, raw, type Raw } from "../html.ts";
 import { tr } from "../i18n.ts";
 import { duration } from "../posting.ts";
 import { plural } from "../util.ts";
-import { adminPage, saveBar } from "../views/admin.ts";
+import { saveBar } from "../views/admin.ts";
 import { field, problem, select, userLink } from "../views/layout.ts";
-import { choice, chosenValue, exception, forGuests, labelOf, word } from "../views/rights.ts";
+import { chosenValue, fallsTo, forGuests, labelOf, line, part, path, permissionsPage, says, word, type Falls } from "../views/rights.ts";
 import { forumOf } from "./admin.ts";
 
-const BASE = Object.keys(RIGHTS) as Right[];
+const BASE = Object.keys(RIGHTS) as Right[], WRITING: AnyRight[] = ["view", "topic", "reply"];
 const TIMES = [0, 5, 15, 60, 1440, 10080, 43200];
 const time = (n: number) => n === 0 ? tr("Always") : n % 1440 === 0 ? plural(n / 1440, "day", "days") : duration(n);
 
@@ -34,32 +34,120 @@ function readRights(f: Form, groupId: number, place: number, prefix = ""): Chang
 }
 /** For the log, which is written in English. */
 const describe = ([name, v]: Change1) => `${name === "minutes" ? "time for changes" : name}: ${v === undefined ? "standard" : name === "minutes" ? (v || "always") : v > 0 ? "yes" : v < 0 ? "never" : "no"}`;
-const fold = (title: string, open: boolean, set: number, body: Raw) => html`<details class="panel fold"${open && raw(" open")}><summary><b>${title}</b>${set > 0 && html` <span class="hint">${tr`${plural(set, "setting", "settings")} of its own`}</span>`}</summary><div class="form">${body}</div></details>`;
 const count = (now: AR.Values, names: readonly string[]) => names.filter((x) => now[x as AR.Name] !== undefined).length;
+
+/* ---------- Setting: where, who, and one list ---------- */
+
+const nodeOr404 = (c: Ctx, id = c.id): Row => { const n = forumOf(c, id); if (!n) throw notFound(); return n; };
+/** 0 = everywhere. Unknown places and those a limited administrator can't see count as not there. */
+const placeOf = (c: Ctx, s: string): number => { const id = Number(s) || 0; return id ? nodeOr404(c, id).id : 0; };
+const settable = (): Row[] => db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id");
+const nameOf = (c: Ctx, place: number) => place ? c.access.nodes.get(place)!.title : tr("Everywhere");
+const said = (list: [AnyRight, number][]) => list.sort(([a], [b]) => AR.ALL.indexOf(a) - AR.ALL.indexOf(b)).map(([r, v]) => `${labelOf(r)}: ${word(v)}`).join(" · ");
+const isFull = (u: Row) => !!db.get("SELECT 1 FROM groups WHERE id = ? AND is_admin = 1", u.group_id);
+
+/** The groups, and at the end the single members. */
+function people(c: Ctx, place: number, who: string): Raw {
+  const some = AR.exceptionsAt(place).length, tab = (to: string | number, label: string, n: number) => html`<a href="${permissionsAt(place, to)}"${(String(to) === who || (to === "members" && who.startsWith("u"))) && raw(' aria-current="true"')}>${label}${n > 0 && html` <span class="n" title="${tr`${n} set here`}">${n}<span class="sr"> ${tr("set here")}</span></span>`}</a>`;
+  return html`<nav class="who" aria-label="Who">${settable().map((g) => tab(g.id, tr(g.name), count(AR.valuesOf(g.id, place), g.id === GUEST ? ["view"] : [...AR.namesFor(place), "minutes"])))}${tab("members", tr("Single members"), some)}</nav>`;
+}
+const help = (person: boolean) => html`<details class="perm-help"><summary>What do the choices mean?</summary><dl>
+  <div><dt>Not set</dt><dd>${person ? tr("The groups of the member decide.") : tr("What counts further up decides. Every line says what that is.")}</dd></div>
+  <div><dt>Yes</dt><dd>Allowed, also for people who are in this group in addition to another one.</dd></div>
+  ${!person && html`<div><dt>No</dt><dd>Not allowed by this group. Another group can still allow it.</dd></div>`}
+  <div><dt>Never</dt><dd>Beats every “Yes”, no matter where it comes from. Only full administrators aren't held back.</dd></div></dl></details>`;
+/** Where a place stands: whether it follows the one above it. */
+function standing(c: Ctx, n: Row | undefined, who: string): Raw {
+  if (!n) return html`<p class="perm-note">This counts in all forums, as long as a category or forum says nothing else.</p>`;
+  const up = n.parent_id ? c.access.nodes.get(n.parent_id) : undefined;
+  if (n.type === "category") { const inside = [...c.access.nodes.values()].filter((x) => x.type === "forum" && forumOf(c, x.id) && underneath(c, x, n.id)), some = inside.filter((x) => c.access.way(x.id).includes(n.id)).length;
+    return html`<p class="perm-note">${inside.length ? tr`This counts in the forums of this category that follow it: ${some} of ${inside.length}.` : tr("There are no forums in this category yet.")}</p>`; }
+  if (!up) return html``;
+  return html`<form method="post" action="/admin/forums/${n.id}/follow" class="perm-note"><input type="hidden" name="who" value="${who}"><span>${n.inherit ? tr`What isn't set here follows “${up.title}”.` : tr`This forum doesn't follow “${up.title}”. What isn't set here is as everywhere.`}</span>
+    ${c.access.mayAdmin(["forums"]) && html`<button class="btn quiet small" name="to" value="${n.inherit ? 0 : 1}">${n.inherit ? tr("Stop following") : tr`Follow “${up.title}”`}</button>`}</form>`;
+}
+const underneath = (c: Ctx, n: Row, top: number): boolean => !!n.parent_id && (n.parent_id === top || underneath(c, c.access.nodes.get(n.parent_id)!, top));
+
+/** The parts of the list with their lines. `usual` says for a group what is standard, so that only what differs opens a part. */
+function parts(place: number, now: AR.Values, falls: (r: AnyRight) => Falls, one: (r: AnyRight) => Raw, extra: Raw, team: boolean): Raw {
+  const differs = (names: AnyRight[]) => names.some((r) => now[r] !== undefined && now[r] !== falls(r).value), some = (names: AnyRight[]) => html`${names.map(one)}`, fine = AR.fineNames(place), mod: AnyRight[] = ["moderate", ...AR.modNames];
+  return html`${part(tr("Reading and writing"), true, count(now, WRITING), some(WRITING))}
+    ${part(tr("Own posts, polls and files"), differs(fine) || now.minutes !== undefined, count(now, [...fine, "minutes"]), html`${some(fine)}${extra}`)}
+    ${part(tr("Moderating"), team || differs(mod), count(now, mod), html`${one("moderate")}<p class="perm-sub">The single parts of “Moderate”. They follow it until something else is set.</p>${some(AR.modNames)}`)}
+    ${!place && part(tr("Work of the team"), team || differs(AR.teamNames), count(now, AR.teamNames), html`<p class="perm-sub">This doesn't belong to a forum. Team groups have it as long as nothing else is set.</p>${some(AR.teamNames)}`)}`;
+}
+const minutesLine = (name: string, now: number | undefined, nothing: string) => html`<div class="perm"><div class="perm-text"><label class="perm-name" for="f-minutes">${labelOf("minutes")}</label></div><select id="f-minutes" name="${name}">${[["", nothing] as [string, string], ...[...new Set([...TIMES, ...(now === undefined ? [] : [now])])].sort((a, b) => a - b).map((n): [string, string] => [String(n), n ? tr`For ${time(n)}` : tr("Always")])].map(([v, l]) => html`<option value="${v}"${v === String(now ?? "") && raw(" selected")}>${l}</option>`)}</select></div>`;
+
+function setPage(c: Ctx, place: number, who: string, body: Raw, error = ""): Raw {
+  const marked = new Set<number>((who === "members" ? db.all("SELECT DISTINCT COALESCE(node_id, 0) n FROM member_rights") : who.startsWith("u") ? db.all("SELECT DISTINCT COALESCE(node_id, 0) n FROM member_rights WHERE user_id = ?", Number(who.slice(1)))
+    : db.all(`SELECT node_id n FROM permissions WHERE group_id = ?1 UNION SELECT COALESCE(node_id, 0) FROM fine_rights WHERE group_id = ?1 AND ?1 <> ${GUEST}`, Number(who))).map((r) => r.n as number));
+  return permissionsPage(c, { tab: "set", place, who, marked, body: html`${people(c, place, who)}${problem(error)}${body}` });
+}
+function groupPart(c: Ctx, g: Row, place: number, error = ""): Raw {
+  const n = place ? c.access.nodes.get(place) : undefined, a = AR.nobodyIn(g), now = AR.valuesOf(g.id, place), pre = place ? `${g.id}-` : "", guest = g.id === GUEST, may = c.access.mayAdmin([place ? "forums" : "members"]) && !(guest && !place);
+  const falls = (r: AnyRight) => fallsTo(a, g, r, place), one = (r: AnyRight) => line({ name: `${pre}${r}`, right: r, now: now[r], falls: falls(r), mayYes: AR.holds(c.access, r, place) });
+  const all = place ? a.find(String(g.id), "minutes", place, true)?.value ?? AR.editMinutes() : AR.editMinutes(), mine = AR.areasOf(g);
+  const minutes = minutesLine(`${pre}minutes`, now.minutes, place ? tr`Not set: ${time(all)}` : tr`Not set: ${time(all)}, as in the settings`), own = place && settable().some((x) => count(AR.valuesOf(x.id, place), [...AR.namesFor(place), "minutes"]));
+  return setPage(c, place, String(g.id), html`<h2>${n ? tr`${tr(g.name)} in “${n.title}”` : tr`${tr(g.name)} everywhere`}</h2>${standing(c, n, String(g.id))}
+    ${(g.joining === "open" || g.joining === "auto") && html`<p class="note">People can join this group on their own, so a “Yes” for moderating or for the team doesn't count here.</p>`}
+    ${guest && !place ? html`<p class="note">Guests can read all forums that aren't set up differently. Choose a forum or category to change that.</p>` : html`${!may && html`<p class="note">${place ? tr("You can look at this, but only administrators of forums can change it.") : tr("You can look at this, but only administrators of members can change it.")}</p>`}
+    <form method="post" action="${place ? `/admin/forums/${place}/rights` : `/admin/groups/${g.id}/rights`}" data-guard><input type="hidden" name="who" value="${g.id}"><fieldset class="plain"${!may && raw(" disabled")}>
+      ${guest ? part(tr("Reading and writing"), true, count(now, ["view"]), html`${one("view")}<p class="perm-sub">Visitors who aren't logged in can only read.</p>`) : parts(place, now, falls, one, minutes, !place && !!g.is_staff)}
+      ${!place && g.id !== MEMBER && c.access.isAdmin && part(tr("Administration"), mine.length > 0, 0, html`<p class="perm-sub">People whose main group this is become limited administrators: they can open the chosen areas and nothing else. They can't give anybody more than they have themselves, and can't touch full administrators.</p>
+        <fieldset class="areas"><legend class="sr">Areas</legend>${(Object.keys(AREAS) as Area[]).map((k) => html`<label class="check"><input type="checkbox" name="area" id="area-${k}" value="${k}"${mine.includes(k) && raw(" checked")}> <span><b>${tr(AREAS[k][0])}</b><br><small>${tr(AREAS[k][1])}</small></span></label>`)}</fieldset><input type="hidden" name="areas" value="1">
+        <p class="hint">Logins, webhooks, extensions, backups and maintenance stay with full administrators, because they lead to everything else.</p>`)}</fieldset>
+      ${help(false)}${may && saveBar(tr("Save permissions"))}</form>`}
+    ${own && may && html`<form method="post" action="/admin/forums/${place}/plain" class="perm-clear" data-confirm="Remove all permissions of groups that are set here?"><input type="hidden" name="who" value="${g.id}"><button class="btn quiet small">Start over here</button> <span class="hint">Removes what is set here for all groups. Exceptions for members stay.</span></form>`}`, error);
+}
+/** Who has exceptions in this place, also from further up, and a form for more. */
+function membersPart(c: Ctx, place: number, error = ""): Raw {
+  const n = place ? c.access.nodes.get(place) : undefined, deep = c.access.mayAdmin(["members"]), may = place ? c.access.mayAdmin(["forums"]) : deep;
+  const here = place ? [...c.access.way(place).filter((x) => x && forumOf(c, x)), 0] : [0], list = here.flatMap((at) => AR.exceptionsAt(at).map((p) => ({ ...p, at })));
+  return setPage(c, place, "members", html`<h2>${n ? tr`Single members in “${n.title}”` : tr`Single members everywhere`}</h2><p class="perm-note">For exceptions beyond the groups, for example somebody who moderates only one forum.</p>
+    ${list.length ? html`<ul class="people one panel">${list.map((p) => html`<li><p>${userLink(p.id, p.username)}<span>${p.at !== place && html`${nameOf(c, p.at)} · `}${said(p.list)}</span></p><div class="row push">${deep && html`<a class="btn quiet small" href="${permissionsAt(p.at, `u${p.id}`)}">Change<span class="sr"> ${p.username}</span></a>`}
+      ${p.at === place && !!place && may && html`<form method="post" action="/admin/forums/${place}/members"><input type="hidden" name="user" value="${p.id}"><button class="btn quiet small" name="do" value="remove">Remove<span class="sr"> ${p.username}</span></button></form>`}</div></li>`)}</ul>` : html`<p class="empty panel">No exceptions here.</p>`}
+    ${may && (place ? html`<form method="post" action="/admin/forums/${place}/members" class="panel form"><h3>Add a member</h3>${field({ label: tr("Name"), name: "name", id: "f-member", attrs: 'required maxlength="60" autocomplete="off"' })}
+      ${select(tr("What this member gets here"), "do", [["moderate", tr("Moderate")], ["write", tr("Read and write")], ["silent", tr("Never write")], ["out", tr("Never read")], ...(deep ? [["own", tr("Choose every permission myself")] as [string, string]] : [])], "moderate")}<button class="btn">Add</button></form>`
+    : html`<form action="/admin/permissions" class="panel form"><h3>Add a member</h3><input type="hidden" name="place" value="0">${field({ label: tr("Name"), name: "member", id: "f-member", attrs: 'required maxlength="60" autocomplete="off"' })}<button class="btn">Choose permissions</button></form>`)}`, error);
+}
+function memberPart(c: Ctx, u: Row, place: number): Raw {
+  const n = place ? c.access.nodes.get(place) : undefined, a = new Access(u), now = AR.exceptionsOf(u.id, place), full = isFull(u), may = AR.mayChangeMember(c.access, u) && !full && (u.id !== c.user!.id || c.access.isAdmin);
+  /** Without an exception here: what the groups and exceptions from further up say. */
+  const falls = (r: AnyRight): Falls => { const up = place ? a.find("me", r, place, true) : undefined, d = a.weigh(r, place); return up && !d.reasons.some((x) => x.code === "group" && x.group && x.never) ? { value: up.value, from: up.place ? tr`as in “${nameOf(c, up.place)}”` : tr("as everywhere") } : { value: d.yes ? 1 : d.reasons.some((x) => x.code === "group" && x.group && x.never) ? -1 : 0, from: tr("from the groups") }; };
+  const one = (r: AnyRight) => line({ name: r, right: r, now: now[r], falls: falls(r), mayYes: AR.holds(c.access, r, place), person: true });
+  return setPage(c, place, `u${u.id}`, html`<p class="up-link"><a href="${permissionsAt(place, "members")}">Single members</a></p><h2>${n ? tr`${u.username} in “${n.title}”` : tr`${u.username} everywhere`}</h2>
+    <p class="perm-note"><span>${tr`Main group: ${tr(a.group.name)}.`} ${tr("Set only what should be different for this member.")}</span> <a href="/admin/members/${u.id}">Manage<span class="sr"> ${u.username}</span></a></p>
+    ${full ? html`<p class="note">Full administrators can always do everything.</p>` : html`${!may && html`<p class="note">You can't change the permissions of this account.</p>`}
+    <form method="post" action="/admin/members/${u.id}/rights" data-guard><input type="hidden" name="place" value="${place}"><fieldset class="plain"${!may && raw(" disabled")}>${parts(place, now, falls, one, html``, false)}</fieldset>${help(true)}${may && saveBar(tr("Save permissions"))}</form>`}`);
+}
+const missing = "There is no member with this name.";
+get("/admin/permissions", (c) => {
+  c.needAdmin();
+  // Until 1.1 this was the address of the explanation
+  if (c.url.searchParams.has("right") || c.url.searchParams.has("forum")) return c.redirect(`/admin/permissions/check${c.url.search}`);
+  const place = placeOf(c, c.q("place")), who = c.q("who") || "2", deep = c.access.mayAdmin(["members"]);
+  if (c.url.searchParams.has("member")) {
+    const id = deep && lookupUser(c.q("member").slice(0, 60))?.id;
+    return id ? c.redirect(permissionsAt(place, `u${id}`)) : c.html(membersPart(c, place, missing), 422);
+  }
+  if (who === "members") return c.html(membersPart(c, place));
+  if (who.startsWith("u")) {
+    if (!deep) throw forbidden();
+    const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", Number(who.slice(1)) || 0);
+    if (!u) throw notFound();
+    return c.html(memberPart(c, u, place));
+  }
+  const g = settable().find((x) => x.id === Number(who));
+  if (!g) throw notFound("The permissions of this group can't be changed.");
+  return c.html(groupPart(c, g, place));
+});
+/** Back to where somebody was. */
+const back = (place: number, f: Form, usual: string | number = 2) => permissionsAt(place, /^(\d+|members|u\d+)$/.test(f.str("who")) ? f.str("who") : usual);
 
 /* ---------- A group ---------- */
 
 const groupOr404 = (c: Ctx): Row => { c.needAdmin(); const g = db.get("SELECT * FROM groups WHERE id = ?", c.id); if (!g || g.id === GUEST || g.id === ADMIN) throw notFound("The permissions of this group can't be changed."); return g; };
-function groupPage(c: Ctx, g: Row, error = ""): Raw {
-  const now = AR.valuesOf(g.id), limited = g.id !== MEMBER, mine = AR.areasOf(g), list = (names: AnyRight[]) => html`<div class="pairs">${names.map((r) => choice(c, g, r, undefined, now[r], r))}</div>`;
-  const loose = g.joining === "open" || g.joining === "auto";
-  return adminPage(c, tr`Permissions of ${tr(g.name)}`, html`<p class="up-link"><a href="/admin/groups">All groups</a></p>${problem(error)}
-    <form method="post"><section class="panel form"><h2>What members of this group can do</h2>
-      <p>This counts everywhere, except in forums that are set up differently. “Standard” is what counts for people whose main group this is. For people who are in it additionally, only a “Yes” counts: it is added to what they already have.</p>
-      <p>“Never” beats every “Yes” of other groups, forums and exceptions. Only full administrators aren't held back by it.${!g.is_staff && html` People can leave further groups on their own, so for a single person an exception on their account is safer.`}</p>
-      <h3>In all forums</h3>${list(BASE)}<h3>With their own posts</h3><div class="pairs">${AR.fineNames(0).map((r) => choice(c, g, r, undefined, now[r], r))}
-      ${minutesSelect("minutes", now.minutes, tr`As in the settings (${time(AR.editMinutes())})`)}</div></section>
-    ${loose && html`<p class="note">People can join this group on their own, so a “Yes” for moderating or for the team doesn't count here.</p>`}
-    ${fold(tr("Moderating forums"), !!g.is_staff, count(now, AR.modNames), html`<p>The single parts of “Moderate”. Without a setting they follow it. Deleting for good has to be allowed by name.</p>${list(AR.modNames)}`)}
-    ${fold(tr("Work of the team"), !!g.is_staff, count(now, AR.teamNames), html`<p>These don't belong to a forum. Team groups have them as long as nothing else is set.</p>${list(AR.teamNames)}`)}
-    ${limited && c.access.isAdmin && html`<section class="panel form"><h2>Administration</h2>
-      <p>People whose main group this is become limited administrators: they can open the chosen areas and nothing else. They can't give anybody more than they have themselves, and can't touch full administrators.</p>
-      <fieldset><legend>Areas</legend>${(Object.keys(AREAS) as Area[]).map((k) => html`<label class="check"><input type="checkbox" name="area" id="area-${k}" value="${k}"${mine.includes(k) && raw(" checked")}> <span><b>${tr(AREAS[k][0])}</b><br><small>${tr(AREAS[k][1])}</small></span></label>`)}</fieldset><input type="hidden" name="areas" value="1">
-      <p class="hint">Logins, webhooks, extensions, backups and maintenance stay with full administrators, because they lead to everything else.</p></section>`}
-    ${saveBar(tr("Save permissions"))}</form>`);
-}
-const minutesSelect = (name: string, now: number | undefined, nothing: string) => select(tr("Own posts can be changed and deleted"), name, [["", nothing], ...[...new Set([...TIMES, ...(now === undefined ? [] : [now])])].sort((a, b) => a - b).map((n): [number, string] => [n, n ? tr`For ${time(n)}` : tr("Always")])], now ?? "");
-get("/admin/groups/:id/rights", (c) => c.html(groupPage(c, groupOr404(c))));
+get("/admin/groups/:id/rights", (c) => c.redirect(permissionsAt(0, groupOr404(c).id)));
 post("/admin/groups/:id/rights", async (c) => {
   const g = groupOr404(c), f = await c.form();
   AR.mustMayGive(c.access, g);
@@ -69,7 +157,7 @@ post("/admin/groups/:id/rights", async (c) => {
     if (!c.access.isAdmin) throw forbidden("Only full administrators decide who administers what.");
     areas = [...new Set(f.all("area").filter(isArea))].join(",");
     if (areas && !g.areas && !g.is_staff && (g.joining !== "closed" || db.get("SELECT 1 FROM user_groups WHERE group_id = ? LIMIT 1", g.id))) {
-      return c.html(groupPage(c, g, "People can join this group or are in it additionally. Limited administrators need a group of their own that is only given as a main group."), 422);
+      return c.html(groupPart(c, g, 0, "People can join this group or are in it additionally. Limited administrators need a group of their own that is only given as a main group."), 422);
     }
     if (areas !== g.areas) notes.push(`administration: ${areas || "none"}`); else areas = undefined;
   }
@@ -77,129 +165,92 @@ post("/admin/groups/:id/rights", async (c) => {
     for (const [name, value] of changes) AR.setValue(g.id, 0, name, value);
     if (areas !== undefined) db.run("UPDATE groups SET areas = ? WHERE id = ?", areas, g.id);
   });
-  if (notes.length) logAction(c.user!.id, "Permissions of a group changed", `${g.name}: ${notes.join(", ")}`.slice(0, 500), `/admin/groups/${g.id}/rights`);
-  return c.redirect(`/admin/groups/${g.id}/rights`, "Permissions saved.");
+  if (notes.length) logAction(c.user!.id, "Permissions of a group changed", `${g.name}: ${notes.join(", ")}`.slice(0, 500), permissionsAt(0, g.id));
+  return c.redirect(permissionsAt(0, g.id), "Permissions saved.");
 });
+
 
 /* ---------- A forum or category ---------- */
 
-const nodeOr404 = (c: Ctx, id = c.id): Row => { const n = forumOf(c, id); if (!n) throw notFound(); return n; };
-/** Members with exceptions in one place, with what is set for them. */
-const exceptionsAt = (place: number) => {
-  const all = new Map<number, { id: number; username: string; list: [AnyRight, number][] }>();
-  for (const r of db.all("SELECT r.name, r.value, u.id, u.username FROM member_rights r JOIN users u ON u.id = r.user_id WHERE COALESCE(r.node_id, 0) = ? ORDER BY u.username_key, r.rowid", place)) {
-    if (!all.has(r.id)) all.set(r.id, { id: r.id, username: r.username, list: [] });
-    all.get(r.id)!.list.push([r.name, r.value]);
-  }
-  return [...all.values()];
-};
-const said = (list: [AnyRight, number][]) => list.sort(([a], [b]) => AR.ALL.indexOf(a) - AR.ALL.indexOf(b)).map(([r, v]) => `${labelOf(r)}: ${word(v)}`).join(" · ");
-get("/admin/forums/:id/rights", (c) => {
-  c.needAdmin();
-  const n = nodeOr404(c), forum = n.type === "forum", up = n.parent_id ? c.access.nodes.get(n.parent_id) : undefined, people = exceptionsAt(n.id);
-  return c.html(adminPage(c, tr`Finer permissions: ${n.title}`, html`<p class="up-link"><a href="/admin/forums/${n.id}">${forum ? tr("Settings of this forum") : tr("Settings of this category")}</a></p>
-    <p>Only what should be different here. ${!forum ? tr("It counts in all forums of this category that take over permissions from above.") : n.inherit && up ? tr`Everything else follows “${up.title}”, and then the permissions of the group.` : tr("Everything else follows the permissions of the group.")}</p>
-    <p><a href="/admin/permissions/overview?place=${n.id}">All permissions at a glance</a></p>
-    <form method="post">${AR.fineGroups().map((g, i) => {
-      const now = AR.valuesOf(g.id, n.id), names = [...AR.fineNames(n.id), ...AR.modNames, "minutes"], set = count(now, names), all = AR.nobodyIn(g).find(String(g.id), "minutes", n.id, true)?.value ?? AR.editMinutes();
-      const list = (some: AnyRight[]) => some.map((r) => choice(c, g, r, n, now[r], `${g.id}-${r}`));
-      return html`<details class="panel fold"${(i === 0 || set > 0) && raw(" open")}><summary><b>${tr(g.name)}</b> <span class="hint">${set ? tr`${plural(set, "setting", "settings")} of its own` : tr("like everywhere")}</span></summary><div class="form"><div class="pairs">${list(AR.fineNames(n.id))}
-        ${minutesSelect(`${g.id}-minutes`, now.minutes, tr`Like everywhere: ${time(all)}`)}</div><h3>Moderating</h3><div class="pairs">${list(AR.modNames)}</div></div></details>`;
-    })}<button class="btn">Save permissions</button></form>
-    <h2>Moderators and other exceptions</h2><p>What single members can do here beyond their groups, or never. ${c.access.isAdmin || c.access.areas.has("members") ? tr("Everything about it is on the page of the member.") : ""}</p>
-    ${people.length > 0 && html`<ul class="people one panel">${people.map((p) => html`<li><p>${userLink(p.id, p.username)}<span>${said(p.list)}</span></p><div class="row push">${c.access.mayAdmin(["members"]) && html`<a class="btn quiet small" href="/admin/members/${p.id}/rights?place=${n.id}">Change<span class="sr"> ${p.username}</span></a>`}<form method="post" action="/admin/forums/${n.id}/members"><input type="hidden" name="user" value="${p.id}"><button class="btn quiet small" name="do" value="remove">Remove<span class="sr"> ${p.username}</span></button></form></div></li>`)}</ul>`}
-    <form method="post" action="/admin/forums/${n.id}/members" class="panel form">${field({ label: tr("Name of a member"), name: "name", id: "f-member", attrs: 'required maxlength="60" autocomplete="off"' })}
-      ${select(tr("What this member gets here"), "do", [["moderate", tr("Moderate")], ["write", tr("Read and write")], ["silent", tr("Never write")], ["out", tr("Never read")]], "moderate")}<button class="btn">Add</button></form>
-    ${(!n.inherit || db.get("SELECT 1 FROM permissions WHERE node_id = ? UNION ALL SELECT 1 FROM fine_rights WHERE node_id = ?", n.id, n.id)) && html`<form method="post" action="/admin/forums/${n.id}/plain" data-confirm="Remove all permissions of groups that are set here?"><button class="btn quiet">${up ? tr`Take everything over from “${up.title}”` : tr("Remove all settings of groups here")}</button> <span class="hint">Nothing of its own is left then. Exceptions for members stay.</span></form>`}`));
-});
+get("/admin/forums/:id/rights", (c) => { c.needAdmin(); return c.redirect(permissionsAt(nodeOr404(c).id)); });
 post("/admin/forums/:id/rights", async (c) => {
   c.needAdmin();
-  const n = nodeOr404(c), f = await c.form(), all = AR.fineGroups().map((g) => ({ g, changes: readRights(f, g.id, n.id, `${g.id}-`) })).filter((x) => x.changes.length);
+  // Guests can only be allowed to read
+  const n = nodeOr404(c), f = await c.form(), all = settable().map((g) => ({ g, changes: readRights(f, g.id, n.id, `${g.id}-`).filter(([name]) => g.id !== GUEST || name === "view") })).filter((x) => x.changes.length);
   AR.guarded(c.access, () => { for (const { g, changes } of all) for (const [name, value] of changes) AR.setValue(g.id, n.id, name, value); });
-  if (all.length) logAction(c.user!.id, "Permissions in a forum changed", `${n.title}: ${all.map((x) => `${x.g.name} (${x.changes.map(describe).join(", ")})`).join("; ")}`.slice(0, 500), `/admin/forums/${n.id}/rights`);
-  return c.redirect(`/admin/forums/${n.id}/rights`, "Permissions saved.");
+  if (all.length) logAction(c.user!.id, "Permissions in a forum changed", `${n.title}: ${all.map((x) => `${x.g.name} (${x.changes.map(describe).join(", ")})`).join("; ")}`.slice(0, 500), permissionsAt(n.id));
+  return c.redirect(back(n.id, f), "Permissions saved.");
 });
-post("/admin/forums/:id/plain", (c) => {
+post("/admin/forums/:id/follow", async (c) => {
   c.needAdmin();
-  const n = nodeOr404(c);
+  const n = nodeOr404(c), f = await c.form(), on = f.str("to") === "1" ? 1 : 0;
+  if (n.type !== "forum" || !n.parent_id) throw new HttpError(422, "There is nothing above this that it could follow.");
+  AR.guarded(c.access, () => db.run("UPDATE nodes SET inherit = ? WHERE id = ?", on, n.id));
+  logAction(c.user!.id, "Permissions in a forum changed", `${n.title}: ${on ? "follows what is above it" : "stands on its own"}`, permissionsAt(n.id));
+  return c.redirect(back(n.id, f), "Permissions saved.");
+});
+post("/admin/forums/:id/plain", async (c) => {
+  c.needAdmin();
+  const n = nodeOr404(c), f = await c.form();
   AR.guarded(c.access, () => AR.takeOver(n.id));
-  logAction(c.user!.id, "Permissions in a forum changed", `${n.title}: everything taken over from above`, `/admin/forums/${n.id}/rights`);
-  return c.redirect(`/admin/forums/${n.id}/rights`, "Permissions saved.");
+  logAction(c.user!.id, "Permissions in a forum changed", `${n.title}: everything taken over from above`, permissionsAt(n.id));
+  return c.redirect(back(n.id, f), "Permissions saved.");
 });
 
 /* ---------- Exceptions for a member ---------- */
 
 /** Checks everything about whose exceptions somebody may change. */
 function mayExcept(c: Ctx, u: Row | undefined): Row {
-  if (!u) throw new HttpError(422, "There is no member with this name.");
+  if (!u) throw new HttpError(422, missing);
   if (u.id === c.user!.id && !c.access.isAdmin) throw forbidden("You can't change your own permissions.");
   AR.mustMayChange(c.access, u);
-  if (db.get("SELECT 1 FROM groups WHERE id = ? AND is_admin = 1", u.group_id)) throw new HttpError(422, "Full administrators can always do everything.");
+  if (isFull(u)) throw new HttpError(422, "Full administrators can always do everything.");
   return u;
 }
 function storeExceptions(c: Ctx, u: Row, place: number, changes: [AnyRight, number | undefined][]) {
   if (!changes.length) return;
   AR.guarded(c.access, () => { for (const [name, value] of changes) AR.setException(u.id, place, name, value); });
-  logAction(c.user!.id, "Exceptions of a member changed", `${u.username}, ${place ? c.access.nodes.get(place)!.title : "everywhere"}: ${changes.map(describe).join(", ")}`.slice(0, 500), `/admin/members/${u.id}/rights`);
+  logAction(c.user!.id, "Exceptions of a member changed", `${u.username}, ${place ? c.access.nodes.get(place)!.title : "everywhere"}: ${changes.map(describe).join(", ")}`.slice(0, 500), permissionsAt(place, `u${u.id}`));
 }
 const PRESETS: Record<string, [AnyRight, number][]> = { moderate: [["view", 1], ["topic", 1], ["reply", 1], ["moderate", 1]], write: [["view", 1], ["topic", 1], ["reply", 1]], silent: [["topic", -1], ["reply", -1]], out: [["view", -1]] };
 post("/admin/forums/:id/members", async (c) => {
   c.needAdmin();
   const n = nodeOr404(c), f = await c.form(), what = f.str("do"), u = mayExcept(c, db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", f.has("user") ? f.int("user") : lookupUser(f.str("name", 60))?.id ?? 0));
+  if (what === "own") return c.redirect(permissionsAt(n.id, `u${u.id}`));
   const now = AR.exceptionsOf(u.id, n.id), next: AR.Values = what === "remove" ? {} : Object.hasOwn(PRESETS, what) ? { ...now, ...Object.fromEntries(PRESETS[what]) } : now;
   storeExceptions(c, u, n.id, AR.namesFor(n.id).filter((r) => now[r] !== next[r]).map((r) => [r, next[r]]));
-  return c.redirect(`/admin/forums/${n.id}/rights`, "Permissions saved.");
+  return c.redirect(permissionsAt(n.id, "members"), "Permissions saved.");
 });
 
-const places = (c: Ctx): Row[] => [...c.access.nodes.values()].filter((n) => forumOf(c, n.id));
 const memberOr404 = (c: Ctx): Row => { c.needAdmin(); const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound(); return u; };
-/** 0 = everywhere. Unknown places and those a limited administrator can't see count as not there. */
-const placeOf = (c: Ctx, s: string): number => { const id = Number(s) || 0; return id ? nodeOr404(c, id).id : 0; };
-get("/admin/members/:id/rights", (c) => {
-  const u = memberOr404(c), place = placeOf(c, c.q("place")), now = AR.exceptionsOf(u.id, place), full = !!db.get("SELECT 1 FROM groups WHERE id = ? AND is_admin = 1", u.group_id);
-  const may = AR.mayChangeMember(c.access, u) && !full && (u.id !== c.user!.id || c.access.isAdmin), list = (names: AnyRight[]) => html`<div class="pairs">${names.map((r) => exception(c, r, place, now[r]))}</div>`;
-  const set = db.all("SELECT DISTINCT COALESCE(node_id, 0) place FROM member_rights WHERE user_id = ? ORDER BY 1", u.id).map((r) => r.place as number).filter((id) => !id || forumOf(c, id));
-  const name = (id: number) => id ? path(c, c.access.nodes.get(id)!) : tr("Everywhere");
-  return c.html(adminPage(c, tr`Exceptions for ${u.username}`, html`<p class="up-link"><a href="/admin/members/${u.id}">${u.username}</a></p>
-    <p>What this member can do beyond the groups, or never. Rights for a whole group of people are easier to keep in order on the page of the group.</p>
-    ${full ? html`<p class="note">Full administrators can always do everything.</p>` : !may && html`<p class="note">You can't change the permissions of this account.</p>`}
-    ${set.length > 0 && html`<h2>What is set</h2><ul class="people one panel">${set.map((id) => html`<li><p><a href="/admin/members/${u.id}/rights?place=${id}">${name(id)}</a><span>${said(Object.entries(AR.exceptionsOf(u.id, id)) as [AnyRight, number][])}</span></p></li>`)}</ul>`}
-    ${may && html`<form class="panel form inline" action="/admin/members/${u.id}/rights">${select(tr("Where"), "place", [["0", tr("Everywhere")], ...places(c).map((n): [number, string] => [n.id, path(c, n)])], place)}<button class="btn quiet">Choose</button></form>
-    <form method="post"><input type="hidden" name="place" value="${place}"><section class="panel form"><h2>${name(place)}</h2>
-      ${place ? c.access.nodes.get(place)!.type === "category" && html`<p>This counts in all forums of this category that take over permissions from above.</p>` : html`<p>This counts in all forums, unless something else is set for a single one.</p>`}${list(BASE)}</section>
-    ${fold(tr("Own posts"), count(now, AR.fineNames(place)) > 0, count(now, AR.fineNames(place)), list(AR.fineNames(place)))}
-    ${fold(tr("Moderating"), count(now, AR.modNames) > 0, count(now, AR.modNames), html`<p>The single parts of “Moderate”. Without a setting they follow it.</p>${list(AR.modNames)}`)}
-    ${!place && fold(tr("Work of the team"), count(now, AR.teamNames) > 0, count(now, AR.teamNames), list(AR.teamNames))}
-    ${saveBar(tr("Save permissions"))}</form>`}`));
-});
+get("/admin/members/:id/rights", (c) => { const u = memberOr404(c); return c.redirect(permissionsAt(placeOf(c, c.q("place")), `u${u.id}`)); });
 post("/admin/members/:id/rights", async (c) => {
   const u = mayExcept(c, memberOr404(c)), f = await c.form(), place = placeOf(c, f.str("place")), now = AR.exceptionsOf(u.id, place);
   // A plain no would say nothing, because the groups still say yes
   const changes = AR.namesFor(place).filter((r) => f.has(r)).map((r): [AnyRight, number | undefined] => [r, chosenValue(f.str(r)) || undefined]).filter(([r, v]) => v !== now[r]);
   storeExceptions(c, u, place, changes);
-  return c.redirect(`/admin/members/${u.id}/rights${place ? `?place=${place}` : ""}`, "Permissions saved.");
+  return c.redirect(permissionsAt(place, `u${u.id}`), "Permissions saved.");
 });
+
 
 /* ---------- Everything at a glance ---------- */
 
 get("/admin/permissions/overview", (c) => {
   c.needAdmin();
   const place = placeOf(c, c.q("place")), n = place ? c.access.nodes.get(place) : undefined, forum = n?.type === "forum";
-  const groups = db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id").map((g) => ({ g, a: AR.nobodyIn(g), own: AR.valuesOf(g.id, place) }));
-  const parts: [string, AnyRight[]][] = [[tr("Reading and writing"), BASE], [tr("Own posts"), AR.fineNames(place)], [tr("Moderating"), AR.modNames], ...(place ? [] : [[tr("Work of the team"), AR.teamNames] as [string, AnyRight[]]])];
+  const groups = settable().map((g) => ({ g, a: AR.nobodyIn(g), own: AR.valuesOf(g.id, place) }));
+  const parts: [string, AnyRight[]][] = [[tr("Reading and writing"), WRITING], [tr("Own posts, polls and files"), AR.fineNames(place)], [tr("Moderating"), ["moderate", ...AR.modNames]], ...(place ? [] : [[tr("Work of the team"), AR.teamNames] as [string, AnyRight[]]])];
   const answer = ({ g, a, own }: (typeof groups)[number], r: AnyRight): Raw => {
     if (g.id === GUEST && !forGuests(r)) return html`–`;
     const d = isTeam(r) || !forum ? a.weigh(r, place) : isRight(r) || isMod(r) ? a.decide(r, place) : a.decideFine(r, place);
     const v = d.yes ? 1 : d.reasons.some((x) => x.code === "group" && x.never) ? -1 : 0;
-    return html`<span class="says ${v > 0 ? "yes" : v < 0 ? "never" : "no"}">${own[r] !== undefined ? html`<b>${word(v)}</b><span class="sr"> (${tr("set here")})</span>` : word(v)}</span>`;
+return html`${says(v, own[r] !== undefined)}${own[r] !== undefined && html`<span class="sr"> (${tr("set here")})</span>`}`;
   };
-  const here = place ? [place, ...c.access.way(place).filter((x) => x && x !== place && forumOf(c, x)), 0] : [0], people = here.flatMap((id) => exceptionsAt(id).map((p) => ({ ...p, at: id })));
-  return c.html(adminPage(c, tr("All permissions"), html`<p>What people can do whose main group this is. Bold means that it is set exactly here, everything else follows from further up or is the standard.</p>
-    <form class="panel form inline" action="/admin/permissions/overview">${select(tr("Where"), "place", [["0", tr("Everywhere")], ...places(c).map((x): [number, string] => [x.id, path(c, x)])], place)}<button class="btn quiet">Show</button></form>
-    ${parts.map(([title, names]) => html`<h2>${title}</h2><div class="panel scroll"><table class="rights matrix"><thead><tr><th>Permission</th>${groups.map(({ g }) => html`<th scope="col">${g.id !== GUEST && c.access.mayAdmin(["members"]) ? html`<a href="/admin/groups/${g.id}/rights">${tr(g.name)}</a>` : tr(g.name)}</th>`)}</tr></thead>
+  const who = /^\d+$/.test(c.q("who")) ? c.q("who") : "2";
+  return c.html(permissionsPage(c, { tab: "overview", place, who, body: html`<h2>${n ? tr`All groups in “${n.title}”` : tr("All groups everywhere")}</h2><p class="perm-note">What people can do whose main group this is. Bold means that it is set exactly here. Click on a group to change it.</p>
+    ${parts.map(([title, names]) => html`<h3>${title}</h3><div class="panel scroll"><table class="rights matrix"><thead><tr><th>Permission</th>${groups.map(({ g }) => html`<th scope="col"><a href="${permissionsAt(place, g.id)}">${tr(g.name)}</a></th>`)}</tr></thead>
       <tbody>${names.map((r) => html`<tr><th scope="row">${labelOf(r)}</th>${groups.map((x) => html`<td>${answer(x, r)}</td>`)}</tr>`)}</tbody></table></div>`)}
-    <p class="hint">Full administrators can always do everything. ${place ? c.access.mayAdmin(["forums"]) && html`<a href="/admin/forums/${place}">Change the permissions here</a> · <a href="/admin/forums/${place}/rights">Finer permissions</a>` : tr("Forums can be set up differently, so choose one to see what counts there.")}</p>
-    ${people.length > 0 && html`<h2>Exceptions for single members</h2><ul class="people one panel">${people.map((p) => html`<li><p>${userLink(p.id, p.username)}<span>${p.at ? c.access.nodes.get(p.at)!.title : tr("Everywhere")} · ${said(p.list)}</span></p>${c.access.mayAdmin(["members"]) && html`<div class="push"><a class="btn quiet small" href="/admin/members/${p.id}/rights?place=${p.at}">Change<span class="sr"> ${p.username}</span></a></div>`}</li>`)}</ul>`}`));
+    <p class="hint">Full administrators can always do everything. ${!place && tr("Forums can be set up differently, so choose one to see what counts there.")}</p>` }));
 });
 
 /* ---------- Copying ---------- */
@@ -224,20 +275,19 @@ function changesFor(c: Ctx, from: number, to: number): Change[] {
 }
 const shown = (r: Change["right"], v: number | undefined) => v === undefined ? tr("Like everywhere") : r === "minutes" ? time(v) : word(v);
 const forumList = (c: Ctx) => [...c.access.nodes.values()].filter((n) => n.type === "forum" && forumOf(c, n.id));
-const path = (c: Ctx, n: Row): string => { const up = n.parent_id && c.access.nodes.get(n.parent_id); return up ? `${path(c, up)} / ${n.title}` : n.title; };
 const chosen = (c: Ctx, from: number, to: number[]) => ({ source: forumList(c).find((n) => n.id === from), targets: forumList(c).filter((n) => to.includes(n.id) && n.id !== from) });
 
 get("/admin/permissions/copy", (c) => {
   c.needAdmin();
   const all = forumList(c), { source, targets } = chosen(c, Number(c.q("from")) || 0, c.url.searchParams.getAll("to").map(Number)), asked = c.url.searchParams.has("to") || c.q("look") === "1";
   const plans = source ? targets.map((n) => ({ n, list: changesFor(c, source.id, n.id) })) : [], some = plans.some((p) => p.list.some((x) => !x.refused));
-  return c.html(adminPage(c, tr("Copy permissions"), html`<p>Takes the whole table of permissions of one forum, including the finer ones, over to others. You see what changes before anything happens.</p>
+  return c.html(permissionsPage(c, { tab: "copy", body: html`<h2>Copy permissions to other forums</h2><p>Takes the whole table of permissions of one forum, including the finer ones, over to others. You see what changes before anything happens.</p>
     ${asked && !plans.length && problem("Choose a forum to copy from and at least one other to copy to.")}
     ${plans.length > 0 && html`<h2>What will change</h2>${plans.map(({ n, list }) => html`<section class="panel form"><h3>${path(c, n)}</h3>${list.length ? html`<div class="scroll"><table><thead><tr><th>Group</th><th>Permission</th><th>Now</th><th>Afterwards</th></tr></thead><tbody>${list.map((x) =>
         html`<tr><td>${tr(x.group.name)}</td><td>${labelOf(x.right)}</td><td>${shown(x.right, x.before)}</td><td>${x.refused ? html`<span class="hint">Stays, because you don't have this permission yourself</span>` : html`<b>${shown(x.right, x.after)}</b>`}</td></tr>`)}</tbody></table></div>` : html`<p>Nothing, the permissions are the same already.</p>`}</section>`)}
       ${some && html`<form method="post" class="row"><input type="hidden" name="from" value="${source!.id}">${targets.map((n) => html`<input type="hidden" name="to" value="${n.id}">`)}<button class="btn">Copy now</button><a class="btn quiet" href="/admin/permissions/copy">Cancel</a></form>`}<h2>Choose differently</h2>`}
     ${all.length > 1 ? html`<form class="panel form" action="/admin/permissions/copy"><input type="hidden" name="look" value="1">${select(tr("Copy from"), "from", all.map((n): [number, string] => [n.id, path(c, n)]), source?.id ?? "")}
-      <fieldset><legend>To these forums</legend>${all.map((n) => html`<label class="check"><input type="checkbox" name="to" id="to-${n.id}" value="${n.id}"${targets.includes(n) && raw(" checked")}> ${path(c, n)}</label>`)}</fieldset><button class="btn">Show what changes</button></form>` : html`<p class="empty panel">There is only one forum so far.</p>`}`));
+      <fieldset><legend>To these forums</legend>${all.map((n) => html`<label class="check"><input type="checkbox" name="to" id="to-${n.id}" value="${n.id}"${targets.includes(n) && raw(" checked")}> ${path(c, n)}</label>`)}</fieldset><button class="btn">Show what changes</button></form>` : html`<p class="empty panel">There is only one forum so far.</p>`}` }));
 });
 post("/admin/permissions/copy", async (c) => {
   c.needAdmin();
@@ -252,19 +302,19 @@ post("/admin/permissions/copy", async (c) => {
 
 /* ---------- Explaining ---------- */
 
-get("/admin/permissions", (c) => {
+get("/admin/permissions/check", (c) => {
   c.needAdmin();
   const name = c.q("name").slice(0, 60), all = forumList(c), n = all.find((x) => x.id === Number(c.q("forum"))), right = c.q("right"), asked = c.url.searchParams.has("right");
   const u = name ? db.get("SELECT * FROM users WHERE id = ?", lookupUser(name)?.id ?? 0) : undefined, known = Object.hasOwn(LABELS, right), general = right === "message" || isTeam(right);
   const error = !asked ? "" : name && !u ? tr`No member named ${name}.` : !known ? "Choose a permission." : !n && !general ? "Choose a forum." : "";
   const r = asked && !error ? explain(u ?? null, n?.id ?? 0, right as AnyRight) : undefined, who = u?.username ?? tr("A guest");
   const what = known ? tr(LABELS[right as AnyRight]) : "";
-  return c.html(adminPage(c, tr("Explain a permission"), html`<p>Choose a member, a forum and a permission. The answer comes from the same rules that decide in the forum.</p>${problem(error)}
+  return c.html(permissionsPage(c, { tab: "check", body: html`<h2>What can this member do, and why?</h2><p>Choose a member, a forum and a permission. The answer comes from the same rules that decide in the forum.</p>${problem(error)}
     ${r && html`<section class="panel form answer ${r.yes ? "yes" : "no"}" role="status"><h2>${r.yes ? tr("Yes") : tr("No")}</h2><p><b>${who}</b> · ${what}${!general && html` · ${path(c, n!)}`}</p>
       <ul class="why">${r.why.map((x) => html`<li${x.yes !== undefined && raw(` class="${x.yes ? "good" : "bad"}"`)}>${x.yes !== undefined && html`<span class="sr">${x.yes ? tr("Yes") : tr("No")}: </span>`}<span>${x.text}</span></li>`)}</ul></section>`}
-    <form class="panel form" action="/admin/permissions">${field({ label: tr("Name of the member"), name: "name", value: name, hint: tr("Leave it empty for a guest."), attrs: 'maxlength="60" autocomplete="off"' })}
+    <form class="panel form" action="/admin/permissions/check">${field({ label: tr("Name of the member"), name: "name", value: name, hint: tr("Leave it empty for a guest."), attrs: 'maxlength="60" autocomplete="off"' })}
       ${select(tr("Forum"), "forum", all.map((x): [number, string] => [x.id, path(c, x)]), n?.id ?? "")}
       <div class="field"><label for="f-right">Permission</label><select id="f-right" name="right">${([[tr("Reading and writing"), RIGHTS], [tr("Own posts"), FINE], [tr("Moderating"), MOD], [tr("Work of the team"), TEAM]] as [string, Record<string, string>][]).map(([title, names]) =>
         html`<optgroup label="${title}">${Object.entries(names).map(([k, l]) => html`<option value="${k}"${k === (right || "topic") && raw(" selected")}>${tr(l)}</option>`)}</optgroup>`)}</select></div>
-      <button class="btn">Explain</button></form>`));
+      <button class="btn">Check</button></form>` }));
 });

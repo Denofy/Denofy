@@ -1,5 +1,5 @@
 /** The frame of the administration: the menu at the side, folded on small screens. */
-import { areasFor, menu, pageAt } from "../admin-menu.ts";
+import { areasFor, entryAt, menu } from "../admin-menu.ts";
 import { esc, html, raw, Raw } from "../html.ts";
 import type { Ctx } from "../http.ts";
 import { tr } from "../i18n.ts";
@@ -8,8 +8,8 @@ import { isSymbol, symbol } from "../icons.ts";
 
 /** One group is open: the one with this page. The others fold out, also without the script. */
 const sections = (c: Ctx) => {
-  const now = pageAt(c.path)?.page;
-  return html`${menu().map((g) => { const pages = g.pages.filter((p) => c.access.mayAdmin(areasFor(g, p))), here = pages.some((p) => p === now); return pages.length > 0 && html`<details class="group${here ? " now" : ""}"${here && raw(" open")}><summary>${(isSymbol(g.icon) ? symbol(g.icon) : icon(g.icon))}${tr(g.label)}</summary><ul>${pages.map((p) =>
+  const now = entryAt(c.path);
+  return html`${menu().map((g) => { const pages = g.pages.filter((p) => !p.under && c.access.mayAdmin(areasFor(g, p))), here = pages.some((p) => p === now); return pages.length > 0 && html`<details class="group${here ? " now" : ""}"${here && raw(" open")}><summary>${(isSymbol(g.icon) ? symbol(g.icon) : icon(g.icon))}${tr(g.label)}</summary><ul>${pages.map((p) =>
     html`<li><a href="${p.href}"${p === now && raw(' aria-current="page"')}>${tr(p.label)}</a></li>`)}</ul></details>`; })}`;
 };
 
@@ -37,7 +37,7 @@ export function adminPage(c: Ctx, title: string, body: Raw, heading = true): Raw
   // Some pages repeat their title, which now stands above everything.
   const twice = `<h2>${esc(tr(title))}</h2>`, content = named(anchored(body.s.startsWith(twice) ? raw(body.s.slice(twice.length)) : body));
   if (c.bare) return html`<h1>${tr(title)}</h1>${content}`;
-  const now = pageAt(c.path)?.page, nav = (cls: string) => html`<nav class="${cls}" aria-label="Administration"><a class="back" href="/">Back to the forum</a>${sections(c)}</nav>`;
+  const now = entryAt(c.path), nav = (cls: string) => html`<nav class="${cls}" aria-label="Administration"><a class="back" href="/">Back to the forum</a>${sections(c)}</nav>`;
   return layout(c, { title: tr`Admin: ${tr(title)}`, admin: true, side: nav("side admin-nav"), body: html`<div class="admin">
     <details class="admin-menu"><summary>${icon("menu")}<span>Administration${now && html`<b>${tr(now.label)}</b>`}</span></summary>${nav("admin-nav panel")}</details>
     <div class="admin-body">${heading && html`<h1>${tr(title)}</h1>`}${content}</div></div>` });

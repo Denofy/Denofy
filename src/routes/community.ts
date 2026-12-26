@@ -18,6 +18,7 @@ import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { symbol } from "../icons.ts";
 import { avatar, chosenSymbol, field, layout, pager, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
 import { adder, adminPage } from "../views/admin.ts";
+import { permissionsAt } from "../admin-menu.ts";
 import { mustMayChange, mustMayGive, mustMayLift } from "../admin-rights.ts";
 import { crumbs, postOr404, topicOr404 } from "./forums.ts";
 
@@ -156,7 +157,7 @@ get("/admin/groups/:id", (c) => {
   const list = db.all("SELECT u.id, u.username, u.avatar_at, x.auto, x.created_at FROM user_groups x JOIN users u ON u.id = x.user_id WHERE x.group_id = ? ORDER BY u.username_key LIMIT 50 OFFSET ?", g.id, (c.page - 1) * 50);
   const wishes = db.all("SELECT r.*, u.username FROM group_requests r JOIN users u ON u.id = r.user_id WHERE r.group_id = ? ORDER BY r.created_at LIMIT 100", g.id);
   const act = (userId: number, action: string, label: string, name: string) => html`<form method="post" action="/admin/groups/${g.id}/members"><input type="hidden" name="user" value="${userId}"><button class="btn quiet small" name="action" value="${action}">${label}<span class="sr"> ${name}</span></button></form>`;
-  return c.html(adminPage(c, g.name, html`<p class="up-link"><a href="/admin/groups">All groups</a> · <a href="/admin/groups/${g.id}/rights">Permissions of this group</a></p>
+  return c.html(adminPage(c, g.name, html`<p class="up-link"><a href="/admin/groups">All groups</a> · <a href="${permissionsAt(0, g.id)}">Permissions of this group</a></p>
     ${wishes.length > 0 && html`<h3>Would like to join</h3><ul class="people one panel">${wishes.map((r) => html`<li><p>${userLink(r.user_id, r.username)}<span>${r.text} (${when(r.created_at)})</span></p><div class="row push">${act(r.user_id, "add", tr("Accept"), r.username)}${act(r.user_id, "decline", tr("Decline"), r.username)}</div></li>`)}</ul><br>`}
     <form method="post" class="panel form">${field({ label: tr("Name"), name: "name", value: g.name, attrs: 'required maxlength="40"' })}
       ${g.is_staff ? html`<p>This is a team group. It is a member's main group and is set under “Members”.</p>` : html`${field({ label: tr("Description"), name: "description", value: g.description, hint: tr("Shown on the page about groups."), attrs: 'maxlength="300"' })}${select(tr("Joining"), "joining", trPairs(JOINING), g.joining)}

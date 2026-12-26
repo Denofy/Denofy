@@ -17,9 +17,9 @@ import { onlyTexts, questionsOf } from "../questions.ts";
 import * as AR from "../admin-rights.ts";
 import { isKind, KINDS } from "../areas.ts";
 import { labelTag } from "../views/layout.ts";
-import { areasFor, menu } from "../admin-menu.ts";
+import { areasFor, menu, permissionsAt } from "../admin-menu.ts";
 import { hasMore, mayChangeMember, mustMayChange, mustMayGive } from "../admin-rights.ts";
-import { cell, chosenValue } from "../views/rights.ts";
+import { chosenValue } from "../views/rights.ts";
 import { adder, adminPage, saveBar } from "../views/admin.ts";
 
 export { adminPage };
@@ -113,7 +113,7 @@ get("/admin/forums", (c) => {
       <span class="node-acts"><form method="post" action="/admin/forums/${n.id}/move">${i > 0 ? html`<button class="act" name="to" value="up" title="Move up" aria-label="Move ${n.title} up">↑</button>` : html`<span class="act off" aria-hidden="true">↑</span>`}${
         i < list.length - 1 ? html`<button class="act" name="to" value="down" title="Move down" aria-label="Move ${n.title} down">↓</button>` : html`<span class="act off" aria-hidden="true">↓</span>`}</form>
         ${(n.type === "category" || !n.parent_id || c.access.nodes.get(n.parent_id)?.type === "category") && !n.kind && html`<a class="act" href="/admin/forums/new?type=forum&amp;parent=${n.id}">${n.type === "category" ? tr("Add a forum") : tr("Add a subforum")}</a>`}
-        ${n.type !== "category" && html`<a class="act" href="${url("forum", n.id, n.title)}">Open</a>`}<a class="act" href="/admin/forums/${n.id}">Edit</a></span></div>${tree(n.id)}</li>`)}</ul>` : html``;
+        ${n.type !== "category" && html`<a class="act" href="${url("forum", n.id, n.title)}">Open</a>`}<a class="act" href="${permissionsAt(n.id)}">Permissions<span class="sr"> ${n.title}</span></a><a class="act" href="/admin/forums/${n.id}">Edit</a></span></div>${tree(n.id)}</li>`)}</ul>` : html``;
   };
   return c.html(adminPage(c, tr("Forums"), html`<div class="row"><a class="btn" href="/admin/forums/new?type=forum">New forum</a><a class="btn quiet" href="/admin/forums/new?type=category">New category</a><details class="menu"><summary class="btn quiet">New area</summary><div><a href="/admin/forums/new?kind=articles">Articles</a><a href="/admin/forums/new?kind=blogs">Blogs</a><a href="/admin/forums/new?kind=data">Database</a><a href="/admin/forums/new?kind=gallery">Gallery</a><a href="/admin/forums/new?kind=downloads">Downloads</a></div></details></div>
     <p class="hint">Areas for articles, blogs, databases, pictures and downloads work like forums, with the same permissions, comments and moderation.</p>
@@ -123,6 +123,12 @@ get("/admin/forums", (c) => {
 const area = (label: string, name: string, value: unknown, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="3" maxlength="1500" aria-describedby="h-${name}">${"\n"}${value ?? ""}</textarea><small id="h-${name}">${hint}</small></div>`;
 
 const BASE = Object.keys(RIGHTS) as Right[];
+/** Who can do what in a forum or category, in one line each, and the way to change it. */
+function whoCan(c: Ctx, n: Row): Raw {
+  const groups = db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id").map((g) => ({ g, a: AR.nobodyIn(g) })), single = AR.exceptionsAt(n.id);
+  const names = (r: Right) => [...groups.filter(({ g, a }) => (g.id !== GUEST || r === "view") && (n.type === "forum" ? a.can(r, n.id) : a.weigh(r, n.id).yes)).map(({ g }) => tr(g.name)), ...single.filter((p) => p.list.some(([x, v]) => x === r && v > 0)).map((p) => p.username)];
+  return html`<section class="panel form"><h2>Permissions</h2><dl class="known">${BASE.map((r) => html`<div><dt>${tr(RIGHTS[r])}</dt><dd>${names(r).join(", ") || tr("Only administrators")}</dd></div>`)}</dl><p class="row"><a class="btn quiet" href="${permissionsAt(n.id)}">Change the permissions</a></p></section>`;
+}
 function nodeForm(c: Ctx, n: Row, error = ""): Raw {
   const inside = new Set<number>([n.id]);
   for (const x of c.access.nodes.values()) if (inside.has(x.parent_id)) inside.add(x.id);
@@ -141,16 +147,9 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
       ${isForum && html`<label class="check"><input type="checkbox" name="private"${n.private_topics && raw(" checked")} aria-describedby="h-private"> Private topics: members see only their own here</label><small id="h-private" class="under">For support or applications. Besides the author, only groups that may moderate this forum see a topic, and administrators. If you turn this off later, everyone who can read the forum sees all topics.</small>`}
       ${isForum && symbolPicker(n.icon ?? "")}
       ${field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}
-      <fieldset><legend>Permissions</legend><input type="hidden" name="rights" value="1">
-        ${isForum ? html`<label class="check"><input type="checkbox" name="inherit"${(n.inherit ?? 1) && raw(" checked")}> Take over permissions from the category or forum above</label><small class="under">What isn't set here then follows from there. What is set here counts more, except for “Never”.</small>`
-        : html`<p class="hint">These count in all forums of this category that take over permissions from above. New forums do.</p>`}
-        <div class="scroll"><table class="rights"><thead><tr><th>Group</th>${BASE.map((r) => html`<th>${tr(RIGHTS[r])}</th>`)}</tr></thead><tbody>
-        ${groups.map((g) => {
-          // An area for articles is for the team at first
-          const have: AR.Values = n.id ? AR.valuesOf(g.id, n.id) : kind === "articles" && !g.is_staff ? { topic: 0 } : {};
-          return html`<tr><th>${tr(g.name)}</th>${BASE.map((r) => html`<td>${g.id === GUEST && r !== "view" ? "–" : cell(c, g, r, n, have[r], `r-${g.id}-${r}`, `${tr(g.name)}: ${tr(RIGHTS[r])}`)}</td>`)}</tr>`;
-        })}</tbody></table></div><small>“Never” beats every “Yes” of other groups. Administrators can always do everything.</small>${n.id && html`<p><a href="/admin/forums/${n.id}/rights">Finer permissions, moderators and exceptions</a> · ${isForum && html`<a href="/admin/permissions/copy?from=${n.id}">Copy to other forums</a> · <a href="/admin/permissions?forum=${n.id}">Explain a permission</a> · `}<a href="/admin/permissions/overview?place=${n.id}">All permissions at a glance</a></p>`}</fieldset>
+      ${n.id ? html`<input type="hidden" name="keep" value="1">` : select(tr("Who can use it"), "access", Object.entries(AR.STARTS).map(([k, l]): [string, string] => [k, tr(l)]), n.access ?? (kind === "articles" ? "news" : ""))}
       <button class="btn">Save</button></form>
+    ${n.id && whoCan(c, n)}
     ${n.id && html`<form method="post" action="/admin/forums/${n.id}/delete" data-confirm="Delete “${n.title}”?"><button class="btn danger">Delete</button> <span class="hint">Only possible when nothing is left in it.</span></form>`}`);
 }
 const nodeOr404 = (c: Ctx) => { const n = forumOf(c, c.id); if (!n) throw notFound(); return n; };
@@ -167,7 +166,10 @@ async function saveNode(c: Ctx, old?: Row) {
   const parentId = type === "forum" ? f.int("parent") || null : null;
   const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: !f.has("questions") ? old?.questions ?? "" : f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: chosenSymbol(f.str("icon", 40), old?.icon) };
   v.kind = type === "forum" && isKind(f.str("kind")) ? f.str("kind") : ""; v.menu = f.has("menu") ? 1 : 0; v.private_topics = type === "forum" && f.has("private") ? 1 : 0; v.answers = !v.kind && f.has("answers") ? 1 : 0;
-  v.inherit = f.has("rights") ? type === "forum" && f.has("inherit") ? 1 : 0 : old?.inherit ?? 0;
+  // A new forum starts with one of the simple choices. A form that shows no permissions says so with "keep"
+  const start = !old && f.has("access") ? f.str("access") : undefined, table = start === undefined && !f.has("keep") && (type === "forum" || f.has("rights"));
+  v.access = start;
+  v.inherit = start !== undefined ? type === "forum" ? 1 : 0 : f.has("rights") ? type === "forum" && f.has("inherit") ? 1 : 0 : old?.inherit ?? 0;
   v.display = f.has("display") ? f.str("display") === "cards" ? "cards" : "" : old?.display ?? ""; if (v.kind) v.questions = "";
   if (f.has("support")) { v.support_id = f.int("support") || null; v.guests = f.has("guests"); }
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
@@ -187,7 +189,8 @@ async function saveNode(c: Ctx, old?: Row) {
       AR.setValue(GUEST, nodeId!, "download", f.has("guests") ? undefined : 0);
     }
     if (v.private_topics && old && !old.private_topics) forgetTitles(db.all("SELECT id FROM topics WHERE forum_id = ?", nodeId).map((t) => t.id));
-    if (type === "forum" || f.has("rights")) for (const g of db.all("SELECT id FROM groups WHERE is_admin = 0")) {
+    if (start) AR.startWith(c.access, nodeId!, start);
+    if (table) for (const g of db.all("SELECT id FROM groups WHERE is_admin = 0")) {
       const had = old ? AR.valuesOf(g.id, old.id) : {};
       for (const r of BASE) {
         // Without a word about it the answer is no. What a limited administrator can't give stays off
@@ -273,7 +276,7 @@ function memberSheet(c: Ctx, u: Row, link = ""): Raw {
     <div class="duo">
       <section class="panel form"><h2>Group</h2>${me ? html`<p class="hint">You can't change your own group. That way there is always an administrator left.</p>` : !may ? html`<p>${tr(g.name)}</p>` : html`<form method="post" action="/admin/members/${u.id}/group"><input type="hidden" name="back" value="1">
         <div class="field"><label for="m-group">Main group</label><select id="m-group" name="group">${given.map((x) => html`<option value="${x.id}"${x.id === u.group_id && raw(" selected")}>${tr(x.name)}</option>`)}</select><small>It decides the rights. Further groups are added on the page of the group.</small></div><button class="btn">Save group</button></form>`}</section>
-      ${!g.is_admin && html`<section class="panel form"><h2>Exceptions</h2><p class="hint">What this member can do beyond the groups, or never, for example moderate a single forum.</p><p>${exceptions ? plural(exceptions, "setting", "settings") : tr("None so far.")}</p>${may && !me && html`<a class="btn quiet" href="/admin/members/${u.id}/rights">Change exceptions</a>`}</section>`}
+      ${!g.is_admin && html`<section class="panel form"><h2>Exceptions</h2><p class="hint">What this member can do beyond the groups, or never, for example moderate a single forum.</p><p>${exceptions ? plural(exceptions, "setting", "settings") : tr("None so far.")}</p>${may && !me && html`<a class="btn quiet" href="${permissionsAt(0, `u${u.id}`)}">Change exceptions</a>`}</section>`}
       <section class="panel form"><h2>Name</h2><p>${u.username}</p>${may && html`<a class="btn quiet" href="/admin/members/${u.id}/name">Change the name</a>`}</section>
       <section class="panel form"><h2>Login</h2><p class="hint">You never see a password. With a link, the member sets a new one.</p>
         ${may ? html`<form method="post" action="/admin/members/${u.id}/link"><input type="hidden" name="back" value="1"><button class="btn quiet">Create a password link</button></form>` : ""}
@@ -377,7 +380,7 @@ const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${prob
     <td>${g.id === GUEST ? "–" : g.file_mb ? tr`${g.file_mb} MB per file, ${fmt(g.quota_mb)} MB in total` : tr("None")}</td>
     <td class="end"><span class="row-acts">${!g.builtin && html`<a class="act" href="/admin/groups/${g.id}">Members and joining<span class="sr"> of ${g.name}</span></a>`}
       ${g.id !== GUEST && html`<a class="act" href="/admin/groups/${g.id}/limits">Colour and uploads<span class="sr"> of ${tr(g.name)}</span></a>`}
-      ${g.id === GUEST ? "" : g.is_admin ? html`<span class="hint">All permissions</span>` : html`<a class="act" href="/admin/groups/${g.id}/rights">Permissions<span class="sr"> of ${tr(g.name)}</span></a>`}
+      ${g.id === GUEST ? "" : g.is_admin ? html`<span class="hint">All permissions</span>` : html`<a class="act" href="${permissionsAt(0, g.id)}">Permissions<span class="sr"> of ${tr(g.name)}</span></a>`}
       ${!g.builtin && html`<form method="post" action="/admin/groups/${g.id}/delete" data-confirm="Delete group “${g.name}”?"><button class="act bad">Delete<span class="sr"> ${g.name}</span></button></form>`}</span></td></tr>`)}</tbody></table></div>
   <p class="hint">What a group can do in a forum is set on that forum's page, and everything else under “Permissions”. Open a group to add members or to let people join. Members can be in several groups and have the rights of all of them.</p>`);
 get("/admin/groups/:id/limits", (c) => {
