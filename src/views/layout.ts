@@ -153,6 +153,9 @@ export function layout(c: Ctx, p: Page): Raw {
   const talk = !p.admin && (TALK.test(c.path) || c.path === forumsAt(c));
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false, only = "") => html`<a href="${x.href}"${only && html` class="${only}"`}${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
+  // The member's own menu, behind their picture
+  const mine = u ? url("member", u.id, u.username) : "";
+  const own = (href: string, sign: string, label: string) => html`<a href="${href}"${c.path === href && raw(' aria-current="page"')}>${icon(sign)}${label}</a>`;
   return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${lookNow(c)}" data-size="${u?.font_size ?? "m"}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -177,10 +180,12 @@ export function layout(c: Ctx, p: Page): Raw {
     <div class="me">${items.filter((x) => x.tool !== undefined).map((x) => html`<a class="ico tool" href="${x.href}" title="${x.label}" aria-label="${x.label}"${x.on && raw(' aria-current="page"')}>${icon(x.icon)}${!!x.tool && html`<b>${x.tool}</b>`}</a>`)}${u ? html`
       <a class="ico" href="/messages" aria-label="Messages, ${m} unread">${icon("mail")}<b data-count="messages"${!m && raw(" hidden")}>${m}</b></a>
       <a class="ico" href="/notifications" aria-label="Notifications, ${n} unread">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></a>
-      <details class="menu"><summary aria-label="Account of ${u.username}">${avatar(u as any, "s")}</summary><div>
-        <strong>${u.username}</strong>
-        <a href="${url("member", u.id, u.username)}">My profile</a><a href="/bookmarks">Bookmarks</a><a href="/following">Following</a>${mayInvite(c.access) && html`<a href="/invites">Invite someone</a>`}<a href="/drafts">Drafts</a><a href="/files">My files</a><a href="/account">Settings</a><a href="/account/security">Security</a>${block("menu", c, {})}
-        <form method="post" action="/logout"><button class="plain">Log out</button></form></div></details>`
+      <details class="menu account"><summary aria-label="Account of ${u.username}">${avatar(u as any, "s")}</summary><div>
+        <a class="self" href="${mine}"${c.path === mine && raw(' aria-current="page"')}>${avatar(u as any, "s")}<span><strong>${u.username}</strong><small>${tr("My profile")}</small></span></a>
+        <div>${own("/bookmarks", "bookmark", tr("Bookmarks"))}${own("/following", "eye", tr("Following"))}${own("/drafts", "draft", tr("Drafts"))}${own("/files", "folder", tr("My files"))}</div>
+        <div>${own("/account", "gear", tr("Settings"))}${own("/account/security", "lock", tr("Security"))}${mayInvite(c.access) && own("/invites", "invite", tr("Invite someone"))}</div>
+        <div class="extra">${block("menu", c, {})}</div>
+        <div><form method="post" action="/logout"><button class="plain">${icon("logout")}${tr("Log out")}</button></form></div></div></details>`
     : html`<a href="/login">Log in</a>${s.registration === "1" && html`<a class="btn light" href="/register">Sign up</a>`}`}</div>
   </div></header>
   ${talk && lists(c)}
