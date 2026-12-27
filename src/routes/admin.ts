@@ -34,6 +34,8 @@ get("/admin/settings", (c) => {
       ${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
       ${field({ label: tr("Homepage heading"), name: "tagline", value: s.tagline, attrs: 'maxlength="120"' })}
       ${languages.size > 1 && select(tr("Language"), "language", [...languages.values()].map((l): [string, string] => [l.code, l.name]), s.language)}
+      ${select(tr("Notice about cookies"), "cookieNotice", [["1", tr("Show it until it is closed")], ["0", tr("Don't show it")]], s.cookieNotice)}
+      <p class="hint">It says that the forum only uses necessary cookies. If an extension sets others or tracks visitors, this notice isn't enough: you need their consent first.</p>
       <h2 id="s-join">Joining</h2>
       ${select(tr("Registration"), "registration", [["1", tr("Open to everyone")], ["invite", tr("Only with an invitation")], ["0", tr("Closed")]], s.registration)}
       ${select(tr("Who can invite others"), "invites", [["staff", tr("Only the team")], ["regular", tr("The team and regular members")], ["members", tr("All members")]], s.invites)}
@@ -80,6 +82,7 @@ post("/admin", async (c) => {
     registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1",
     ...(f.has("invites") ? { invites: ["members", "regular"].includes(f.str("invites")) ? f.str("invites") : "staff", welcomeText: f.text("welcomeText").slice(0, 600), introForum: String(f.int("introForum")) } : {}),
     ...(f.has("guestWriting") ? { guestWriting: f.str("guestWriting") === "0" ? "0" : "1" } : {}),
+    ...(f.has("cookieNotice") ? { cookieNotice: f.str("cookieNotice") === "0" ? "0" : "1" } : {}),
     ...(f.has("nameChange") ? { nameChange: f.str("nameChange") === "1" ? "1" : "0", nameWait: String(Math.min(Math.max(0, f.int("nameWait")), 3650)), nameShow: String(Math.min(Math.max(0, f.int("nameShow")), 36500)) } : {}),
     ...(languages.has(f.str("language")) ? { language: f.str("language") } : {}),
     ...(f.has("confirmEmail") ? { confirmEmail: f.str("confirmEmail") === "0" ? "0" : "1" } : {}),

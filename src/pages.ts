@@ -54,7 +54,7 @@ We need this data to run the forum for you (Art. 6(1)(b) GDPR) and to keep it sa
 
 ## Cookies
 
-We only use cookies the forum needs: \`sid\` keeps you logged in, \`dev\` recognises your browser so that we can warn you about unknown logins, \`mfa\`, \`trip\` and \`visitor\` are used for some minutes while you log in, \`lang\`, \`look\`, \`folded\` and \`closed\` remember the language you chose, light or dark, the parts of the first page you folded up and the announcements you closed, \`text\` keeps a reply you wrote before signing up for a day, and \`flash\` shows short messages. There is no tracking and no advertising.
+We only use cookies the forum needs: \`sid\` keeps you logged in, \`dev\` recognises your browser so that we can warn you about unknown logins, \`mfa\`, \`trip\` and \`visitor\` are used for some minutes while you log in, \`lang\`, \`look\`, \`folded\`, \`closed\` and \`cookies\` remember the language you chose, light or dark, the parts of the first page you folded up, the announcements you closed and that you have read the notice about cookies, \`text\` keeps a reply you wrote before signing up for a day, and \`flash\` shows short messages. There is no tracking and no advertising.
 
 ## Who else gets data
 

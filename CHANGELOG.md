@@ -34,6 +34,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **For extensions:** `upload`, `topic`, `reply` and `versions` read files from forms and write topics by the rules of the forum
 - **Calendar:** events that can repeat, with places, answers for each day, reminders and files for other calendars. Off until you turn it on under **Admin → Calendar**
 - **Own videos** (MP4 and WebM) play in posts, and pictures open large on top of the page
+- **A notice about cookies** at the bottom of the page, until it is closed. It only informs, because the forum has no cookies that need consent. **Admin → Settings** turns it off
 - **Write first, sign up afterwards:** visitors can write a reply that waits for a day until they have an account
 - **Bin** for removed topics and posts, to restore them or delete them for good
 - **Merge posts** by the same author, mark a reply as the **official answer**, and publish replies later
@@ -79,7 +80,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - Scripts that copy `forum.db`: copy the folder `backups` instead
 - Visitors can now write a reply before they sign up. To turn that off: **Admin → Settings**
 - To allow videos in a forum whose list of file types you changed, add `mp4, webm` under **Admin → Settings**, and look at the size limits of your groups
-- Your privacy policy: it should name the cookies `look`, `folded` and `text`, and that failed logins are noted for 30 days. The template for new forums has the words
+- Your privacy policy: it should name the cookies `look`, `folded`, `text` and `cookies`, and that failed logins are noted for 30 days. The template for new forums has the words
 - The administration asks for your password again, and after an hour without activity
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
 - Extensions that change the text field of the editor by script: send the event `filled` to it afterwards, so that the finished text follows

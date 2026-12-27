@@ -199,6 +199,8 @@ export function layout(c: Ctx, p: Page): Raw {
     ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
   </main></div>
   ${!p.admin && foot(c, s, pages)}
+  ${!p.admin && s.cookieNotice === "1" && !c.cookie("cookies") && html`<section class="cookies panel" id="cookies" aria-label="${tr("Cookies")}"><p>We only use cookies this forum needs, for example to keep you logged in. No tracking, no advertising.${pages.has("privacy") && html` <a href="/privacy">${tr("Privacy")}</a>`}</p>
+    <form method="post" action="/cookies" data-live="#cookies" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn small">Got it</button></form></section>`}
   <nav class="dock" aria-label="Quick menu">${quick.map((x) => link(x, true))}${u ? html`<a href="/new-topic" class="write">${icon("plus")}Write</a>
     <a href="/notifications"${c.path === "/notifications" && raw(' aria-current="page"')}><span class="ico">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></span>Alerts</a>` : link(items.find((x) => x.href === "/members")!, true)}
     <details class="menu"><summary>${icon("menu")}Menu</summary><div>${items.filter((x) => !quick.includes(x) && (u || x.href !== "/members")).map((x) => link(x, true))}${!u && html`<a href="/login">Log in</a>${s.registration === "1" && html`<a href="/register">Sign up</a>`}`}</div></details></nav>

@@ -11,7 +11,8 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { flush } = await import("../src/mail.ts");
 const { cleanUp, postAt } = await import("../src/cases.ts");
-const { PAGES } = await import("../src/pages.ts");
+const { PAGES, page, savePage } = await import("../src/pages.ts");
+const { saveSettings } = await import("../src/settings.ts");
 
 const PW = "a-long-test-password";
 const guest = new Browser(), admin = new Browser(), mod = new Browser(), anna = new Browser(), ben = new Browser();
@@ -178,4 +179,25 @@ test("Export, deletion and expiry cover messages and reports", async () => {
   assert.equal(cleanUp().changes, 0);
   assert.equal(cleanUp(Date.now() + 366 * 86400_000).changes, db.value("SELECT ? - COUNT(*) FROM cases", all));
   assert.ok(db.value("SELECT COUNT(*) FROM cases WHERE answered_at IS NULL") > 0); // open ones stay
+});
+
+test("The notice about cookies stays until it is closed, and can be turned off", async () => {
+  const b = new Browser(), shown = /<section class="cookies panel" id="cookies"/;
+  assert.match((await b.get("/")).text, shown);
+  const words = async (language: string) => (await b.send("GET", "/", undefined, { "accept-language": language })).text.split('id="cookies"')[1].split("</section>")[0];
+  const before = page("privacy")?.body ?? "";
+  savePage("privacy", "", false);
+  assert.doesNotMatch(await words("en"), /\/privacy/, "no link to a page that doesn't exist");
+  savePage("privacy", "What we store", false);
+  assert.match(await words("en"), /no advertising\. <a href="\/privacy">Privacy<\/a><\/p>/i);
+  assert.match(await words("de"), /keine Werbung\. <a href="\/privacy">Datenschutz<\/a><\/p>/);
+  savePage("privacy", before, false);
+  assert.equal((await b.post("/cookies", { back: "//evil.example" })).location, "/");
+  const r = await b.post("/cookies", { back: "/search?q=x" });
+  assert.deepEqual([r.status, r.location, b.jar.get("cookies")], [303, "/search?q=x", "1"]);
+  assert.match(String(r.headers["set-cookie"]), /cookies=1; Path=\/; HttpOnly; SameSite=Lax; Max-Age=31536000/);
+  assert.doesNotMatch((await b.get("/")).text, shown);
+  saveSettings({ cookieNotice: "0" });
+  assert.doesNotMatch((await new Browser().get("/")).text, shown);
+  saveSettings({ cookieNotice: "1" });
 });
