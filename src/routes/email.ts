@@ -9,9 +9,9 @@ import { checkMail } from "../rules.ts";
 import { reauth } from "./reauth.ts";
 import { HOUR, Limiter } from "../util.ts";
 import { byMailToken, confirmation, confirmEmail, sendConfirmation, sendReset, unsubscribe } from "../mails.ts";
-import { deliver, FRESH } from "../mail.ts";
-import { settings } from "../settings.ts";
+import { FRESH } from "../mail.ts";
 import { field, layout, problem } from "../views/layout.ts";
+import { tryMail } from "./mail.ts";
 
 const perAccount = new Limiter(3, HOUR);
 const perIp = new Limiter(10, HOUR);
@@ -99,8 +99,7 @@ post("/unsubscribe/:token", (c) => {
 post("/admin/test-mail", async (c) => {
   const u = c.needAdmin();
   if (!mailEnabled) throw notFound();
-  try {
-    await deliver({ to: u.email, subject: tr`Test email from ${settings().name}`, text: tr`Hello ${u.username},\n\nif you can read this, sending email works.\n` });
-  } catch (e) { throw new HttpError(502, tr`Sending failed: ${e instanceof Error ? e.message : e}`); }
+  const error = await tryMail(u);
+  if (error) throw new HttpError(502, error);
   return c.redirect("/admin/settings", tr`Test email sent to ${u.email}.`);
 });

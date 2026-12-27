@@ -1,16 +1,16 @@
 /** First steps after the setup: name, email, forums, who may join. Every step can be skipped, and the guide stays in the menu. */
 import { GUEST, defaultRights } from "../access.ts";
-import { config, mailEnabled } from "../config.ts";
+import { mailEnabled } from "../config.ts";
 import { db } from "../db.ts";
 import { logAction } from "../forum.ts";
 import { get, post, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { languages, tr } from "../i18n.ts";
-import { deliver } from "../mail.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { plural } from "../util.ts";
 import { adminPage } from "../views/admin.ts";
 import { field, problem, select } from "../views/layout.ts";
+import { mailState, tryMail } from "./mail.ts";
 
 interface Plan { title: string; text: string; icon: string; /** Only the team starts topics. */ team?: boolean; intro?: boolean; wishes?: boolean }
 interface Suggestion { label: string; about: string; parts: { title: string; forums: Plan[] }[] }
@@ -50,10 +50,10 @@ const namePage = (c: Ctx, error = "") => { const s = settings(); return frame(c,
 
 const mailPage = (c: Ctx, error = "", sent = false) => frame(c, "mail", html`<section class="panel form"><h2>Can the forum send email?</h2>
   <p>It needs email to confirm addresses, for forgotten passwords, and to tell members about replies.</p>
-  ${mailEnabled ? html`<p>${config.smtpUrl ? html`Set up: sent through <b>${new URL(config.smtpUrl).hostname}</b> from ${config.mailFrom}.` : html`Development mode: mails are written to <code>${config.mailDir}</code> and not sent.`}</p>
+  ${mailEnabled ? html`${mailState()}
     ${sent && html`<p class="note ok" role="status">Sent to ${c.user!.email}. Look into your inbox, and into the spam folder, too.</p>`}
     <form method="post" action="/admin/start/mail" class="row"><button class="btn${sent ? " quiet" : ""}">Send a test to ${c.user!.email}</button>${sent && html`<a class="btn" href="/admin/start?step=${steps(c)[2][0]}">It arrived, continue</a>`}</form>`
-  : html`<p class="note">Not set up yet. That is done where the server runs, not here:</p><ol><li>Get the data of a mail server, for example from your email provider.</li><li>Set <code>SMTP_URL</code>, <code>MAIL_FROM</code> and <code>BASE_URL</code>.</li><li>Restart the forum and come back here for a test.</li></ol><p>Until then, everything works except what needs email. You can continue without it.</p>`}</section>`, error);
+  : html`${c.access.isAdmin ? html`<p>You need the data of a mail server, for example from your email provider.</p><p class="row"><a class="btn" href="/admin/mail?from=start">Set up email</a></p>` : html`<p class="note">Not set up yet. A full administrator can do that.</p>`}<p>Until then, everything works except what needs email. You can continue without it.</p>`}</section>`, error);
 
 function forumsPage(c: Ctx, error = ""): Raw {
   const have = [...c.access.nodes.values()].filter((n) => n.type === "forum").length, key = Object.hasOwn(SUGGESTIONS, c.q("set")) ? c.q("set") : "small", set = SUGGESTIONS[key];
@@ -94,8 +94,8 @@ post("/admin/start/name", async (c) => {
 post("/admin/start/mail", async (c) => {
   const u = c.needAdmin();
   if (!mailEnabled) return c.redirect("/admin/start?step=mail");
-  try { await deliver({ to: u.email, subject: tr`Test email from ${settings().name}`, text: tr`Hello ${u.username},\n\nif you can read this, sending email works.\n` }); }
-  catch (e) { return c.html(mailPage(c, tr`Sending failed: ${e instanceof Error ? e.message : String(e)}`), 502); }
+  const error = await tryMail(u);
+  if (error) return c.html(mailPage(c, error), 502);
   return c.html(mailPage(c, "", true));
 });
 post("/admin/start/forums", async (c) => {
