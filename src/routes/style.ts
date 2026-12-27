@@ -55,7 +55,7 @@ function page(c: Ctx, error = "", css = settings().css) {
     ${upload("font", tr("Font file"), tr`WOFF2 up to ${SIZE(ASSETS.font.max)}. Check that its licence allows use on websites, then choose “Your own” above.`, false)}
     <form method="post" action="/admin/style/css" class="panel form"><h2>Own CSS</h2>
       <div class="field"><label for="f-css">CSS for all pages</label><textarea id="f-css" name="css" rows="14" class="mono" spellcheck="false" aria-describedby="h-css">${"\n"}${css}</textarea>
-      <small id="h-css">This page doesn't use it, so you can always repair mistakes here. The names of classes can change with updates, the variables listed in docs/THEMES.md don't.</small></div>
+      <small id="h-css">This page doesn't use it, so you can always repair mistakes here. The names of classes can change with updates, the variables listed in https://docs.denofy.com/reference/themes don't.</small></div>
       <button class="btn">Save CSS</button></form>`);
 }
 get("/admin/style", (c) => { c.needAdmin(); return c.html(page(c)); });

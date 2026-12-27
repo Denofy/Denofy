@@ -14,9 +14,11 @@ Glad you want to help! For larger changes, please open an issue first so nobody 
 | `src/migrations.ts` | Database schema |
 | `src/db.ts`, `src/dialect.ts` | The connection to the database, and one SQL for all of them |
 | `server/`, `install.sh` | Installer and updater, run as root |
-| `tools/release.ts` | Builds and signs releases, see [docs/RELEASING.md](docs/RELEASING.md) |
+| `tools/release.ts` | Builds and signs releases, see [Making releases](https://docs.denofy.com/reference/releasing) |
 | `public/` | CSS and the small browser script |
-| `docs/`, `docs-site/` | The documentation, and what turns it into a website, see [docs-site/README.md](docs-site/README.md) |
+| `docs/` | Pictures for the README, licences of what comes with Denofy, and the texts that releases and tests need: `INSTALL.md`, `BACKUPS.md` and `EXTENSIONS.md` |
+
+The documentation at [docs.denofy.com](https://docs.denofy.com) is in [Denofy/docs](https://github.com/Denofy/docs), and the website at [denofy.com](https://denofy.com) in [Denofy/website](https://github.com/Denofy/website). The three texts in `docs/` are there, too: whoever changes one here also changes it there.
 
 ## Rules
 

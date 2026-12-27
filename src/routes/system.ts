@@ -39,7 +39,7 @@ const deno = (globalThis as { Deno?: { version: { deno: string } } }).Deno, runt
 const page = (c: Ctx) => {
   const s = settings(), files = list(), log = errors(), open = problems();
   return adminPage(c, tr("System"), html`
-    <section class="panel form"><h2>Checks</h2><p>Version ${VERSION} <code>${runtime}</code></p>${open.length ? html`<ul class="checks">${open.map((p) => html`<li>${tr(p)}</li>`)}</ul><p class="hint">All settings are explained in docs/SETTINGS.md.</p>` : html`<p>Everything looks good.</p>`}</section>
+    <section class="panel form"><h2>Checks</h2><p>Version ${VERSION} <code>${runtime}</code></p>${open.length ? html`<ul class="checks">${open.map((p) => html`<li>${tr(p)}</li>`)}</ul><p class="hint">All settings are explained in https://docs.denofy.com/reference/settings.</p>` : html`<p>Everything looks good.</p>`}</section>
     ${updatePanel(c)}
     <form method="post" action="/admin/system/maintenance" class="panel form"><h2>Maintenance mode</h2>
       <p>${s.maintenance === "1" ? html`<span class="tag bad">On</span> Only administrators can use the forum.` : tr("While it is on, only administrators can use the forum. Everyone else sees your message.")}</p>

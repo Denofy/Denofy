@@ -43,7 +43,7 @@ export const config = {
   ownDir: env.FORUM_OWN ?? fileURLToPath(new URL("../own", import.meta.url)),
   /** Set by install.sh: where the forum asks for an update and reads how it went, see server/update.ts. */
   updateDir: env.UPDATE_DIR ?? "",
-  /** For those who make releases of their own, see docs/RELEASING.md. */
+  /** For those who make releases of their own, see https://docs.denofy.com/reference/releasing. */
   releasesUrl: (env.RELEASES_URL || RELEASES_URL).replace(/\/+$/, ""),
   releaseKeys: env.RELEASE_KEY ? [env.RELEASE_KEY] : RELEASE_KEYS,
   production: env.NODE_ENV === "production",

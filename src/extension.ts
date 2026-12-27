@@ -96,7 +96,7 @@ export interface Api {
   tables: (steps: string[]) => void;
   /** Tell a member something. `text` is called in their language. */
   alert: (userId: number, text: () => string, link: string) => void;
-  /** Bring a theme along, in the format of docs/THEMES.md. */
+  /** Bring a theme along, in the format of https://docs.denofy.com/reference/themes. */
   theme: (id: string, theme: unknown) => Undo;
   /** Persistent values of this extension that are not settings. */
   load: (key: string) => string;
