@@ -10,7 +10,7 @@
 
 Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no framework, no build step.
 
-[![Tests](https://github.com/Soup-97/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Soup-97/Denofy/actions/workflows/test.yml)
+[![Tests](https://github.com/Denofy/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Denofy/Denofy/actions/workflows/test.yml)
 
 [Website](https://denofy.com) · [Forum](https://forum.denofy.com) · [Try it](#try-it-in-a-minute) · [Install](docs/guide/install.md) · [Manual](docs/MANUAL.md) · [Themes](docs/guide/theme.md) · [Plugins](docs/guide/plugin.md) · [API](docs/CONNECTING.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
 
@@ -50,7 +50,7 @@ docker run -d --name denofy-try -p 127.0.0.1:5432:5432 -e POSTGRES_USER=denofy -
 ```
 
 ```bash
-git clone https://github.com/Soup-97/Denofy
+git clone https://github.com/Denofy/Denofy
 cd Denofy
 npm ci --omit=peer
 export DATABASE_URL=postgres://denofy:try@localhost/denofy
@@ -67,7 +67,7 @@ Open the address in the terminal. Without sample content, you create the first a
 On a Linux server with a domain:
 
 ```bash
-git clone https://github.com/Soup-97/Denofy
+git clone https://github.com/Denofy/Denofy
 sudo sh Denofy/install.sh
 ```
 
