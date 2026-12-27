@@ -82,6 +82,7 @@ footer.wrap { padding-block: 40px 32px; color: var(--soft); font-size: var(--t3)
 .menu > div strong { display: block; padding: 6px 12px; } .menu > div select { margin: 8px 0 4px; }
 .menu > div a, .plain, .more .act { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--small); background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .menu > div a:hover, .plain:hover { background: var(--wash); } .more > div { min-width: 170px; } .more > summary.act { display: grid; place-items: center; width: 40px; padding: 6px 0; } .more .act { padding: 8px 12px; } .more > summary .icon { stroke-width: 3; }
+.account > summary { display: grid; } /* Otherwise the picture sits higher than the symbols beside it */
 .account > div { width: 256px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 90px); overflow-y: auto; padding: 0; white-space: normal; }
 .account > div > div { padding: 6px; border-top: 1px solid var(--line); } .account > div > .extra:not(:has(*)) { display: none; }
 .account > div > div :is(a, .plain) { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; font-size: var(--t4); line-height: 1.3; } .account > div > div .icon { width: 18px; height: 18px; color: var(--soft); } .account > div > div :is(a, .plain):hover .icon, .account [aria-current] .icon { color: var(--accent); }
