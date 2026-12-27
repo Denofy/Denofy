@@ -542,4 +542,10 @@ export const migrations: Migration[] = [
   UPDATE badges SET icon = CASE icon WHEN 'plant' THEN 'd-sprout' WHEN 'chat' THEN 'd-talk' WHEN 'wrench' THEN 'd-tool' WHEN 'study' THEN 'd-cap' WHEN 'starred' THEN 'd-star' WHEN 'heart' THEN 'd-heart' WHEN 'trophy' THEN 'd-cup' ELSE icon END;
   UPDATE badges SET icon = 'd-cake' WHERE icon = 'calendar' AND rule = 'days';
   `,
+  /* 5: addresses that refuse email, see mail.ts */ `
+  ALTER TABLE users ADD COLUMN mail_refused INTEGER NOT NULL DEFAULT 0; -- on how many days in a row, 0 = the last one arrived
+  ALTER TABLE users ADD COLUMN mail_refused_at INTEGER;
+  ALTER TABLE email_tokens ADD COLUMN refused INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN mail_answer TEXT NOT NULL DEFAULT ''; -- what the mail server said
+  `,
 ];

@@ -50,8 +50,8 @@ These promises apply to every release and settle arguments about new features.
 - [x] Maintenance mode, health check, error log in the admin area
 - [x] Limits for crawlers that ignore the rules
 - [x] Guides for Docker, systemd, Caddy and nginx; guide for backups and updates
-- [ ] Build the Docker image and follow the guides once on a fresh server (written, but not tried there yet)
-- [ ] Automated tests on every change (GitHub Actions; the workflow is written and starts with the first push)
+- [x] Automated tests on every change. They also build the Docker image, start it, make a backup and restore it, and install, update and remove the forum on a fresh Linux machine
+- [ ] Follow the guide for installing by hand once, word for word, on a fresh server
 - [x] Accessibility check against WCAG 2.2 AA, see [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
 - [ ] Accessibility check with a screen reader
 
@@ -114,30 +114,85 @@ These promises apply to every release and settle arguments about new features.
 
 ## 0.9 Hardening
 
-- [x] Measured with one million posts, with [published results](docs/PERFORMANCE.md)
+- [x] Measured with 200,000 posts on PostgreSQL and MySQL, with [published results](docs/PERFORMANCE.md)
+- [ ] Measured again with one million posts, with MariaDB, and with many visitors at once. The earlier numbers for a million came from SQLite, which Denofy no longer uses
 - [x] Search filters: author, date, label, solved, sort order
 - [x] Statistics for administrators, without tracking people
 - [x] Our own security review of all code, with fixes and tests. See [SECURITY.md](SECURITY.md)
 - [ ] Independent security review
 - [x] Tested on Deno, with every change
 - [ ] Trial run with a real community
+- [ ] A real, large forum moved to Denofy with the importer. So far it has only seen small dumps made by hand
+- [x] Passwords typed into the command line stay hidden
+- [x] Refuse passwords that everybody tries first, with a list that comes with the forum, so that nothing is sent anywhere
+- [x] Email that can't be delivered: tell the member, stop writing to an address that keeps failing, and show administrators how many there are
 
 ## 1.0
 
 - [x] Stable interfaces for extensions, themes, webhooks and the API. A test stops every change that would break them
 - [x] Updates from every version since 0.3, tested with every change
 - [x] Complete [manual](docs/MANUAL.md)
-- [ ] What is open under 0.9: the independent security review and the trial run
+- [ ] The first signed release. Until then, the installer and the administration have no updates to install. The owner of the project has to make the key, see [docs/RELEASING.md](docs/RELEASING.md)
+- [ ] What is open under 0.3 and 0.9. The screen reader, the independent security review and the trial run need people from outside
 
 ## After 1.0: more than a forum
 
 Built-in areas beside the forum. Each can be switched off, uses the same groups, rights, reactions, search, moderation and data export as the forum, and appears only where it is wanted. In this order:
 
 - **1.1 Articles and pages** (built, waiting for 1.0): editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
-- **1.2 Comfort and control** (proposed, see below): what people miss when they come from other forum software
+- **1.2 Comfort and control** (built, waiting for 1.0): what people miss when they come from other forum software
 - **1.3 Gallery and downloads** (built, waiting for 1.0): albums; files with versions, change notes, ratings and support topic
 - **1.4 Calendar and order** (built, waiting for 1.0): calendar with answers and reminders, a bin for what was removed, and the last things people miss when they come from other forum software
-- **1.4 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
+- **1.5 Less work for the team, more safety for the operator** (proposed, see below)
+- **1.6 Moving in and growing** (proposed, see below)
+- **1.7 Paid memberships:** groups for money through a payment provider, with invoices, a button to cancel and a button to withdraw from the contract. German law asks for both buttons. Needs legal advice first
+
+What is built for 1.1 to 1.4 comes out together, see [the changes](CHANGELOG.md).
+
+### 1.5 in detail
+
+What the comparison of December 2026 showed to be missing, the most useful first.
+
+**For the team**
+- [ ] Prepared replies: texts the team needs again and again, inserted into any post with one click. Today there are only prepared texts for warnings
+- [ ] Notes on a topic that only the team sees. Today they exist for members and reports
+- [ ] Topics that lock themselves, on a date or after a time without replies
+
+**Against spam and overload**
+- [ ] A small calculation for the browser at sign-up, without another company and without riddles. Off at first, with the question as the way for everyone without JavaScript. It slows programs down and doesn't stop all of them
+- [ ] Say in `robots.txt` what AI may do with the texts, in the common form that is being agreed on. Waits until that standard is finished
+
+**Data and duties**
+- [ ] Copy backups to another place, encrypted and together with the uploaded files. Today only the database is saved, on the same machine
+- [ ] Accounts nobody uses: a reminder by email, then deletion after a time you choose. Off at first
+- [ ] A minimum age that is confirmed at sign-up. The forum keeps the yes, not a date of birth
+- [ ] A guide for operators about their duties: reports, reasons, risks, minors, stored data. No legal advice, but a list of what to clarify
+
+**For members**
+- [ ] Search in your own private messages
+- [ ] Everyone who follows a topic hears when it is solved. Today only the author of the solution does
+- [ ] See who reacted, on phones too. Today at most twelve names appear, and only when pointing with a mouse
+- [ ] Your calendar on your phone stays up to date through a private address, instead of a file you download once
+- [ ] Mention a whole group, if its settings allow it
+- [ ] Emails with a simple design, always with the plain text beside it
+
+### 1.6 in detail
+
+**Moving in**
+- [ ] Import from more forum software, starting with what is common in German-speaking countries, and from the new versions of those we already read
+- [ ] Import private messages, polls, profile pictures and signatures, which stay behind today
+- [ ] More than one level of forums inside forums, so that a forum that moves keeps its structure
+
+**Extensions and themes**
+- [ ] Administrators hear when an extension or theme they use has a new version in the catalogue
+- [ ] Install themes from the catalogue with one click. Themes can't run code. Extensions can do everything the server can, so installing them needs a decision about signatures first
+- [ ] Find the extension that breaks something, by switching them off step by step
+
+**More people**
+- [ ] More languages, starting with French and Spanish. Today there are English and German
+- [ ] Languages written from right to left
+- [ ] Comments of the forum below the articles of another website
+- [ ] Groups follow the login service, for clubs and companies that manage their members elsewhere
 
 ### 1.4 in detail
 
@@ -190,13 +245,14 @@ What administrators and members are used to from elsewhere and Denofy did not ha
 **Running it**
 - [x] An installer that asks a few questions, for Linux with systemd and for Docker
 - [x] Updates from the administration, signed, with a backup and a way back
-- [ ] The first signed release. The owner of the project has to make the key, see [docs/RELEASING.md](docs/RELEASING.md)
 
 **Not planned:** making disliked members' pages slow or broken on purpose. It contradicts what we promise: whoever is restricted learns why.
 
 ## Later, or as an extension
 
-Chat, shop for goods, advertising, federation (ActivityPub), reply by email, automatic translation and summaries. All useful for some forums, none needed by every forum.
+Chat, shop for goods, advertising, federation (ActivityPub), reply by email, automatic translation and summaries, formulas and diagrams, free tags beside the labels, a label for texts written with AI, access for AI assistants through the API. All useful for some forums, none needed by every forum.
+
+Several servers for one forum and files in object storage come when a real forum needs them. Until then, one process is easier to run.
 
 ## Research
 
@@ -211,6 +267,16 @@ As of December 2026.
 | Members miss page numbers, orientation and the browser's search where topics scroll endlessly. Others like it, so this is a decision, not a proof | [Hacker News](https://news.ycombinator.com/item?id=14248405) | promises |
 | People stay with forums because answers can be found from outside and stay available | [Hacker News](https://news.ycombinator.com/item?id=28549739&p=2) | promises, 0.3 |
 | Many read without writing: they have what they need, first want to learn the customs, or fear being wrong | [Study by Preece and others, 2004](https://www.dhi.ac.uk/san/waysofbeing/data/communities-murphy-preece-2004b.pdf) | 0.6 |
+| We compared Denofy with the release notes of four other forum programs, mostly from 2026. Prepared replies, group synchronisation, comments on other websites, tools against a broken extension and unsubscribing from every email appear there. Denofy already has the last one | Release notes of the makers | 1.5, 1.6 |
+| Addresses with several failed emails should be removed from the list, and large senders need a one-click way out, which Denofy has | [Google](https://support.google.com/mail/answer/81126?hl=en) | 0.9 |
+| New passwords have to be compared with a list of common and stolen ones. The same text asks for 15 characters where a password is the only protection; Denofy asks for 10 | [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators) | 0.9 |
+| Protecting minors is a duty of online platforms, but nobody has to collect more data to find out who is one. Micro and small enterprises are exempt | [DSA Art. 28](https://www.eu-digital-services-act.com/Digital_Services_Act_Article_28.html), [Art. 19](https://www.eu-digital-services-act.com/Digital_Services_Act_Article_19.html) | 1.5 |
+| The EU discusses age limits for social networks and video services with "risky features". It is a proposal, and we don't know whether it would cover forums | [European Commission](https://digital-strategy.ec.europa.eu/en/faqs/kids-act-explained) | watch |
+| Services with users in the United Kingdom have to assess the risk of illegal content in writing, whatever their size. We know this from a summary, not from the text itself | [Ofcom](https://www.ofcom.org.uk/online-safety/illegal-and-harmful-content/helping-small-services-navigate-the-online-safety-act) | 1.5 |
+| Paid contracts made online need a button to cancel and, since June 2026, a button to withdraw | [§ 312k](https://www.gesetze-im-internet.de/bgb/__312k.html) and [§ 356a BGB](https://www.gesetze-im-internet.de/bgb/__356a.html) | 1.7 |
+| Free software that earns no money is outside the EU's Cyber Resilience Act. That could change if Denofy is ever sold or offered with paid services | [European Commission](https://digital-strategy.ec.europa.eu/en/policies/cra-open-source) | watch |
+| How a website tells AI programs what they may use is still a draft | [IETF](https://datatracker.ietf.org/doc/draft-ietf-aipref-attach/) | 1.5 |
+| Calculations in the browser hold off simple programs. People who write such programs say that better ones solve them cheaply | [Hacker News](https://news.ycombinator.com/item?id=44962529) | 1.5 |
 | Volunteer moderators give up because of conflicts in the team and lack of time | [University of Michigan](https://news.umich.edu/online-content-moderators-likely-to-experience-burnout-u-m-study-suggests/) | 0.5 |
 
 Most statements about what members want come from discussions, not representative surveys.

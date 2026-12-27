@@ -16,7 +16,15 @@ const RETRY = [MIN, 5 * MIN, 30 * MIN, 2 * HOUR, 12 * HOUR];
 const word = (s: string, special = /=\?/) => /^[\x20-\x7e]{0,200}$/.test(s) && !special.test(s) ? s
   : s.match(/[\s\S]{1,12}/gu)!.map((part) => `=?UTF-8?B?${Buffer.from(part).toString("base64")}?=`).join("\r\n ");
 
-export interface Mail { to: string; subject: string; text: string; unsubscribe?: string }
+/** `asked`: the member is waiting for it, so it is tried even if the address refused email before. */
+export interface Mail { to: string; subject: string; text: string; unsubscribe?: string; asked?: boolean }
+
+/** After refusals on this many days in a row, an address only gets what its owner asks for. */
+export const REFUSALS = 3;
+/** Whether email may go to this member, as part of a query. */
+export const reachable = (u: string) => `${u}.mail_refused < ${REFUSALS}`;
+/** For every change of the address: the new one starts afresh. */
+export const FRESH = "mail_refused = 0, mail_refused_at = NULL, mail_answer = ''";
 
 export function format(m: Mail): string {
   const clean = (s: string) => s.replace(/[\r\n]+/g, " ");
@@ -48,9 +56,19 @@ let started = false;
 /** Queues a message; it survives restarts. Does nothing when email is not set up. */
 export function enqueue(userId: number | null, m: Mail) {
   if (!mailEnabled) return;
+  if (userId && !m.asked && db.get("SELECT 1 FROM users WHERE id = ? AND email = ? AND mail_refused >= ?", userId, m.to, REFUSALS)) return;
   db.run("INSERT INTO mail_queue (user_id, recipient, subject, body, unsubscribe, next_at) VALUES (?, ?, ?, ?, ?, ?)",
     userId, m.to, m.subject, m.text, m.unsubscribe ?? "", Date.now());
   if (started) setImmediate(() => void flush());
+}
+
+/** Remembers that the address of a member refused an email. Several within 20 hours count once: it can be a short fault. */
+function refused(userId: number, address: string, answer: string, now: number) {
+  db.run("UPDATE users SET mail_refused = mail_refused + 1, mail_refused_at = ?, mail_answer = ? WHERE id = ? AND email = ? AND (mail_refused_at IS NULL OR mail_refused_at <= ?)", now, answer, userId, address, now - 20 * HOUR);
+  // What still waits would only be refused as well
+  db.run("DELETE FROM mail_queue WHERE user_id = ? AND recipient = ? AND EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.email = ? AND u.mail_refused >= ?)", userId, address, userId, address, REFUSALS);
+  // The new address of a change that waits for its confirmation. The page of the account says so
+  db.run("UPDATE email_tokens SET refused = 1 WHERE user_id = ? AND email = ?", userId, address);
 }
 
 let busy = false;
@@ -67,11 +85,14 @@ export async function flush(now = () => Date.now()): Promise<void> {
       try {
         await deliver({ to: q.recipient, subject: q.subject, text: q.body, unsubscribe: q.unsubscribe || undefined });
         db.run("DELETE FROM mail_queue WHERE id = ?", q.id);
+        if (q.user_id) db.run(`UPDATE users SET ${FRESH} WHERE id = ? AND email = ? AND mail_refused > 0`, q.user_id, q.recipient);
       } catch (e) {
         const drop = !wait || (e instanceof SmtpError && e.permanent);
         if (drop) db.run("DELETE FROM mail_queue WHERE id = ?", q.id);
         // The answer of a mail server can contain the address, which is no business of the error log.
-        logError(`Email${drop ? ", gave up" : ", will retry"}`, String(e instanceof Error ? e.message : e).replace(/[^\s<>]+@[^\s<>]+/g, "(address)"));
+        const answer = String(e instanceof Error ? e.message : e).replace(/[^\s<>]+@[^\s<>]+/g, "(address)");
+        if (drop && q.user_id && e instanceof SmtpError && e.address) refused(q.user_id, q.recipient, answer.replace("Recipient: ", ""), now());
+        logError(`Email${drop ? ", gave up" : ", will retry"}`, answer);
       }
     }
   } finally { busy = false; }

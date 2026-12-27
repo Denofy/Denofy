@@ -9,7 +9,7 @@ import { checkMail } from "../rules.ts";
 import { reauth } from "./reauth.ts";
 import { HOUR, Limiter } from "../util.ts";
 import { byMailToken, confirmation, confirmEmail, sendConfirmation, sendReset, unsubscribe } from "../mails.ts";
-import { deliver } from "../mail.ts";
+import { deliver, FRESH } from "../mail.ts";
 import { settings } from "../settings.ts";
 import { field, layout, problem } from "../views/layout.ts";
 
@@ -55,7 +55,7 @@ post("/confirm/:token", (c) => {
 });
 post("/account/confirm", (c) => {
   const u = c.need();
-  if (!mailEnabled || u.email_verified_at) return c.redirect("/account");
+  if (!mailEnabled || (u.email_verified_at && !u.mail_refused)) return c.redirect("/account");
   if (perAccount.blocked(`confirm:${u.id}`)) throw new HttpError(429, "We've already sent you several emails. Try again in an hour.");
   perAccount.hit(`confirm:${u.id}`);
   sendConfirmation(u);
@@ -69,7 +69,7 @@ post("/account/email", async (c) => {
   const error = checkEmail(email) || checkMail(email) || await reauth(u, f);
   if (error) throw new HttpError(422, error);
   if (!mailEnabled) {
-    db.run("UPDATE users SET email = ?, email_verified_at = NULL WHERE id = ?", email, u.id);
+    db.run(`UPDATE users SET email = ?, email_verified_at = NULL, ${FRESH} WHERE id = ?`, email, u.id);
     return c.redirect("/account", "Email address changed.");
   }
   if (perAccount.blocked(`confirm:${u.id}`)) throw new HttpError(429, "We've already sent you several emails. Try again in an hour.");

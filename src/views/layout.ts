@@ -10,6 +10,7 @@ import { db, type Row } from "../db.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
+import { REFUSALS } from "../mail.ts";
 import { lonely, unreadConversations, unreadNotices } from "../forum.ts";
 import { openCases } from "../moderation.ts";
 import { head, type Meta } from "../seo.ts";
@@ -204,8 +205,11 @@ export function layout(c: Ctx, p: Page): Raw {
     ${config.safeMode && c.access.isAdmin && html`<p class="note bad">The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.</p>`}
     ${p.crumbs && html`<nav class="crumbs" aria-label="Breadcrumb"><a href="${forumsAt(c)}">Forums</a>${p.crumbs.map(([h, l]) => html`<a href="${h}">${l}</a>`)}</nav>`}
     ${u && mailEnabled && !u.email_verified_at && html`<form method="post" action="/account/confirm" class="note confirm"><span>${c.access.mustConfirm
-      ? tr("Confirm your email address to start posting.") : tr("Confirm your email address to get notifications by email.")} Use the link we emailed to <b>${u.email}</b> or request a new one.</span>
+      ? tr("Confirm your email address to start posting.") : tr("Confirm your email address to get notifications by email.")} ${u.mail_refused > 0 ? html`Our email to <b>${u.email}</b> could not be delivered. Is the address right?` : html`Use the link we emailed to <b>${u.email}</b> or request a new one.`}</span>
       <button class="btn quiet small">Send link</button> <a href="/account">Wrong address?</a></form>`}
+    ${u && mailEnabled && u.email_verified_at && u.mail_refused > 0 && html`<form method="post" action="/account/confirm" class="note bad confirm"><span>Our email to <b>${u.email}</b> could not be delivered. ${u.mail_refused >= REFUSALS
+      ? tr("Until that changes, we only write to you when you ask for it, for example for a new password.") : tr("Without an address that works, you can't reset your password.")}</span>
+      <button class="btn quiet small">Try again</button> <a href="/account">Change address</a></form>`}
     ${s.maintenance === "1" && html`<p class="note bad">Maintenance mode is on. Only administrators see the forum. <a href="/admin/system">Turn it off</a></p>`}
     ${c.access.mustAgree && c.path !== "/rules" && html`<p class="note">Our rules have changed. <a href="/rules">Read them and agree</a> to keep writing.</p>`}
     ${c.access.paused && c.path !== "/account/2fa" && html`<p class="note bad">Your team rights are on hold until you set up two-factor login. <a href="/account/security">Set it up now</a></p>`}
