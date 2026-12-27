@@ -14,6 +14,7 @@ import { newFolder } from "./own-folder.ts";
 import { rename } from "./names.ts";
 import { isLastAdmin } from "./privacy.ts";
 import { rebuild as rebuildSearch } from "./search.ts";
+import { askSecretly } from "./secret.ts";
 import { settings, saveSettings } from "./settings.ts";
 import { damage } from "./tables.ts";
 import { disable } from "./twofactor.ts";
@@ -37,11 +38,7 @@ function member(name = ""): Row {
 /** Passwords never belong in the command itself, where the history keeps them. */
 async function secret(question: string): Promise<string> {
   if (!process.stdin.isTTY) { let s = ""; for await (const part of process.stdin) s += part; return s.replace(/\r?\n$/, ""); }
-  const line = createInterface({ input: process.stdin, output: process.stdout });
-  const write = (line as any)._writeToOutput;
-  const asked = line.question(`${question}: `);
-  (line as any)._writeToOutput = () => {}; // nothing appears while typing
-  try { return await asked; } finally { (line as any)._writeToOutput = write; line.close(); out(); }
+  return askSecretly(question).catch((e) => { throw new Wrong(e.message); });
 }
 async function sure(question: string, o: Options) {
   if (o.yes) return;
@@ -60,7 +57,7 @@ const commands: Record<string, Command> = {
     const n = (sql: string) => fmt(db.value(sql));
     out(`Denofy ${VERSION}`);
     table(["What", "How many"], [["Members", n("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["  seen in the last 30 days", n(`SELECT COUNT(*) FROM users WHERE last_seen_at > ${Date.now() - 30 * DAY}`)], ["Topics", n("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL")], ["Posts", n("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL")],
-      ["Files", n("SELECT COUNT(*) FROM files")], ["Megabytes of files", n("SELECT ROUND(COALESCE(SUM(size), 0) / 1048576) FROM files")], ["Open reports", n("SELECT COUNT(*) FROM reports WHERE handled_at IS NULL")], ["Emails waiting", n("SELECT COUNT(*) FROM mail_queue")], ["Database version", n("SELECT version FROM schema_version")]]);
+      ["Files", n("SELECT COUNT(*) FROM files")], ["Megabytes of files", n("SELECT ROUND(COALESCE(SUM(size), 0) / 1048576) FROM files")], ["Open reports", n("SELECT COUNT(*) FROM reports WHERE handled_at IS NULL")], ["Emails waiting", n("SELECT COUNT(*) FROM mail_queue")], ["Members whose address refuses email", n("SELECT COUNT(*) FROM users WHERE mail_refused > 0 AND deleted_at IS NULL")], ["Database version", n("SELECT version FROM schema_version")]]);
     out(`Maintenance mode is ${settings().maintenance === "1" ? "on" : "off"}.`);
   } },
   members: { usage: "members [search] [--group name]", text: "List members", options: { group: { type: "string" } }, run([q = ""], o) {
@@ -82,7 +79,7 @@ const commands: Record<string, Command> = {
     rename(u, to, db.value("SELECT u.id FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1") ?? u.id); out(`${u.username} is now called ${to}.`);
   } },
   "member:password": { usage: "member:password <name>", text: "Set a new password. Logs out all devices", async run([name]) {
-    const u = member(name), p = await secret(`New password for ${u.username}`), error = checkPassword(p);
+    const u = member(name), p = await secret(`New password for ${u.username}`), error = checkPassword(p, u as any);
     if (error) throw new Wrong(error);
     await setPassword(u.id, p);
     db.run("DELETE FROM sessions WHERE user_id = ?", u.id);

@@ -8,6 +8,8 @@ export class FakeSmtp {
   inbox: Received[] = [];
   /** Answers for the next recipients, e.g. "451 later". */
   refuse: string[] = [];
+  /** Answers for one address, for as long as they are here. */
+  closed = new Map<string, string>();
   server: Server;
   port = 0;
   constructor(o: { tls?: { key: string; cert: string }; password?: string } = {}) {
@@ -50,7 +52,7 @@ export class FakeSmtp {
           login = Buffer.from(line.slice(11), "base64").toString();
           say(!o.password || login.endsWith("\0" + o.password) ? "235 ok" : "535 wrong password");
         } else if (line.startsWith("MAIL")) { from = line.slice(11, -1); say("250 ok"); }
-        else if (line.startsWith("RCPT")) { to = line.slice(9, -1); say(this.refuse.shift() ?? "250 ok"); }
+        else if (line.startsWith("RCPT")) { to = line.slice(9, -1); say(this.refuse.shift() ?? this.closed.get(to) ?? "250 ok"); }
         else if (line === "DATA") { data = true; say("354 go"); }
         else if (line === "QUIT") { say("221 bye"); s.end(); }
         else say("500 what?");

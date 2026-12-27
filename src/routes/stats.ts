@@ -72,13 +72,14 @@ get("/admin", (c: Ctx) => {
     [tr("Topics"), one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "forums", st.topics],
     [tr("Posts"), one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "replies", st.posts],
     [tr("Online now"), one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - 10 * MIN), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - DAY))} members in 24 hours`, "news", st.active]];
-  const cases = openCases(c.access), queue = mailEnabled ? one("SELECT COUNT(*) FROM mail_queue") : 0;
+  const cases = openCases(c.access), queue = mailEnabled ? one("SELECT COUNT(*) FROM mail_queue") : 0, lost = mailEnabled ? one("SELECT COUNT(*) FROM users WHERE mail_refused > 0 AND deleted_at IS NULL") : 0;
   const todo: [string, string, boolean][] = ([
     [s.guide === "open", "/admin/start", tr("Continue with the first steps"), false],
     [s.maintenance === "1", "/admin/system", tr("Maintenance mode is on. Only administrators see the forum."), true],
     [cases > 0, "/mod", tr`${plural(cases, "case waits", "cases wait")} for the moderators`, false],
     [!mailEnabled, "/admin/settings#mail", tr("No mail server is set up, so nobody can reset a password by email."), true],
     [queue > 20, "/admin/settings#mail", tr`${plural(queue, "email", "emails")} waiting to be sent`, false],
+    [lost > 0, "/admin/members?state=refused", tr`Email doesn't reach ${plural(lost, "member", "members")}`, false],
   ] as [boolean, string, string, boolean][]).filter((x) => x[0]).map(([, href, text, bad]) => [href, text, bad]);
   const doors = ([["/admin/forums/new?type=forum", tr("New forum"), "chat"], ["/admin/announcements", tr("Announcements"), "megaphone"], ["/admin/members", tr("Find a member"), "help"], ["/admin/style", tr("Change the look"), "palette"], ["/admin/settings", tr("All settings"), "wrench"]] as [string, string, string][])
     .filter(([href]) => c.access.mayAdmin(areasAt(href.split("?")[0]) as Area[]));

@@ -6,8 +6,12 @@ import { hostname } from "node:os";
 /** `permanent` means the server will never accept this message, so retrying is pointless. */
 export class SmtpError extends Error {
   readonly permanent: boolean;
+  /** The server doesn't take mail for this address. False when the reason is this forum, such as a login or a block. */
+  address = false;
   constructor(message: string, permanent = false) { super(message); this.permanent = permanent; }
 }
+/** "Not allowed to relay", "log in first" and "you are on a block list" are about the sender: they would hit every address. */
+const ABOUT_US = /^Recipient: (?:421|45[14]|530|535)\b|\b[45]\.7\.\d|relay(?:ing)?(?: access)? (?:denied|not)|(?:not|unable|cannot|allowed|permitted)(?: to)? relay|authenticat|log ?in|block ?list|black ?list|spam|reputation|grey ?list|gray ?list/i;
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const TIMEOUT = 20_000;
 
@@ -101,7 +105,10 @@ export async function smtpSend(server: URL, from: string, to: string, message: s
       } catch (e) { throw new SmtpError((e as Error).message); } // wrong credentials are our problem, not the message's
     }
     try { await c.send(`MAIL FROM:<${from}>`, 2); } catch (e) { throw new SmtpError((e as Error).message); }
-    await c.send(`RCPT TO:<${to}>`, 2, "Recipient");
+    try { await c.send(`RCPT TO:<${to}>`, 2, "Recipient"); } catch (e) {
+      if (e instanceof SmtpError) e.address = e.message.startsWith("Recipient:") && !ABOUT_US.test(e.message);
+      throw e;
+    }
     await c.send("DATA", 3);
     await c.send(message.replace(/\r?\n/g, "\r\n").replace(/^\./gm, "..") + "\r\n.", 2, "Message");
     socket.write("QUIT\r\n");

@@ -182,7 +182,7 @@ test("Plugins can wait for approval, and leave the catalogue with their topic", 
   const { to } = await send(anna, "hello.zip", plugin({ version: "9.9" }));
   await anna.post(to!, { version: "9.9", body: "Not looked at yet." });
   assert.equal(count("SELECT pending > 0 FROM posts ORDER BY id DESC LIMIT 1"), 1);
-  assert.doesNotMatch((await ben.get(`/plugins/${bar}`)).text, /9\.9/);
+  assert.doesNotMatch((await ben.get(`/plugins/${bar}`)).text, /\b9\.9\b/); // not a time such as 13:00:39.941
   assert.equal((await ben.get(`/file/${/check\/([\w-]+)/.exec(to!)![1]}.zip`)).status, 404);
   db.run("UPDATE topics SET deleted_at = 1 WHERE id = ?", topic);
   assert.equal((await guest.get(`/plugins/${bar}`)).status, 404);

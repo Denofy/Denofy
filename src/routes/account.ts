@@ -117,7 +117,7 @@ post("/register", async (c) => {
   if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour."), 429);
   const refused = checkSignup(v.username, v.email, c.ip);
   if (refused) return c.html(registerPage(c, v, refused), 422);
-  const invalid = checkAccount(v.username, v.email) || checkPassword(f.secret("password"));
+  const invalid = checkAccount(v.username, v.email) || checkPassword(f.secret("password"), v);
   const suspect = !invalid && await knownSpammer(c.ip, v.email);
   if (suspect && settings().spamDb === "refuse") { signups.hit(c.net); return c.html(registerPage(c, v, "Your address or connection is listed in a spam database. If you think this is a mistake, use the contact form."), 422); }
   if (i && !C.takeInvite(i.id)) throw notFound(NOT_OPEN);
@@ -171,7 +171,7 @@ post("/reset/:token", async (c) => {
   const u = resetUser(c.params.token);
   if (!u) throw notFound(EXPIRED);
   const f = await c.form(), pw = f.secret("password");
-  const error = checkPassword(pw);
+  const error = checkPassword(pw, u as any);
   if (error) return c.html(resetPage(c, u, error), 422);
   await setPassword(u.id, pw);
   forgetDevices(u.id);
@@ -190,7 +190,7 @@ function ownField(f: Row, value: string, open: boolean) {
   return field({ label: f.title, name, value, hint, type: f.kind === "link" ? "url" : "text", attrs: `maxlength="${f.kind === "link" ? 300 : 100}"` });
 }
 const accountPage = (c: Ctx, error = "") => {
-  const u = c.need();
+  const u = c.need(), lost = db.get("SELECT email FROM email_tokens WHERE user_id = ? AND refused = 1 AND email <> ? AND expires_at > ?", u.id, u.email, Date.now());
   return layout(c, { title: tr("Settings"), narrow: true, body: html`${accountHead(c)}${problem(error)}
   <section class="panel form"><h2>Avatar</h2>
     <div class="row">${avatar(u as any, "l")}<div data-avatar><label class="btn quiet" for="avatar">Choose image</label>
@@ -213,6 +213,7 @@ const accountPage = (c: Ctx, error = "") => {
     <button class="btn">Save profile</button></form>
   <form method="post" action="/account/email" class="panel form"><h2>Email address</h2>
     <p>${u.email}${mailEnabled && html` <span class="tag${u.email_verified_at ? " good" : " bad"}">${u.email_verified_at ? tr("Confirmed") : tr("Not confirmed")}</span>`}</p>
+    ${lost && html`<p class="note bad">Our email to <b>${lost.email}</b> could not be delivered, so your address stays the same. Check the new one for typing errors.</p>`}
     ${field({ label: tr("New address"), name: "email", type: "email", attrs: 'required autocomplete="email"' })}
     ${reauthFields(u, "email")}
     <button class="btn">Change address</button></form>
@@ -252,7 +253,7 @@ post("/account", async (c) => {
 post("/account/password", async (c) => {
   const u = c.need();
   const f = await c.form();
-  const error = checkPassword(f.secret("password")) || await reauth(u, f);
+  const error = checkPassword(f.secret("password"), u as any) || await reauth(u, f);
   if (error) return c.html(accountPage(c, error), 422);
   await setPassword(u.id, f.secret("password"));
   if (f.has("others")) { removeOtherLogins(u.id); forgetDevices(u.id); }
