@@ -3354,9 +3354,7 @@
   "What stands beside the forums is under <1>Widgets</1>.": "Was neben den Foren steht, stellst du unter <1>Widgets</1> ein.",
   "Its extension is off": "Die Erweiterung dazu ist aus",
   "On no page": "Auf keiner Seite",
-  "Small boxes beside or below the content. Those without anything to show stay hidden.": "Kleine Kästen neben oder unter dem Inhalt. Wer nichts zu zeigen hat, bleibt unsichtbar.",
   "New widget": "Neues Widget",
-  "No widgets yet.": "Noch keine Widgets.",
   "All widgets": "Alle Widgets",
   "This widget comes from an extension that is off. It appears again once the extension is on.": "Dieses Widget kommt von einer Erweiterung, die aus ist. Es erscheint wieder, sobald sie an ist.",
   "On small screens, and beside articles and downloads, everything stands below the content.": "Auf kleinen Bildschirmen und bei Artikeln und Downloads steht alles unter dem Inhalt.",
@@ -3389,6 +3387,11 @@
   "You can use Markdown.": "Du kannst Markdown verwenden.",
   "Links": "Links",
   "A short list, for example to your wiki or Discord.": "Eine kurze Liste, zum Beispiel zu deinem Wiki oder Discord.",
-  "More from the forum": "Mehr aus dem Forum"
+  "More from the forum": "Mehr aus dem Forum",
+  "Small boxes beside or below the content. Those without anything to show stay hidden. Drag them to where they belong, or use the arrows.": "Kleine Kästen neben oder unter dem Inhalt. Wer nichts zu zeigen hat, bleibt unsichtbar. Zieh sie an ihren Platz oder nimm die Pfeile.",
+  "Nothing here yet. Drag a widget here, or choose this place when you edit one.": "Hier ist noch nichts. Zieh ein Widget hierher oder wähle diesen Platz beim Bearbeiten.",
+  "Drag one to its place, or press “Add”.": "Zieh eins an seinen Platz oder drücke auf „Hinzufügen“.",
+  "Widget added.": "Widget hinzugefügt.",
+  "Drag to move": "Zum Verschieben ziehen"
  }
 }

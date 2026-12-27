@@ -18,16 +18,16 @@ const listPage = (c: Ctx, error = "") => {
   const known = types(), all = W.all(), groups = new Map(db.all("SELECT id, name FROM groups").map((g) => [Number(g.id), tr(g.name)]));
   const rows = (place: W.Place) => {
     const list = all.filter((w) => w.place === place);
-    return list.length > 0 && html`<h2>${tr(W.PLACES[place])}</h2><div class="panel tree" data-move="/admin/widgets"><ul>${list.map((w, i) => {
+    return html`<h2>${tr(W.PLACES[place])}</h2><div class="panel tree zone"><ul data-zone="${place}">${list.map((w, i) => {
       const t = known.get(w.type), name = nameOf(w, t), arrow = (to: string, sign: string, label: string, may: boolean) => may ? html`<button class="act" name="to" value="${to}" title="${label}" aria-label="${label}: ${name}">${sign}</button>` : html`<span class="act off" aria-hidden="true">${sign}</span>`;
       const about = [t ? t.label && tr(t.label) !== name && tr(t.label) : tr("Its extension is off"), w.pages.length ? w.pages.map((p) => tr(W.PAGES[p])).join(", ") : tr("On no page"), w.groups.length > 0 && w.groups.map((g) => groups.get(g)).filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-      return html`<li data-node="${w.id}"><div class="node"><span class="widget-name"><a href="/admin/widgets/${w.id}">${name}</a>${!w.on && html` <span class="tag">Off</span>`}<small>${about}</small></span>
+      return html`<li data-widget="${w.id}"><div class="node"><span class="widget-name"><a href="/admin/widgets/${w.id}">${name}</a>${!w.on && html` <span class="tag">Off</span>`}<small>${about}</small></span>
         <span class="node-acts"><form method="post" action="/admin/widgets/${w.id}/move">${arrow("up", "↑", tr("Move up"), i > 0)}${arrow("down", "↓", tr("Move down"), i < list.length - 1)}</form>
-        <form method="post" action="/admin/widgets/${w.id}/switch"><button class="act" name="on" value="${w.on ? 0 : 1}">${w.on ? tr("Switch off") : tr("Switch on")}<span class="sr">: ${name}</span></button></form><a class="act" href="/admin/widgets/${w.id}">Edit<span class="sr">: ${name}</span></a></span></div></li>`; })}</ul></div>`;
+        <form method="post" action="/admin/widgets/${w.id}/switch"><button class="act" name="on" value="${w.on ? 0 : 1}">${w.on ? tr("Switch off") : tr("Switch on")}<span class="sr">: ${name}</span></button></form><a class="act" href="/admin/widgets/${w.id}">Edit<span class="sr">: ${name}</span></a></span></div></li>`; })}</ul><p class="hint nothing">Nothing here yet. Drag a widget here, or choose this place when you edit one.</p></div>`;
   };
-  return adminPage(c, tr("Widgets"), html`${problem(error)}<p>Small boxes beside or below the content. Those without anything to show stay hidden.</p>
-    ${all.length < W.MAX_WIDGETS && adder(tr("New widget"), !all.length, html`<ul class="shelf">${[...known].map(([id, t]) => html`<li class="panel"><h3>${tr(t.label)}</h3>${t.description && html`<p>${tr(t.description)}</p>`}<p><a class="btn quiet small" href="/admin/widgets/new?type=${encodeURIComponent(id)}">Add<span class="sr">: ${tr(t.label)}</span></a></p></li>`)}</ul>`)}
-    ${rows("side")}${rows("below")}${!all.length && html`<p class="empty panel">No widgets yet.</p>`}`);
+  return adminPage(c, tr("Widgets"), html`${problem(error)}<p>Small boxes beside or below the content. Those without anything to show stay hidden. Drag them to where they belong, or use the arrows.</p>
+    ${all.length < W.MAX_WIDGETS && adder(tr("New widget"), !all.length, html`<p class="hint">Drag one to its place, or press “Add”.</p><ul class="kinds">${[...known].map(([id, t]) => html`<li class="panel" data-kind="${id}"><div><h3>${tr(t.label)}</h3>${t.description && html`<p>${tr(t.description)}</p>`}</div><a class="btn quiet small" href="/admin/widgets/new?type=${encodeURIComponent(id)}">Add<span class="sr">: ${tr(t.label)}</span></a></li>`)}</ul>`)}
+    ${rows("side")}${rows("below")}`);
 };
 
 function formPage(c: Ctx, w: W.Widget, t: WidgetType | undefined, error = ""): Raw {
@@ -64,10 +64,19 @@ get("/admin/widgets", (c) => { c.needAdmin(); return c.html(listPage(c)); });
 get("/admin/widgets/new", (c) => { c.needAdmin(); return c.html(formPage(c, ...fresh(c.q("type")))); });
 post("/admin/widgets/new", (c) => save(c));
 get("/admin/widgets/:id", (c) => { const w = widgetOr404(c); return c.html(formPage(c, w, types().get(w.type))); });
+/** A new one, dropped at its place. Its settings come next. */
+post("/admin/widgets/drop", async (c) => {
+  const me = c.needAdmin(), f = await c.form(), [w, t] = fresh(f.str("type")), zone = f.str("zone");
+  if (W.all().length >= W.MAX_WIDGETS) return c.html(listPage(c, "These are too many widgets."), 422);
+  const id = W.save(w);
+  W.move(id, () => f.int("place"), W.isPlace(zone) ? zone : undefined);
+  logAction(me.id, "Widget added", nameOf(w, t), `/admin/widgets/${id}`);
+  return c.redirect(`/admin/widgets/${id}`, "Widget added.");
+});
 post("/admin/widgets/:id", (c) => save(c, widgetOr404(c)));
 post("/admin/widgets/:id/move", async (c) => {
-  const w = widgetOr404(c), f = await c.form();
-  W.move(w.id, (at) => f.has("place") ? f.int("place") : at + (f.str("to") === "up" ? -1 : 1));
+  const w = widgetOr404(c), f = await c.form(), zone = f.str("zone");
+  W.move(w.id, (at) => f.has("place") ? f.int("place") : at + (f.str("to") === "up" ? -1 : 1), W.isPlace(zone) ? zone : undefined);
   return c.redirect("/admin/widgets");
 });
 post("/admin/widgets/:id/switch", async (c) => {

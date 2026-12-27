@@ -33,12 +33,13 @@ export function save(w: Widget): number {
   return id;
 }
 export const remove = (id: number) => store(all().filter((w) => w.id !== id));
-/** Moves a widget among those of the same place. */
-export function move(id: number, to: (at: number) => number) {
+/** Moves a widget among those of its place, or to another place. */
+export function move(id: number, to: (at: number) => number, place?: Place) {
   const list = all(), w = list.find((x) => x.id === id);
   if (!w) return;
-  const near = list.filter((x) => x.place === w.place), at = near.indexOf(w), goal = Math.min(Math.max(0, to(at)), near.length - 1);
-  near.splice(goal, 0, ...near.splice(at, 1));
-  store([...near, ...list.filter((x) => x.place !== w.place)]);
+  const at = list.filter((x) => x.place === w.place).indexOf(w), goal = place ?? w.place, near = list.filter((x) => x.place === goal && x !== w);
+  near.splice(Math.min(Math.max(0, to(at)), near.length), 0, { ...w, place: goal });
+  store([...near, ...list.filter((x) => x.place !== goal && x !== w)]);
 }
+export const isPlace = (s: string): s is Place => Object.hasOwn(PLACES, s);
 export const sees = (a: Access, w: Widget) => !w.groups.length || a.groups.some((g) => w.groups.includes(g.id));

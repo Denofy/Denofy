@@ -134,6 +134,18 @@ test("The order counts for each place", async () => {
   await admin.post(`/admin/widgets/${b}/delete`); assert.equal(order(), "AC"); assert.equal(W.byId(d)!.title, "D");
 });
 
+test("Widgets are dropped at a place, also in the other one and as new ones", async () => {
+  clear();
+  const a = await add("text", { title: "A" }); await add("text", { title: "B" }); await add("text", { title: "C", place: "below" });
+  const order = () => ["side", "below"].map((p) => W.all().filter((w) => w.place === p).map((w) => w.title || w.type).join("")).join("|");
+  await admin.post(`/admin/widgets/${a}/move`, { zone: "below", place: "1" }); assert.equal(order(), "B|CA");
+  await admin.post(`/admin/widgets/${a}/move`, { zone: "nowhere", place: "0" }); assert.equal(order(), "B|AC");
+  const r = await admin.post("/admin/widgets/drop", { type: "newest", zone: "side", place: "0" });
+  assert.equal(order(), "newestB|AC"); assert.equal(r.location.split("?")[0], `/admin/widgets/${W.all().find((w) => w.type === "newest")!.id}`);
+  assert.equal((await admin.post("/admin/widgets/drop", { type: "nothing", zone: "side" })).status, 404);
+  await anna.post("/admin/widgets/drop", { type: "text", zone: "side", place: "0" }); await anna.post(`/admin/widgets/${a}/move`, { zone: "side", place: "0" }); assert.equal(order(), "newestB|AC");
+});
+
 test("Extensions bring kinds of their own, and one that fails does no harm", async () => {
   clear();
   assert.equal(await E.setEnabled("garden", true), "");

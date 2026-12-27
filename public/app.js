@@ -922,12 +922,62 @@ if (document.querySelector("[data-updating]")) {
   for (const type of ["pointerover", "focusin"]) document.addEventListener(type, first);
 }
 
-// Forums and widgets in the administration can be dragged to another place among their neighbours. The arrows do the same without a mouse.
+// Forums in the administration can be dragged to another place among their neighbours. The arrows do the same without a mouse.
 for (const li of $$(".tree li[data-node]")) liftable(li, (to) => {
   const form = document.createElement("form");
-  form.method = "post"; form.action = `${li.closest("[data-move]")?.dataset.move ?? "/admin/forums"}/${li.dataset.node}/move`;
+  form.method = "post"; form.action = `/admin/forums/${li.dataset.node}/move`;
   form.append(Object.assign(document.createElement("input"), { type: "hidden", name: "place", value: to })); document.body.append(form); form.submit();
 });
+
+/* Widgets are dragged within and between the places, and new ones out of the choice. A mouse takes the whole row, a finger the grip, so that the page can still be scrolled. */
+for (const li of $$("[data-widget], [data-kind]")) {
+  const zones = $$("[data-zone]"), kind = li.dataset.kind, grip = Object.assign(document.createElement("span"), { className: "grip", title: tr("Drag to move") });
+  grip.setAttribute("aria-hidden", "true"); (kind ? li : li.querySelector(".node")).prepend(grip); li.classList.add("draggable");
+  li.addEventListener("dragstart", (e) => e.preventDefault());
+  li.addEventListener("pointerdown", (e) => {
+    if (e.button || (e.pointerType !== "mouse" && e.target !== grip) || e.target.closest("button")) return;
+    const x0 = e.clientX, y0 = e.clientY, stop = new AbortController(), at = { signal: stop.signal };
+    let x = x0, y = y0, ghost, gap, frame, box;
+    const place = () => {
+      ghost.style.translate = `${x - x0}px ${y - y0}px`;
+      const far = (z) => { const r = z.parentElement.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0); }, zone = zones.reduce((a, b) => far(b) < far(a) ? b : a);
+      // Outside of both places, a new one is put back
+      if (kind && far(zone) > 40) return gap.remove();
+      const next = [...zone.children].find((o) => { if (o === li || o === gap) return false; const r = o.getBoundingClientRect(); return y < r.top + r.height / 2; }) ?? null;
+      if (gap.parentElement !== zone || gap.nextElementSibling !== next) zone.insertBefore(gap, next);
+    };
+    const edge = () => { const way = y < 80 ? -10 : y > innerHeight - 80 ? 10 : 0; if (way) { scrollBy({ top: way, behavior: "instant" }); place(); } frame = requestAnimationFrame(edge); };
+    const start = () => {
+      box = li.getBoundingClientRect(); getSelection().removeAllRanges();
+      gap = Object.assign(document.createElement("li"), { className: "gap" }); gap.style.height = `${kind ? 56 : box.height}px`;
+      ghost = document.createElement("ul"); ghost.className = `ghost panel ${kind ? "kinds" : "tree"}`; ghost.append(li.cloneNode(true));
+      Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px` }); document.body.append(ghost);
+      if (!kind) { li.before(gap); li.hidden = true; }
+      document.documentElement.classList.add("dragging"); frame = requestAnimationFrame(edge);
+    };
+    const end = async (keep) => {
+      stop.abort();
+      if (!ghost) return;
+      cancelAnimationFrame(frame); ghost.remove(); document.documentElement.classList.remove("dragging");
+      const no = (c) => { c.preventDefault(); c.stopPropagation(); }; // letting go is not a click
+      addEventListener("click", no, true); setTimeout(() => removeEventListener("click", no, true));
+      const zone = gap.parentElement, to = zone ? [...zone.children].filter((o) => o !== li).indexOf(gap) : -1, was = `${li.parentElement.dataset.zone} ${[...li.parentElement.children].filter((o) => o !== gap).indexOf(li)}`;
+      if (!keep || !zone || (!kind && was === `${zone.dataset.zone} ${to}`)) { gap.remove(); li.hidden = false; return; }
+      const values = { zone: zone.dataset.zone, place: to };
+      if (kind) {
+        const form = document.createElement("form"); form.method = "post"; form.action = "/admin/widgets/drop";
+        for (const [name, value] of Object.entries({ ...values, type: kind })) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+        document.body.append(form); return form.submit();
+      }
+      gap.replaceWith(li); li.hidden = false;
+      await fetch(`/admin/widgets/${li.dataset.widget}/move`, { method: "POST", body: new URLSearchParams(values), redirect: "manual" }).catch(() => {});
+      location.reload(); // shows what was really saved, at the same height of the page
+    };
+    addEventListener("pointermove", (m) => { if (m.pointerId !== e.pointerId) return; x = m.clientX; y = m.clientY; if (!ghost) { if (Math.hypot(x - x0, y - y0) < 5) return; start(); } place(); }, at);
+    addEventListener("pointerup", (m) => m.pointerId === e.pointerId && end(true), at); addEventListener("pointercancel", () => end(false), at);
+    addEventListener("keydown", (k) => { if (k.key === "Escape") end(false); }, at);
+  });
+}
 
 /* Rows that can be deleted are pushed aside with a finger: the action behind them grows with the gap. A long push does it at once. The button in the row does the same. */
 for (const li of $$("li:has(> [data-away])")) {
