@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough, Writable } from "node:stream";
 import { Browser, listen } from "./browser.ts";
-import { isCommon } from "../src/common-passwords.ts";
+import { isCommon } from "../public/common-passwords.js";
 import { askSecretly } from "../src/secret.ts";
 const { server } = await import("../src/app.ts");
 

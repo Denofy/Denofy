@@ -19,6 +19,7 @@ import { sendConfirmation, sendPasswordChanged } from "../mails.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { agree, toAgree } from "../pages.ts";
 import { agreeBoxes, notAgreed } from "../views/agree.ts";
+import { keyCard, keyField, keyRules } from "../views/key-card.ts";
 import * as C from "../community.ts";
 import { seesProfile } from "../who.ts";
 import { startChallenge } from "../twofactor.ts";
@@ -45,11 +46,10 @@ export function signIn(c: Ctx, userId: number) {
 }
 
 const loginPage = (c: Ctx, next: string, name = "", error = "", objection = "") => layout(c, { title: tr("Log in"), narrow: true, tight: true, body: html`
-  <h1>Log in</h1>${problem(error)}${objection && html`<p><a href="/objection/${objection}">See the details or object to this decision</a></p>`}
-  <form method="post" action="/login" class="panel form"><input type="hidden" name="next" value="${next}">
-    ${field({ label: tr("Name or email"), name: "name", value: name, attrs: 'required autocomplete="username"' })}
-    ${field({ label: tr("Password"), name: "password", type: "password", attrs: 'required autocomplete="current-password"' })}
-    <button class="btn">Log in</button></form>${passkeyButton(next)}${serviceButtons(next)}
+  ${keyCard({ sign: "lock", action: "/login", title: html`<h1>Log in</h1>`, error, more: objection && html`<p><a href="/objection/${objection}">See the details or object to this decision</a></p>`, done: tr("Welcome back"), quick: true,
+    fields: html`<input type="hidden" name="next" value="${next}">
+      ${keyField({ label: tr("Name or email"), name: "name", value: name, attrs: 'required autocomplete="username"' })}
+      ${keyField({ label: tr("Password"), name: "password", type: "password", attrs: 'required autocomplete="current-password"' })}`, button: html`Log in` })}${passkeyButton(next)}${serviceButtons(next)}
   ${mailEnabled ? html`<p><a href="/forgot">Forgot your password?</a></p>` : html`<p>Forgot your password? An administrator can give you a reset link.</p>`}
   ${settings().registration === "1" && html`<p>No account yet? <a href="/register">Sign up now</a></p>`}${settings().registration === "invite" && html`<p>No account yet? You need an invitation from a member.</p>`}` });
 
@@ -77,17 +77,17 @@ post("/logout", (c) => {
 });
 
 const accountFields = (v: { username?: string; email?: string }) => html`
-  ${field({ label: tr("Name"), name: "username", value: v.username, hint: tr("3 to 24 characters. This is how others see you."), attrs: 'required autocomplete="username" maxlength="24"' })}
-  ${field({ label: tr("Email"), name: "email", type: "email", value: v.email, hint: tr("Only administrators can see this."), attrs: 'required autocomplete="email"' })}
-  ${field({ label: tr("Password"), name: "password", type: "password", hint: tr("At least 10 characters."), attrs: 'required minlength="10" autocomplete="new-password"' })}`;
+  ${keyField({ label: tr("Name"), name: "username", value: v.username, hint: tr("3 to 24 characters. This is how others see you."), attrs: 'required autocomplete="username" maxlength="24"' })}
+  ${keyField({ label: tr("Email"), name: "email", type: "email", value: v.email, hint: tr("Only administrators can see this."), attrs: 'required autocomplete="email"' })}
+  ${keyField({ label: tr("Password"), name: "password", type: "password", attrs: 'required minlength="10" autocomplete="new-password"' })}`;
 
 const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => layout(c, { title: tr("Sign up"), narrow: true, tight: true, body: html`
-  <h1>Create account</h1>${i && html`<p class="note"><b>${i.username}</b> has invited you.</p>`}${problem(error)}
-  <form method="post" action="/register" class="panel form">${i && html`<input type="hidden" name="invite" value="${i.token}">`}${accountFields(v)}
-    ${settings().signupQuestion && field({ label: settings().signupQuestion, name: "answer", hint: tr("This keeps out automated sign-ups."), attrs: 'required autocomplete="off"' })}
-    <div class="trap" aria-hidden="true"><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
-    ${agreeBoxes()}
-    ${newsBox(!!(v as Row).news)}<button class="btn">Create account</button></form>
+  ${keyCard({ sign: "invite", action: "/register", title: html`<h1>Create account</h1>`, lead: i && html`<p><b>${i.username}</b> has invited you.</p>`, error, done: tr("Account created"), own: [settings().name],
+    fields: html`${i && html`<input type="hidden" name="invite" value="${i.token}">`}${accountFields(v)}`, rules: keyRules(),
+    rest: html`${settings().signupQuestion && field({ label: settings().signupQuestion, name: "answer", hint: tr("This keeps out automated sign-ups."), attrs: 'required autocomplete="off"' })}
+      <div class="trap" aria-hidden="true"><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      ${agreeBoxes()}
+      ${newsBox(!!(v as Row).news)}`, button: html`Create account` })}
   <p>Already a member? <a href="/login">Log in</a></p>` });
 
 const CLOSED = () => settings().registration === "invite" ? "You need an invitation from a member to sign up here." : "Registration is currently closed.";
@@ -142,8 +142,7 @@ post("/register", async (c) => {
 });
 
 const setupPage = (c: Ctx, v: { username?: string; email?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, tight: true, body: html`
-  <h1>Set up forum</h1><p>Create the first account. It will administer the forum.</p>${problem(error)}
-  <form method="post" action="/setup" class="panel form">${accountFields(v)}<button class="btn">Set up forum</button></form>` });
+  ${keyCard({ sign: "gear", action: "/setup", title: html`<h1>Set up forum</h1>`, lead: html`<p>Create the first account. It will administer the forum.</p>`, error, done: tr("Your forum is ready"), own: [settings().name], fields: accountFields(v), rules: keyRules(), button: html`Set up forum` })}` });
 get("/setup", (c) => { if (!needsSetup()) throw notFound(); return c.html(setupPage(c)); });
 post("/setup", async (c) => {
   if (!needsSetup()) throw notFound();
@@ -159,9 +158,10 @@ post("/setup", async (c) => {
 
 const forgetOthers = (u: Row, chosen: boolean) => otherLogins(u.id) && html`<label class="check"><input type="checkbox" name="others"${chosen && raw(" checked")}> Also remove my passkeys and connected accounts. Do this if somebody else could have used your account</label>`;
 const resetPage = (c: Ctx, u: Row, error = "") => layout(c, { title: tr("New password"), narrow: true, tight: true, body: html`
-  <h1>New password for ${u.username}</h1>${problem(error)}<form method="post" class="panel form">
-    ${field({ label: tr("New password"), name: "password", type: "password", hint: tr("At least 10 characters."), attrs: 'required minlength="10" autocomplete="new-password"' })}
-    ${forgetOthers(u, true)}<button class="btn">Save password</button></form>` });
+  ${keyCard({ sign: "key", title: html`<h1>New password for ${u.username}</h1>`, lead: html`<p>Choose one that you use nowhere else. All devices will be logged out.</p>`, error, done: tr("Password saved"), own: [settings().name, u.username],
+    fields: html`<input class="sr" type="text" value="${u.username}" autocomplete="username" readonly tabindex="-1" aria-hidden="true">
+      ${keyField({ label: tr("New password"), name: "password", type: "password", attrs: 'required minlength="10" autocomplete="new-password"' })}
+      ${keyField({ label: tr("Repeat new password"), name: "again", type: "password", attrs: 'required autocomplete="new-password"' })}`, rules: keyRules(true), rest: forgetOthers(u, true), button: html`Save password` })}` });
 const EXPIRED = "This link has expired or was already used.";
 get("/reset/:token", (c) => {
   const u = resetUser(c.params.token);
@@ -172,7 +172,7 @@ post("/reset/:token", async (c) => {
   const u = resetUser(c.params.token);
   if (!u) throw notFound(EXPIRED);
   const f = await c.form(), pw = f.secret("password");
-  const error = checkPassword(pw, u as any);
+  const error = checkPassword(pw, u as any) || (f.has("again") && f.secret("again") !== pw ? "The two passwords are not the same." : "");
   if (error) return c.html(resetPage(c, u, error), 422);
   await setPassword(u.id, pw);
   forgetDevices(u.id);

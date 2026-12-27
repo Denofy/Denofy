@@ -2,6 +2,7 @@
  * Passwords that everybody tries first. No long list from a leak, but the words and patterns those lists are made of:
  * "Password123!", "p4ssw0rd2024", "qwertz12345" and "1111111111" are found, and nothing is sent anywhere.
  * A word inside a longer password is fine. Only passwords that consist of nothing else are refused.
+ * The server decides with it, and the page for a new password shows the same answer while typing.
  */
 
 const WORDS = new Set(`
@@ -33,7 +34,7 @@ const ROWS = ["01234567890", "abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "qwertz
 const RUNS = 4;
 
 /** Whether it is made of a few runs of neighbours, such as "qwertz12345" or "123qweasd". Shorter runs than three don't count. */
-function onlyRuns(s: string): boolean {
+function onlyRuns(s) {
   let at = 0;
   for (let n = 0; at < s.length; n++) {
     if (n === RUNS) return false;
@@ -45,22 +46,27 @@ function onlyRuns(s: string): boolean {
   return true;
 }
 /** "1111111111", "abababababa" and "123123123123" */
-const repeats = (s: string) => [1, 2, 3, 4].some((n) => s.length >= 2 * n && s === s.slice(0, n).repeat(Math.ceil(s.length / n)).slice(0, s.length));
+const repeats = (s) => [1, 2, 3, 4].some((n) => s.length >= 2 * n && s === s.slice(0, n).repeat(Math.ceil(s.length / n)).slice(0, s.length));
 
-const LETTER: Record<string, string> = { "0": "o", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a", $: "s", "!": "i" };
+const LETTER = { "0": "o", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a", $: "s", "!": "i" };
 /** A word as it is meant: "p4$$w0rd" is "password". The 1 stands for i or l. */
-const readings = (s: string) => ["i", "l"].map((one) => s.replace(/[034578@$!]/g, (x) => LETTER[x]).replaceAll("1", one).replace(/[^\p{L}\p{N}]/gu, ""));
+const readings = (s) => ["i", "l"].map((one) => s.replace(/[034578@$!]/g, (x) => LETTER[x]).replaceAll("1", one).replace(/[^\p{L}\p{N}]/gu, ""));
 /** Up to six more signs around a word, such as a year, or a row like 123456789 don't help. */
-const cheap = (s: string) => s.length <= 6 || onlyRuns(s.replace(/[^\p{L}\p{N}]/gu, "")) || repeats(s);
+const cheap = (s) => s.length <= 6 || onlyRuns(s.replace(/[^\p{L}\p{N}]/gu, "")) || repeats(s);
 
-/** `own` are words that are easy to guess for this account, such as the name of the member and of the forum. */
-export function isCommon(password: string, own: string[] = []): boolean {
+/**
+ * `own` are words that are easy to guess for this account, such as the name of the member and of the forum.
+ * @param {string} password
+ * @param {string[]} own
+ * @returns {boolean}
+ */
+export function isCommon(password, own = []) {
   const p = password.normalize("NFKC").toLowerCase().trim(), bare = p.replace(/[^\p{L}\p{N}]/gu, "");
   if (!bare || new Set(p).size < 3 || repeats(p) || repeats(bare) || onlyRuns(bare)) return true;
   const mine = new Set(own.flatMap((w) => readings(w.normalize("NFKC").toLowerCase())).filter((w) => w.length >= 3));
-  const known = (w: string): boolean => WORDS.has(w) || mine.has(w);
-  const all = (w: string) => known(w) || [2, 3, 4].some((n) => w.length % n === 0 && known(w.slice(0, w.length / n)) && w === w.slice(0, w.length / n).repeat(n));
+  const known = (w) => WORDS.has(w) || mine.has(w);
+  const all = (w) => known(w) || [2, 3, 4].some((n) => w.length % n === 0 && known(w.slice(0, w.length / n)) && w === w.slice(0, w.length / n).repeat(n));
   // Signs around the word are cut off first, or the digits of "password2024" would be read as letters
-  const [, before, word, after] = /^([^\p{L}]*)(.*?)([^\p{L}]*)$/su.exec(p)!;
+  const [, before, word, after] = /^([^\p{L}]*)(.*?)([^\p{L}]*)$/su.exec(p);
   return readings(p).some(all) || (cheap(before + after) && readings(word).some(all));
 }

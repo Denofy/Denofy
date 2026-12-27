@@ -10,7 +10,8 @@ import { reauth } from "./reauth.ts";
 import { HOUR, Limiter } from "../util.ts";
 import { byMailToken, confirmation, confirmEmail, sendConfirmation, sendReset, unsubscribe } from "../mails.ts";
 import { FRESH } from "../mail.ts";
-import { field, layout, problem } from "../views/layout.ts";
+import { layout } from "../views/layout.ts";
+import { keyCard, keyField } from "../views/key-card.ts";
 import { tryMail } from "./mail.ts";
 
 const perAccount = new Limiter(3, HOUR);
@@ -18,9 +19,10 @@ const perIp = new Limiter(10, HOUR);
 
 /* ---------- Forgotten password ---------- */
 
-const forgotPage = (c: Ctx, error = "") => layout(c, { title: tr("Reset password"), narrow: true, body: html`<h1>Reset password</h1>${problem(error)}
-  <form method="post" action="/forgot" class="panel form"><p>Enter your name or email address and we'll email you a link to choose a new password.</p>
-    ${field({ label: tr("Name or email"), name: "name", attrs: 'required autocomplete="username"' })}<button class="btn">Send link</button></form>` });
+const forgotPage = (c: Ctx, error = "") => layout(c, { title: tr("Reset password"), narrow: true, tight: true, body: html`
+  ${keyCard({ sign: "mail", title: html`<h1>Reset password</h1>`, lead: html`<p>Enter your name or email address and we'll email you a link to choose a new password.</p>`, error, done: tr("Check your inbox"),
+    fields: html`${keyField({ label: tr("Name or email"), name: "name", attrs: 'required autocomplete="username"' })}`, button: html`Send link` })}
+  <p><a href="/login">Back to login</a></p>` });
 get("/forgot", (c) => { if (!mailEnabled) throw notFound(); return c.html(forgotPage(c)); });
 post("/forgot", async (c) => {
   if (!mailEnabled) throw notFound();

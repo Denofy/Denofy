@@ -11,6 +11,7 @@ import { begin, challenged, checkCode, codesLeft, disable, enable, endChallenge,
 import { sendNewCodes } from "../mails.ts";
 import { plural } from "../util.ts";
 import { accountHead, field, layout, problem, when } from "../views/layout.ts";
+import { keyCard, keyField } from "../views/key-card.ts";
 import { signIn } from "./account.ts";
 import { note as noteFailure } from "../failed-logins.ts";
 import { reauth, reauthFields } from "./reauth.ts";
@@ -18,10 +19,9 @@ import { connectSection, passkeySection } from "./connect.ts";
 
 /* ---------- Login ---------- */
 
-const codePage = (c: Ctx, error = "") => layout(c, { title: tr("Enter code"), narrow: true, body: html`<h1>Enter code</h1>${problem(error)}
-  <form method="post" action="/login/code" class="panel form"><input type="hidden" name="next" value="${safePath(c.q("next"))}">
-    ${field({ label: tr("Code from your authenticator app"), name: "code", hint: tr("No access to the app? Use one of your recovery codes instead."), attrs: 'required autofocus autocomplete="one-time-code"' })}
-    <button class="btn">Log in</button></form>` });
+const codePage = (c: Ctx, error = "") => layout(c, { title: tr("Enter code"), narrow: true, tight: true, body: keyCard({ sign: "shield", action: "/login/code", title: html`<h1>Enter code</h1>`, error, done: tr("Welcome back"), quick: true,
+  fields: html`<input type="hidden" name="next" value="${safePath(c.q("next"))}">
+    ${keyField({ label: tr("Code from your authenticator app"), name: "code", hint: tr("No access to the app? Use one of your recovery codes instead."), attrs: 'required autofocus autocomplete="one-time-code"' })}`, button: html`Log in` }) });
 get("/login/code", (c) => challenged(c.cookie("mfa")) ? c.html(codePage(c)) : c.redirect("/login"));
 post("/login/code", async (c) => {
   const u = challenged(c.cookie("mfa"));
