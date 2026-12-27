@@ -2,6 +2,7 @@
 import { db, type Row } from "./db.ts";
 import { config, mailEnabled } from "./config.ts";
 import { render, startConversation } from "./forum.ts";
+import { reachable as arrives, REFUSALS } from "./mail.ts";
 import { sendMailing } from "./mails.ts";
 import { settings } from "./settings.ts";
 import { DAY, HOUR } from "./util.ts";
@@ -20,11 +21,11 @@ function fits(f: Filter): string {
     ...(f.minPosts ? [`u.post_count >= ${n(f.minPosts)}`] : []), ...(f.maxPosts !== null ? [`u.post_count <= ${n(f.maxPosts)}`] : [])].join(" AND ");
 }
 /** An email needs a confirmed address, and news need the member's consent on top. */
-const reachable = (m: Row) => m.way === "message" ? "1 = 1" : m.kind === "news" ? "u.email_verified_at IS NOT NULL AND u.news_at IS NOT NULL" : "u.email_verified_at IS NOT NULL";
-export interface Count { fit: number; get: number; unconfirmed: number; noConsent: number }
+const reachable = (m: Row) => m.way === "message" ? "1 = 1" : `u.email_verified_at IS NOT NULL AND ${arrives("u")}${m.kind === "news" ? " AND u.news_at IS NOT NULL" : ""}`;
+export interface Count { fit: number; get: number; unconfirmed: number; refused: number; noConsent: number }
 export function count(m: Row): Count {
-  const r = db.get(`SELECT COUNT(*) fit, COUNT(CASE WHEN ${reachable(m)} THEN 1 END) wanted, COUNT(CASE WHEN u.email_verified_at IS NULL THEN 1 END) unconfirmed, COUNT(CASE WHEN u.email_verified_at IS NOT NULL AND u.news_at IS NULL THEN 1 END) no FROM users u WHERE ${fits(filterOf(m))}`, Date.now(), m.by_id)!;
-  return { fit: r.fit, get: r.wanted, unconfirmed: m.way === "email" ? r.unconfirmed : 0, noConsent: m.way === "email" && m.kind === "news" ? r.no : 0 };
+  const r = db.get(`SELECT COUNT(*) fit, COUNT(CASE WHEN ${reachable(m)} THEN 1 END) wanted, COUNT(CASE WHEN u.email_verified_at IS NULL THEN 1 END) unconfirmed, COUNT(CASE WHEN u.email_verified_at IS NOT NULL AND u.mail_refused >= ${REFUSALS} THEN 1 END) refused, COUNT(CASE WHEN u.email_verified_at IS NOT NULL AND ${arrives("u")} AND u.news_at IS NULL THEN 1 END) no FROM users u WHERE ${fits(filterOf(m))}`, Date.now(), m.by_id)!;
+  return { fit: r.fit, get: r.wanted, unconfirmed: m.way === "email" ? r.unconfirmed : 0, refused: m.way === "email" ? r.refused : 0, noConsent: m.way === "email" && m.kind === "news" ? r.no : 0 };
 }
 export const mailing = (id: number) => db.get("SELECT m.*, u.username FROM mailings m JOIN users u ON u.id = m.by_id WHERE m.id = ?", id);
 export const mailings = () => db.all("SELECT m.*, u.username, (SELECT COUNT(*) FROM mailing_people p WHERE p.mailing_id = m.id) people, (SELECT COUNT(*) FROM mailing_people p WHERE p.mailing_id = m.id AND p.state = 1) sent FROM mailings m JOIN users u ON u.id = m.by_id ORDER BY m.id DESC LIMIT 100");

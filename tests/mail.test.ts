@@ -9,7 +9,7 @@ await smtp.start();
 Object.assign(process.env, { SMTP_URL: `smtp://127.0.0.1:${smtp.port}`, MAIL_FROM: "forum@forum.example", BASE_URL: "http://forum.example" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
-const { flush, format } = await import("../src/mail.ts");
+const { enqueue, flush, format } = await import("../src/mail.ts");
 const { queueDigests } = await import("../src/mails.ts");
 
 const PW = "a-long-test-password", MIN = 60_000;
@@ -180,6 +180,73 @@ test("Deleting an account also removes waiting mail", async () => {
   assert.equal(db.value("SELECT COUNT(*) FROM mail_queue"), 1);
   await ben.post("/account/delete", { confirm: PW });
   assert.equal(db.value("SELECT COUNT(*) FROM mail_queue"), 0);
+});
+
+test("An address that keeps refusing email", async () => {
+  const quiet = console.error, HOUR = 3_600_000, clara = new Browser();
+  console.error = () => {};
+  const at = (hours: number) => flush(() => Date.now() + hours * HOUR), state = () => db.get("SELECT mail_refused n, mail_answer answer FROM users WHERE id = ?", uid("Clara"))!;
+  const write = () => enqueue(uid("Clara"), { to: "clara@mail.example", subject: "Hello", text: "x" }), waiting = () => db.value("SELECT COUNT(*) FROM mail_queue WHERE user_id = ?", uid("Clara"));
+  try {
+    await guest.post(pathIn((await join(clara, "Clara")).text, "confirm"));
+    // Reasons that lie with the forum, and faults that pass, say nothing about the address
+    for (const answer of ["554 5.7.1 Relay access denied", "550 5.7.1 Your address is on a block list", "530 5.7.0 Authentication required", "451 try later"]) { smtp.refuse = [answer]; write(); await flush(); }
+    assert.equal(state().n, 0);
+    db.run("DELETE FROM mail_queue");
+
+    smtp.closed.set("clara@mail.example", "550 5.1.1 <clara@mail.example> no such user");
+    write(); write(); await at(0);
+    assert.deepEqual({ ...state() }, { n: 1, answer: "550 5.1.1 <(address)> no such user" }, "one day counts once");
+    assert.match((await clara.get("/")).text, /Our email to <b>clara@mail\.example<\/b> could not be delivered/);
+    assert.doesNotMatch((await anna.get("/")).text, /could not be delivered/);
+    const list = (await admin.get("/admin/members?state=refused")).text;
+    assert.match(list, /<b>Clara<\/b>/);
+    assert.doesNotMatch(list, /<b>Anna<\/b>/);
+    assert.match((await admin.get("/admin")).text, /Email doesn(?:'|&#39;)t reach 1 member/);
+    assert.match((await admin.get(`/admin/members/${uid("Clara")}`)).text, /no such user/);
+
+    write(); await at(24); write(); await at(48);
+    assert.equal(state().n, 3);
+    write(); // nothing is written to it any more
+    assert.equal(waiting(), 0);
+    await admin.post("/new-topic", { forum: String(forum), title: "For Clara", body: "@Clara" });
+    assert.equal((await digests()).filter((m) => m.to.startsWith("clara")).length, 0);
+
+    // What the member asks for is still tried, and once something arrives, all is well
+    smtp.closed.clear();
+    await guest.post("/forgot", { name: "Clara" });
+    assert.equal((await mails()).length, 1);
+    assert.equal(state().n, 0);
+    assert.equal(state().answer, "");
+    assert.doesNotMatch((await clara.get("/")).text, /could not be delivered/);
+    write();
+    assert.equal((await mails()).length, 1);
+
+    // The same button as for confirming tries it again
+    db.run("UPDATE users SET mail_refused = 3 WHERE id = ?", uid("Clara"));
+    await clara.post("/account/confirm");
+    assert.equal((await mails()).length, 1);
+    assert.equal(state().n, 0);
+  } finally { console.error = quiet; smtp.closed.clear(); smtp.refuse = []; }
+});
+
+test("A new address that refuses email: the old one stays, and the member learns why", async () => {
+  const quiet = console.error, dora = new Browser();
+  console.error = () => {};
+  try {
+    await guest.post(pathIn((await join(dora, "Dora")).text, "confirm"));
+    smtp.closed.set("typo@mail.example", "550 no such user");
+    await dora.post("/account/email", { email: "typo@mail.example", current: PW });
+    await flush();
+    assert.equal(db.value("SELECT mail_refused FROM users WHERE id = ?", uid("Dora")), 0);
+    assert.match((await dora.get("/account")).text, /Our email to <b>typo@mail\.example<\/b> could not be delivered/);
+    await dora.post("/account/email", { email: "right@mail.example", current: PW });
+    assert.doesNotMatch((await dora.get("/account")).text, /could not be delivered/);
+    // Another address starts afresh
+    db.run("UPDATE users SET mail_refused = 3, mail_refused_at = 1, mail_answer = 'x' WHERE id = ?", uid("Dora"));
+    await guest.post(pathIn((await mails())[0].text, "confirm"));
+    assert.deepEqual({ ...db.get("SELECT email, mail_refused, mail_refused_at, mail_answer FROM users WHERE id = ?", uid("Dora")) }, { email: "right@mail.example", mail_refused: 0, mail_refused_at: null, mail_answer: "" });
+  } finally { console.error = quiet; smtp.closed.clear(); }
 });
 
 test("Plain subjects stay readable, special names are encoded", async () => {

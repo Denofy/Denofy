@@ -5,7 +5,7 @@ import { createReset } from "./auth.ts";
 import { config, mailEnabled } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { highlights, unreadNoticesToMail } from "./forum.ts";
-import { enqueue } from "./mail.ts";
+import { enqueue, FRESH, reachable } from "./mail.ts";
 import { MAILS, wants } from "./notices.ts";
 import { languageOf, settings } from "./settings.ts";
 import { DAY, MIN, newToken, plural, sha256, shortDate } from "./util.ts";
@@ -19,10 +19,10 @@ export const sendConfirmation = (u: Row, email: string = u.email) => inLanguage(
   const token = newToken();
   db.tx(() => {
     db.run("DELETE FROM email_tokens WHERE user_id = ? OR expires_at < ?", u.id, Date.now());
-    db.run("INSERT INTO email_tokens VALUES (?, ?, ?, ?)", sha256(token), u.id, email, Date.now() + 2 * DAY);
+    db.run("INSERT INTO email_tokens (token_hash, user_id, email, expires_at) VALUES (?, ?, ?, ?)", sha256(token), u.id, email, Date.now() + 2 * DAY);
   });
   enqueue(u.id, {
-    to: email, subject: tr`Confirm your email address for ${settings().name}`,
+    to: email, asked: true, subject: tr`Confirm your email address for ${settings().name}`,
     text: letter(u, tr("please confirm that this is your email address:"), link(`/confirm/${token}`),
       tr("The link is valid for 48 hours. If you didn't sign up or change your address, you can ignore this email.")),
   });
@@ -33,7 +33,7 @@ export const confirmation = (token: string) =>
 export function confirmEmail(u: Row): string {
   return db.tx(() => {
     if (db.get("SELECT 1 FROM users WHERE email = ? AND id <> ?", u.new_email, u.id)) return "This address now belongs to another account.";
-    db.run("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?", u.new_email, Date.now(), u.id);
+    db.run(`UPDATE users SET email = ?, email_verified_at = ?, ${FRESH} WHERE id = ?`, u.new_email, Date.now(), u.id);
     db.run("DELETE FROM email_tokens WHERE user_id = ?", u.id);
     if (u.new_email !== u.email) {
       db.run("DELETE FROM password_resets WHERE user_id = ?", u.id); // reset links sent to the old address must stop working
@@ -49,7 +49,7 @@ export function confirmEmail(u: Row): string {
 export const sendReset = (u: Row) => inLanguage(languageOf(u), () => {
   if (!mailEnabled) return;
   enqueue(u.id, {
-    to: u.email, subject: tr`Reset your password for ${settings().name}`,
+    to: u.email, asked: true, subject: tr`Reset your password for ${settings().name}`,
     text: letter(u, tr("someone asked to reset the password of your account. Choose a new one here:"), link(`/reset/${createReset(u.id)}`),
       tr("The link is valid for 24 hours and works once. If this wasn't you, ignore this email. Your password stays the same.")),
   });
@@ -133,7 +133,7 @@ export function queueDigests(now = Date.now()) {
   if (!mailEnabled) return;
   const from = now - DAY, until = now - DELAY;
   const users = db.all(
-    `SELECT * FROM users u WHERE email_verified_at IS NOT NULL AND deleted_at IS NULL
+    `SELECT * FROM users u WHERE email_verified_at IS NOT NULL AND ${reachable("u")} AND deleted_at IS NULL
        AND (banned_at IS NULL OR banned_until <= ?1) AND (${MAILS.filter((m) => m !== "mail_weekly").join(" + ")}) > 0 AND (
        EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.read_at IS NULL AND n.mailed_at IS NULL AND n.created_at BETWEEN ?2 AND ?3)
        OR EXISTS (SELECT 1 FROM alerts a WHERE a.user_id = u.id AND a.read_at IS NULL AND a.mailed_at IS NULL AND a.created_at BETWEEN ?2 AND ?3)
@@ -169,7 +169,7 @@ export function queueDigests(now = Date.now()) {
 /** Once a week, what moved others. Only for those who asked for it, and only when there is something to tell. */
 export function queueWeekly(now = Date.now()) {
   if (!mailEnabled) return;
-  for (const u of db.all(`SELECT * FROM users WHERE mail_weekly = 1 AND weekly_at <= ? AND email_verified_at IS NOT NULL AND deleted_at IS NULL AND (banned_at IS NULL OR banned_until <= ?) LIMIT 100`, now - 7 * DAY, now)) {
+  for (const u of db.all(`SELECT * FROM users WHERE mail_weekly = 1 AND weekly_at <= ? AND email_verified_at IS NOT NULL AND ${reachable("users")} AND deleted_at IS NULL AND (banned_at IS NULL OR banned_until <= ?) LIMIT 100`, now - 7 * DAY, now)) {
     db.run("UPDATE users SET weekly_at = ? WHERE id = ?", now, u.id);
     const list = highlights(new Access(u), 7, 8);
     if (!list.length) continue;

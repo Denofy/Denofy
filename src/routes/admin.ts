@@ -5,6 +5,7 @@ import { db, type Row } from "../db.ts";
 import { cleanTypes } from "../files.ts";
 import { ADMIN, GUEST, MEMBER, MODERATOR, RIGHTS, isPower, type AnyRight, type Right } from "../access.ts";
 import { checkEmail, createReset, createUser } from "../auth.ts";
+import { FRESH, REFUSALS } from "../mail.ts";
 import { deleteUser, isLastAdmin } from "../privacy.ts";
 import { ban, unban } from "../moderation.ts";
 import { disable } from "../twofactor.ts";
@@ -239,10 +240,10 @@ post("/admin/forums/:id/delete", (c) => {
 
 const memberOr404 = (c: Ctx) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound(); return u; };
 const SORTS: Record<string, [string, string]> = { new: ["Newest first", "u.id DESC"], name: ["By name", "u.username_key"], posts: ["Most posts", "u.post_count DESC, u.id"], seen: ["Last seen", "u.last_seen_at DESC, u.id"] };
-const STATES: Record<string, [string, string]> = { "": ["Everyone", "1 = 1"], banned: ["Banned", "u.banned_at IS NOT NULL AND (u.banned_until IS NULL OR u.banned_until > :now)"], open: ["Email not confirmed", "u.email_verified_at IS NULL"],
+const STATES: Record<string, [string, string]> = { "": ["Everyone", "1 = 1"], banned: ["Banned", "u.banned_at IS NOT NULL AND (u.banned_until IS NULL OR u.banned_until > :now)"], open: ["Email not confirmed", "u.email_verified_at IS NULL"], refused: ["Email doesn't arrive", "u.mail_refused > 0"],
   twofactor: ["With two-factor login", "u.totp_at IS NOT NULL"], quiet: ["Never wrote", "u.post_count = 0"], team: ["Team", "g.is_staff = 1"] };
 const banned = (u: Row) => !!u.banned_at && (!u.banned_until || u.banned_until > Date.now());
-const stateTags = (u: Row) => html`${banned(u) && html`<span class="tag bad">Banned</span>`}${mailEnabled && !u.email_verified_at && html`<span class="tag">Not confirmed</span>`}`;
+const stateTags = (u: Row) => html`${banned(u) && html`<span class="tag bad">Banned</span>`}${mailEnabled && !u.email_verified_at && html`<span class="tag">Not confirmed</span>`}${mailEnabled && u.mail_refused > 0 && html`<span class="tag bad">Email doesn't arrive</span>`}`;
 function memberPage(c: Ctx, error = "") {
   const q = c.q("name").slice(0, 60), sort = Object.hasOwn(SORTS, c.q("sort")) ? c.q("sort") : "new", state = Object.hasOwn(STATES, c.q("state")) ? c.q("state") : "", group = Number(c.q("group")) || 0;
   const like = `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`, groups = db.all("SELECT * FROM groups WHERE id <> ? ORDER BY id", GUEST), given = groups.filter((g) => !hasMore(c.access, g));
@@ -273,7 +274,7 @@ function memberSheet(c: Ctx, u: Row, link = ""): Raw {
   const more = db.all("SELECT g.name FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ? ORDER BY g.id", u.id), warnings: number = db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND kind = 'warning' AND withdrawn_at IS NULL", u.id);
   const exceptions: number = db.value("SELECT COUNT(*) FROM member_rights WHERE user_id = ?", u.id);
   const inviter = u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
-  const facts: [string, unknown][] = [[tr("Email"), html`${u.email}${mailEnabled && html` <span class="hint">(${u.email_verified_at ? tr("confirmed") : tr("not confirmed")})</span>`}`], [tr("Joined"), when(u.created_at)], [tr("Last seen"), u.last_seen_at ? when(u.last_seen_at) : "–"],
+  const facts: [string, unknown][] = [[tr("Email"), html`${u.email}${mailEnabled && html` <span class="hint">(${u.email_verified_at ? tr("confirmed") : tr("not confirmed")})</span>`}`], ...(mailEnabled && u.mail_refused > 0 ? [[tr("Last refused email"), html`${when(u.mail_refused_at)}<br><span class="hint">${u.mail_answer}</span>${u.mail_refused >= REFUSALS && html`<br>${tr("Only gets what they ask for, such as a new password.")}`}`] as [string, unknown]] : []), [tr("Joined"), when(u.created_at)], [tr("Last seen"), u.last_seen_at ? when(u.last_seen_at) : "–"],
     [tr("Posts"), fmt(u.post_count)], [tr("Warnings"), fmt(warnings)], ...(inviter ? [[tr("Invited by"), userLink(inviter.id, inviter.username)] as [string, unknown]] : []), ...(more.length ? [[tr("Further groups"), more.map((x) => tr(x.name)).join(", ")] as [string, unknown]] : [])];
   return adminPage(c, u.username, html`<p class="up-link"><a href="/admin/members">All members</a></p>
     ${link && html`<div class="note ok"><p><b>Password reset link</b>, valid for 24 hours. It is only shown this once.</p><p><code>${link}</code></p></div>`}
@@ -331,7 +332,7 @@ post("/admin/members/:id/email", async (c) => {
   if (email === u.email) return c.redirect(`/admin/members/${u.id}`);
   const error = checkEmail(email);
   if (error) throw new HttpError(422, error);
-  db.run("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?", email, f.has("sure") || !mailEnabled ? Date.now() : null, u.id);
+  db.run(`UPDATE users SET email = ?, email_verified_at = ?, ${FRESH} WHERE id = ?`, email, f.has("sure") || !mailEnabled ? Date.now() : null, u.id);
   db.run("DELETE FROM sessions WHERE user_id = ?", u.id);
   logAction(me.id, "Email address changed", u.username, url("member", u.id, u.username));
   return c.redirect(`/admin/members/${u.id}`, tr`The address of ${u.username} is changed. They have to log in again.`);

@@ -5,6 +5,7 @@ import { itemsOf } from "./attached.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { forgetVotes } from "./forum.ts";
+import { FRESH } from "./mail.ts";
 import * as search from "./search.ts";
 import { hashPassword } from "./util.ts";
 
@@ -16,7 +17,7 @@ export function exportUser(u: Row) {
   const dated = (rows: Row[]) => rows.map((r) => ({ ...r, created_at: iso(r.created_at) }));
   return {
     exported_at: iso(Date.now()),
-    account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly, solutions: !!u.mail_solutions, reactions: !!u.mail_reactions, reminders: !!u.mail_reminders, badges: !!u.mail_badges, groups: !!u.mail_groups },
+    account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_refused: u.mail_refused ? { days: u.mail_refused, last_at: iso(u.mail_refused_at), answer: u.mail_answer } : null, email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly, solutions: !!u.mail_solutions, reactions: !!u.mail_reactions, reminders: !!u.mail_reminders, badges: !!u.mail_badges, groups: !!u.mail_groups },
       not_shown_on_the_site: u.here_off.split(" ").filter(Boolean), no_browser_messages: u.push_off.split(" ").filter(Boolean), who_sees_profile: u.see_profile, who_sees_online: u.see_online, who_may_write: u.may_write, invited_by: u.invited_by, title: u.title, location: u.location, bio: u.bio, signature: u.signature, language: u.language, theme: u.skin, registered_at: iso(u.created_at), last_seen_at: iso(u.last_seen_at), agreed_to_rules_at: iso(u.rules_at) },
     earlier_names: db.all("SELECT name, changed_at, by_id FROM old_names WHERE user_id = ? ORDER BY id", u.id).map((o) => ({ name: o.name, until: iso(o.changed_at), changed_by: o.by_id ? "administrators" : "me" })),
     posts: dated(titled(db.all("SELECT p.id, t.title topic, p.body, p.created_at, t.forum_id, t.user_id author_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? ORDER BY p.id", u.id))),
@@ -76,7 +77,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     const names = [u.username, ...db.all("SELECT name FROM old_names WHERE user_id = ?", u.id).map((o) => o.name)];
     db.run(
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', signature = '', skin = '',
-         avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, here_off = '', push_off = 'decision', see_profile = 'all', see_online = 'all', may_write = 'members', last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
+         avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, ${FRESH}, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, here_off = '', push_off = 'decision', see_profile = 'all', see_online = 'all', may_write = 'members', last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
     for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "old_names", "topic_stops", "mailing_people", "event_answers", "failed_logins", "member_rights"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.

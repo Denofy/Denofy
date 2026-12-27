@@ -3,8 +3,10 @@ import { db, type Row } from "./db.ts";
 import { ADMIN, MEMBER } from "./access.ts";
 import { sendNewDevice } from "./mails.ts";
 import { count, midnight } from "./stats.ts";
+import { isCommon } from "./common-passwords.ts";
 import { isOld } from "./old-passwords.ts";
 import { startNotices } from "./notices.ts";
+import { settings } from "./settings.ts";
 import { DAY, HOUR, Limiter, MIN, hashPassword, network, newToken, numericDate, sha256, verifyPassword } from "./util.ts";
 
 export const SESSION_DAYS = 30;
@@ -100,9 +102,11 @@ export async function login(name: string, password: string, ip: string, device =
   return { user };
 }
 
-export function checkPassword(p: string): string {
+/** `u` is whose password it will be: their own name is as easy to guess as "password". */
+export function checkPassword(p: string, u?: { username: string; email: string }): string {
   if (p.length < 10) return "The password needs at least 10 characters.";
   if (p.length > 200) return "The password can have at most 200 characters.";
+  if (isCommon(p, [settings().name, ...(u ? [u.username, u.email, u.email.split("@")[0]] : [])])) return "This password is one of the first that others would try. Choose another one, for example several words that have nothing to do with each other.";
   return "";
 }
 export function checkEmail(email: string): string {
@@ -126,7 +130,7 @@ export const needsSetup = () => !db.get("SELECT 1 FROM users LIMIT 1");
 
 /** Validates and creates. With `setup` it creates the first account, only while none exists. */
 export async function createUser(username: string, email: string, password: string, setup = false): Promise<{ id?: number; error?: string }> {
-  const invalid = () => checkAccount(username, email) || checkPassword(password);
+  const invalid = () => checkAccount(username, email) || checkPassword(password, { username, email });
   if (invalid()) return { error: invalid() };
   const hash = await hashPassword(password);
   return db.tx(() => {
