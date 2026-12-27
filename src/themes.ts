@@ -14,7 +14,7 @@ import { ACCENTS } from "./settings.ts";
 
 export const THEME_FORMAT = 1;
 export const DEFAULT_THEME = "modern";
-/** The colours a theme can set, see docs/THEMES.md. */
+/** The colours a theme can set, see https://docs.denofy.com/reference/themes. */
 export const COLORS = ["bg", "panel", "sunk", "ink", "soft", "line", "accent", "wash", "btn", "btnink", "mark", "tally", "bad", "badwash", "bar"] as const;
 export type Colors = Partial<Record<(typeof COLORS)[number], string>>;
 export interface Theme {

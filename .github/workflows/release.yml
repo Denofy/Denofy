@@ -1,4 +1,4 @@
-# Runs when a tag such as v1.2.3 is pushed, see docs/RELEASING.md.
+# Runs when a tag such as v1.2.3 is pushed, see https://docs.denofy.com/reference/releasing.
 name: Release
 on:
   push:

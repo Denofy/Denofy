@@ -52,7 +52,7 @@ These promises apply to every release and settle arguments about new features.
 - [x] Guides for Docker, systemd, Caddy and nginx; guide for backups and updates
 - [x] Automated tests on every change. They also build the Docker image, start it, make a backup and restore it, and install, update and remove the forum on a fresh Linux machine
 - [ ] Follow the guide for installing by hand once, word for word, on a fresh server
-- [x] Accessibility check against WCAG 2.2 AA, see [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
+- [x] Accessibility check against WCAG 2.2 AA, see [Accessibility](https://docs.denofy.com/reference/accessibility)
 - [ ] Accessibility check with a screen reader
 
 ## 0.4 Writing and files
@@ -114,7 +114,7 @@ These promises apply to every release and settle arguments about new features.
 
 ## 0.9 Hardening
 
-- [x] Measured with 200,000 posts on PostgreSQL and MySQL, with [published results](docs/PERFORMANCE.md)
+- [x] Measured with 200,000 posts on PostgreSQL and MySQL, with [published results](https://docs.denofy.com/reference/performance)
 - [ ] Measured again with one million posts, with MariaDB, and with many visitors at once. The earlier numbers for a million came from SQLite, which Denofy no longer uses
 - [x] Search filters: author, date, label, solved, sort order
 - [x] Statistics for administrators, without tracking people
@@ -131,8 +131,8 @@ These promises apply to every release and settle arguments about new features.
 
 - [x] Stable interfaces for extensions, themes, webhooks and the API. A test stops every change that would break them
 - [x] Updates from every version since 0.3, tested with every change
-- [x] Complete [manual](docs/MANUAL.md)
-- [ ] The first signed release. Until then, the installer and the administration have no updates to install. The owner of the project has to make the key, see [docs/RELEASING.md](docs/RELEASING.md)
+- [x] Complete [manual](https://docs.denofy.com/reference/manual)
+- [ ] The first signed release. Until then, the installer and the administration have no updates to install. The owner of the project has to make the key, see [Making releases](https://docs.denofy.com/reference/releasing)
 - [ ] What is open under 0.3 and 0.9. The screen reader, the independent security review and the trial run need people from outside
 
 ## After 1.0: more than a forum

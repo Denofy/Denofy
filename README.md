@@ -12,7 +12,7 @@ Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no fram
 
 [![Tests](https://github.com/Denofy/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Denofy/Denofy/actions/workflows/test.yml)
 
-[Website](https://denofy.com) · [Forum](https://forum.denofy.com) · [Try it](#try-it-in-a-minute) · [Install](docs/guide/install.md) · [Manual](docs/MANUAL.md) · [Themes](docs/guide/theme.md) · [Plugins](docs/guide/plugin.md) · [API](docs/CONNECTING.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
+[Website](https://denofy.com) · [Forum](https://forum.denofy.com) · [Try it](#try-it-in-a-minute) · [Install](https://docs.denofy.com/guide/install) · [Manual](https://docs.denofy.com/reference/manual) · [Themes](https://docs.denofy.com/guide/theme) · [Plugins](https://docs.denofy.com/guide/plugin) · [API](https://docs.denofy.com/reference/connecting) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
 
 </div>
 
@@ -71,9 +71,9 @@ git clone https://github.com/Denofy/Denofy
 sudo sh Denofy/install.sh
 ```
 
-The installer asks a few questions and shows what it will do before it does it. For Docker, add `--docker`. [docs/INSTALL.md](docs/INSTALL.md) explains both, and how to do it by hand. Everything you can set is in [docs/SETTINGS.md](docs/SETTINGS.md), including [email](docs/SETTINGS.md#email).
+The installer asks a few questions and shows what it will do before it does it. For Docker, add `--docker`. [Installation in detail](https://docs.denofy.com/reference/install) explains both, and how to do it by hand. Everything you can set is in [Server settings](https://docs.denofy.com/reference/settings), including [email](https://docs.denofy.com/reference/settings#email).
 
-**Moving from another forum?** Denofy brings members, topics, posts and files along, with passwords and old links. See [docs/IMPORT.md](docs/IMPORT.md) for what can be imported.
+**Moving from another forum?** Denofy brings members, topics, posts and files along, with passwords and old links. See [Moving from another forum](https://docs.denofy.com/reference/import) for what can be imported.
 
 ## What it can do
 
@@ -124,7 +124,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 
 - Permissions per group, category, forum and member, with “Never”, single rights for moderators, an overview, and an explanation of why somebody may do something
 - Limited administrators, who look after the design but don't see the members, for example
-- Two themes in blue and green, each light and dark, a style editor for colours, fonts, logo and CSS, and [your own themes](docs/THEMES.md) as a single file
+- Two themes in blue and green, each light and dark, a style editor for colours, fonts, logo and CSS, and [your own themes](https://docs.denofy.com/reference/themes) as a single file
 - Your own words for every text of the interface, your own reactions, announcements for certain groups, pages or times
 - Statistics without tracking: how fast questions get replies, whether new members stay
 - Rules with consent, privacy policy, imprint, reports of illegal content without an account
@@ -135,13 +135,13 @@ The installer asks a few questions and shows what it will do before it does it. 
 <summary><b>Security and other software</b></summary>
 
 - Two-factor login, passkeys, list of devices, email on new logins, accounts from other services (OpenID Connect)
-- REST API with personal keys, signed webhooks, Discord and Slack, Atom feeds. See [docs/CONNECTING.md](docs/CONNECTING.md)
-- [Extensions](docs/EXTENSIONS.md) through a stable interface, switched on without a restart, with an official [catalogue for plugins and themes](docs/MANUAL.md#plugins-and-themes)
-- English and German, [more can be added](docs/TRANSLATING.md)
-- Checked against WCAG 2.2 AA by ourselves, see [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
+- REST API with personal keys, signed webhooks, Discord and Slack, Atom feeds. See [API and webhooks](https://docs.denofy.com/reference/connecting)
+- [Extensions](https://docs.denofy.com/reference/extensions) through a stable interface, switched on without a restart, with an official [catalogue for plugins and themes](https://docs.denofy.com/reference/manual#plugins-and-themes)
+- English and German, [more can be added](https://docs.denofy.com/reference/translating)
+- Checked against WCAG 2.2 AA by ourselves, see [Accessibility](https://docs.denofy.com/reference/accessibility)
 </details>
 
-How fast it is, measured with one million posts, is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+How fast it is, measured with one million posts, is in [Speed](https://docs.denofy.com/reference/performance).
 
 ## Commands
 
@@ -151,9 +151,9 @@ How fast it is, measured with one million posts, is in [docs/PERFORMANCE.md](doc
 | `npm run dev` | Start and reload on changes |
 | `npm run seed` | Fill an empty database with samples |
 | `npm run backup` | Make a backup now, also while the forum is running |
-| `npm run restore -- <file>` | Restore a backup, see [docs/BACKUPS.md](docs/BACKUPS.md) |
+| `npm run restore -- <file>` | Restore a backup, see [Backups and updates](https://docs.denofy.com/reference/backups) |
 | `npm run reset-2fa -- <name>` | Turn off two-factor login for a locked-out account |
-| `npm run denofy` | Members, settings, import and more, see [docs/COMMAND-LINE.md](docs/COMMAND-LINE.md) |
+| `npm run denofy` | Members, settings, import and more, see [Command line](https://docs.denofy.com/reference/command-line) |
 | `npm test` | Run the tests |
 
 ## What's missing

@@ -1,5 +1,5 @@
 /**
- * Makes releases, see docs/RELEASING.md.
+ * Makes releases, see https://docs.denofy.com/reference/releasing.
  *   node tools/release.ts keys <file>      a new key pair: the private key goes to <file>, the public one into the source
  *   node tools/release.ts build <folder>   archive and description of the version in package.json
  *   node tools/release.ts sign <folder>    signs the description with the key in the variable RELEASE_KEY

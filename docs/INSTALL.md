@@ -14,7 +14,7 @@ git clone https://github.com/Denofy/Denofy
 sudo sh Denofy/install.sh
 ```
 
-It asks for the domain, for your [database](SETTINGS.md#database) if you have one, for a mail server if you have one, and whether to set up the web server Caddy, which takes care of HTTPS. Then it shows what it is going to do and waits for your yes. Before the forum starts, it asks for your name, email address and password and creates your account, which administers the forum. So nobody can be faster than you.
+It asks for the domain, for your [database](https://docs.denofy.com/reference/settings#database) if you have one, for a mail server if you have one, and whether to set up the web server Caddy, which takes care of HTTPS. Then it shows what it is going to do and waits for your yes. Before the forum starts, it asks for your name, email address and password and creates your account, which administers the forum. So nobody can be faster than you.
 
 Without a database of your own, it installs PostgreSQL from the packages of your system and creates the database `denofy` in it. Only the user `denofy` on this server can open it, so there is no password.
 
@@ -23,7 +23,7 @@ What it sets up:
 | | |
 | --- | --- |
 | `/opt/denofy` | The program. It belongs to root, so the forum can't change its own code. The last three versions stay |
-| `/opt/denofy/own` | Your own [extensions](EXTENSIONS.md), [themes](THEMES.md) and [languages](TRANSLATING.md). Updates leave this folder alone |
+| `/opt/denofy/own` | Your own [extensions](EXTENSIONS.md), [themes](https://docs.denofy.com/reference/themes) and [languages](https://docs.denofy.com/reference/translating). Updates leave this folder alone |
 | `/etc/denofy.env` | The settings. After a change: `sudo systemctl restart denofy` |
 | `/var/lib/denofy` | Uploaded files and backups |
 | PostgreSQL | Accounts, posts and settings, in the database `denofy`, unless you named another one |
@@ -82,7 +82,7 @@ SMTP_URL=smtp://user:password@mail.example.org:587
 MAIL_FROM=forum@example.org
 ```
 
-`DB_PASSWORD` is for PostgreSQL, which runs in a container of its own that only the forum can reach. Set it once, before the first start. To use another server, add `DATABASE_URL`, see [Database](SETTINGS.md#database).
+`DB_PASSWORD` is for PostgreSQL, which runs in a container of its own that only the forum can reach. Set it once, before the first start. To use another server, add `DATABASE_URL`, see [Database](https://docs.denofy.com/reference/settings#database).
 
 Leave out the two mail lines if you don't have a mail server yet, or if you would rather set it up under **Admin → Email** later. Special characters in the password must be URL-encoded, for example `%40` for `@`. If the password then contains a `$`, put the whole value in single quotes. Then:
 
@@ -104,7 +104,7 @@ Caddy gets the HTTPS certificate on its own. The database is in the volume `data
 
 ## By hand
 
-You need [Node.js](https://nodejs.org) 22.20 or later and an empty [database](SETTINGS.md#database). These steps are for a Linux server with systemd.
+You need [Node.js](https://nodejs.org) 22.20 or later and an empty [database](https://docs.denofy.com/reference/settings#database). These steps are for a Linux server with systemd.
 
 1. Create a user and put the source code in `/opt/denofy`. Then get the packages that talk to the databases:
 

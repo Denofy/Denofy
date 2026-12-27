@@ -14,7 +14,7 @@ Start with `npm run denofy -- extension:new my-extension`, then switch it on und
 
 > Extensions have full access to the server and the database. Only switch on code from a source you trust. The code of extensions that are off is never read.
 
-If you only want to change how the forum looks, write a [theme](THEMES.md). Themes contain no programs.
+If you only want to change how the forum looks, write a [theme](https://docs.denofy.com/reference/themes). Themes contain no programs.
 
 ## An example
 
@@ -48,7 +48,7 @@ These extensions come with Denofy. They are marked **Official**, off until you s
 | [info-box](../extensions/info-box/index.ts) | Settings and blocks |
 | [copy-code](../extensions/copy-code/index.ts) | Your own script and style sheet |
 | [minecraft](../extensions/minecraft/index.ts) | Bringing a theme along, with pictures and a font of its own, a widget, and regular work: the status of Minecraft servers |
-| [plugin-page](../extensions/plugin-page/index.ts) | A large one: pages of its own, tables, uploads, topics, pages for administrators and statistics. It uses more of `src/` than this document promises, so take the small ones as a model. See [Plugins and themes](MANUAL.md#plugins-and-themes) |
+| [plugin-page](../extensions/plugin-page/index.ts) | A large one: pages of its own, tables, uploads, topics, pages for administrators and statistics. It uses more of `src/` than this document promises, so take the small ones as a model. See [Plugins and themes](https://docs.denofy.com/reference/manual#plugins-and-themes) |
 
 ## extension.json
 
@@ -82,7 +82,7 @@ These extensions come with Denofy. They are marked **Official**, off until you s
 | `every(minutes, fn)` | Regular work |
 | `tables(steps)` | Your own tables, as a list of SQL. Every step runs once, so only add new ones at the end. See [Tables and SQL](#tables-and-sql) |
 | `alert(userId, text, link)` | Tell a member something. `text` is a function, called in their language |
-| `theme(id, theme)` | Bring a [theme](THEMES.md) along |
+| `theme(id, theme)` | Bring a [theme](https://docs.denofy.com/reference/themes) along |
 | `load(key)`, `save(key, value)` | Remember something that isn't a setting |
 | `db` | The database. Its tables can change with any update; your own don't |
 | `stop(fn)` | Clean up when the extension is switched off. Everything registered through `api` ends by itself |
@@ -142,7 +142,7 @@ From `../../src/extension.ts`:
 | `tr` | Translate a text |
 | `render(markdown)` | Turn Markdown into safe HTML |
 | `plain(html)` | The text of finished HTML, for example for a list. `html` escapes it again |
-| `parseTheme(object)`, `themeFile(theme)` | Check a [theme](THEMES.md), or throw an error with the reason, and write it as a file |
+| `parseTheme(object)`, `themeFile(theme)` | Check a [theme](https://docs.denofy.com/reference/themes), or throw an error with the reason, and write it as a file |
 | `HttpError` | Stop with an error page: `throw new HttpError(404, "This doesn't exist.")` |
 | `field`, `select`, `editor`, `problem` | Parts of forms: a line of text, a choice, the editor for posts, the box with an error |
 | `avatar`, `userLink`, `when`, `icon` | A member's picture, a link to a member, a time, a symbol |
@@ -198,7 +198,7 @@ api.widget("plant", {
 
 ## Texts
 
-Write them in English and add `languages/de.json` with the English text as the key. Texts directly in `html` and all names of settings are translated by themselves, others through `tr("…")`. See [TRANSLATING.md](TRANSLATING.md).
+Write them in English and add `languages/de.json` with the English text as the key. Texts directly in `html` and all names of settings are translated by themselves, others through `tr("…")`. See [Translating](https://docs.denofy.com/reference/translating).
 
 ## When something goes wrong
 

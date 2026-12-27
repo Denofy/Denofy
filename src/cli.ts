@@ -137,7 +137,7 @@ const commands: Record<string, Command> = {
     }
     if (!what || what === "counters") { (await import("./import/run.ts")).recount(); out("Counters: done"); }
   } },
-  language: { usage: "language <code> [name]", text: "Create or update a translation, see docs/TRANSLATING.md", async run([code = "", title]) {
+  language: { usage: "language <code> [name]", text: "Create or update a translation, see https://docs.denofy.com/reference/translating", async run([code = "", title]) {
     if (!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) || code === "en") throw new Wrong("Give a language code, for example: language fr \"Français\"");
     const { prepare, review } = await import("./texts.ts");
     const file = prepare(code, title);
@@ -170,7 +170,7 @@ const commands: Record<string, Command> = {
     if (!hasTheme(id)) throw new Wrong(`There is no theme “${id}”.`);
     saveSettings({ theme: id }); note("Theme changed", id); out(`The forum uses ${id} now.`);
   } },
-  "theme:new": { usage: "theme:new <folder> [name]", text: "Copy a theme, or the one in use, to a new folder, see docs/THEMES.md", async run([id = "", from = settings().theme]) {
+  "theme:new": { usage: "theme:new <folder> [name]", text: "Copy a theme, or the one in use, to a new folder, see https://docs.denofy.com/reference/themes", async run([id = "", from = settings().theme]) {
     const { hasTheme, theme } = await import("./themes.ts");
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: theme:new my-theme");
     if (!hasTheme(from)) throw new Wrong(`There is no theme “${from}”.`);
@@ -184,7 +184,7 @@ const commands: Record<string, Command> = {
   keys: { usage: "keys", text: "List all API keys", run() {
     table(["Id", "Member", "Name", "Rights", "Last used"], db.all("SELECT k.*, u.username FROM api_keys k JOIN users u ON u.id = k.user_id ORDER BY k.id").map((k) => [k.id, k.username, k.name, k.scopes, k.used_at ? fullDate(k.used_at) : "never"]));
   } },
-  import: { usage: "import <phpbb|mybb|flarum|discourse|xenforo> <dump.sql[.gz]> [--files folder] [--url old address] [--open]", text: "Bring another forum here, see docs/IMPORT.md", options: { files: { type: "string" }, url: { type: "string" }, open: { type: "boolean" }, ...YES }, async run([kind, file], o) {
+  import: { usage: "import <phpbb|mybb|flarum|discourse|xenforo> <dump.sql[.gz]> [--files folder] [--url old address] [--open]", text: "Bring another forum here, see https://docs.denofy.com/reference/import", options: { files: { type: "string" }, url: { type: "string" }, open: { type: "boolean" }, ...YES }, async run([kind, file], o) {
     const { importForum } = await import("./import/run.ts"), { sources } = await import("./import/sources.ts");
     if (!kind || !Object.hasOwn(sources, kind)) throw new Wrong(`Say which software the forum comes from: ${Object.keys(sources).join(", ")}.`);
     if (!file || !existsSync(file)) throw new Wrong(file ? `The file ${file} doesn't exist.` : "Say which file contains the database.");

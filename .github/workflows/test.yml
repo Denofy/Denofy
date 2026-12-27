@@ -61,7 +61,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t denofy .
-      - run: docker build -t website -f website/Dockerfile .
       - run: DOMAIN=forum.example.org DB_PASSWORD=test docker compose config --quiet
       - name: Start it like compose.yaml does and wait until it is healthy
         run: |

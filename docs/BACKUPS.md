@@ -105,7 +105,7 @@ Up to 1.0, Denofy kept everything in one file, `forum.db`. Now it needs PostgreS
 
 - **With the installer:** `git pull`, then `sudo sh install.sh`. It asks for your database, or installs PostgreSQL.
 - **With Docker:** `git pull`, then `sh install.sh --docker`. PostgreSQL runs in a container of its own. If you do it yourself, first add `DB_PASSWORD` to `.env`, see [INSTALL.md](INSTALL.md#with-docker).
-- **By hand, or on a hosting platform:** create an empty [database](SETTINGS.md#database) and set `DATABASE_URL`. Leave the folder with `forum.db` where it is, and `FORUM_DB` if you had set it. Then update and start.
+- **By hand, or on a hosting platform:** create an empty [database](https://docs.denofy.com/reference/settings#database) and set `DATABASE_URL`. Leave the folder with `forum.db` where it is, and `FORUM_DB` if you had set it. Then update and start.
 
 The log says when it begins and when it is done. Until then the forum doesn't answer, with many posts for several minutes. If your platform stops programs that don't answer in time, allow more for this one start. If it is interrupted, it begins again at the next start.
 

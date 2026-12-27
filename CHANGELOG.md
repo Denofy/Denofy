@@ -1,6 +1,6 @@
 # Changes
 
-What administrators should know before updating. How to update is in [docs/BACKUPS.md](docs/BACKUPS.md#updating). A forum of any version since 0.3 can be updated directly to the newest one.
+What administrators should know before updating. How to update is in [Backups and updates](https://docs.denofy.com/reference/backups#updating). A forum of any version since 0.3 can be updated directly to the newest one.
 
 The first two numbers name the version. The last one is for repairs. Until 1.0 is out, [the roadmap](ROADMAP.md) shows what is missing for it.
 
@@ -25,10 +25,10 @@ The first public beta.
 - **Signatures:** members can write a few words that appear below their posts, once per page. Up to four lines with text and links, without pictures. Everyone can hide those of others, moderators can remove one, and **Admin → Settings → Posts** turns them off
 - **Simple passwords are refused:** what everybody tries first, such as “Password123!” or “qwerty2024”, and the member's own name. The words come with Denofy, nothing is sent anywhere. Existing passwords keep working
 - **One card for logging in, signing up and forgotten passwords:** labels move out of the way, an eye shows the password, the rules for a password tick themselves off while typing, and the button tells how far things are. A new password is entered twice. Without JavaScript they are plain forms, and devices set to reduced motion get no movement
-- **The mail server** is set up in the administration, with a test before anything is saved and without a restart: **Admin → Email**. `SMTP_URL` and `MAIL_FROM` still work and count as long as nothing is saved there. See [docs/SETTINGS.md](docs/SETTINGS.md#email)
-- **Emails have a design:** the colours, header and corners of your forum, a button instead of a long address, light and dark. **Admin → Email design** changes colours, header, logo and corners, adds a text to the end of every email, and shows a preview. After the update, emails have it right away. If you want plain text as before, choose **Only text** there. See [docs/SETTINGS.md](docs/SETTINGS.md#how-emails-look)
+- **The mail server** is set up in the administration, with a test before anything is saved and without a restart: **Admin → Email**. `SMTP_URL` and `MAIL_FROM` still work and count as long as nothing is saved there. See [Server settings](https://docs.denofy.com/reference/settings#email)
+- **Emails have a design:** the colours, header and corners of your forum, a button instead of a long address, light and dark. **Admin → Email design** changes colours, header, logo and corners, adds a text to the end of every email, and shows a preview. After the update, emails have it right away. If you want plain text as before, choose **Only text** there. See [Server settings](https://docs.denofy.com/reference/settings#how-emails-look)
 - **Cloudflare** in front of the forum is recognised: limits count the real visitor, not Cloudflare. `TRUST_PROXY=1` stays as it is
-- **Email that doesn't arrive:** if a mail server refuses an address, the member sees a note on every page, and **Admin → Overview** shows how many there are. After three days in a row, the address only gets what its owner asks for. See [docs/SETTINGS.md](docs/SETTINGS.md#email)
+- **Email that doesn't arrive:** if a mail server refuses an address, the member sees a note on every page, and **Admin → Overview** shows how many there are. After three days in a row, the address only gets what its owner asks for. See [Server settings](https://docs.denofy.com/reference/settings#email)
 - **Terms of use** are a page of their own: **Admin → Pages**. New members agree to terms and rules and confirm that they have read the privacy policy, as far as you have published them. After a change to any of the three you can ask everybody to agree again. Until then they can read, but not write. If you have a privacy policy, there is now a box to tick at sign-up
 - **Badges** with icons drawn for Denofy, each on a plate. **Admin → Badges** changes icon, shape and colour with a preview, or takes a small picture of your own such as a favicon. Badges you already have get a matching look
 - **Who wrote a post** stands on a card beside the text, with the cover or a gradient, picture, rank, posts, replies and the day they joined. Or above the text: **Admin → Style**. Themes can say so with `posts`
@@ -49,7 +49,7 @@ The first public beta.
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Gallery:** albums with captions in the order you like, and a page for every picture
 - **Downloads:** files or links with versions, notes about what is new, ratings, and on request a topic for questions in a forum. You decide whether guests may download
-- **Plugins and themes:** an official extension with a catalogue where members share both. Uploads are checked, get a topic in the forum you choose, and come with versions, pictures, ratings and statistics for authors and administrators. Off until you switch it on under **Admin → Extensions**. See [the manual](docs/MANUAL.md#plugins-and-themes)
+- **Plugins and themes:** an official extension with a catalogue where members share both. Uploads are checked, get a topic in the forum you choose, and come with versions, pictures, ratings and statistics for authors and administrators. Off until you switch it on under **Admin → Extensions**. See [the manual](https://docs.denofy.com/reference/manual#plugins-and-themes)
 - **For extensions:** `upload`, `topic`, `reply` and `versions` read files from forms and write topics by the rules of the forum
 - **Calendar:** events that can repeat, with places, answers for each day, reminders and files for other calendars. Off until you turn it on under **Admin → Calendar**
 - **Official** extensions, which come with Denofy, are marked in the list
@@ -86,7 +86,7 @@ The first public beta.
 - **Messages to members** by private message or email. News by email only go to members who agreed, and end with one click
 - **Topics from RSS and Atom feeds**
 - **Pictures from other sites** can come through your server, so those sites don't learn who reads here. Off at first
-- **Installer** for Linux servers and Docker: one command, a few questions. It also takes over a forum installed by hand. See [docs/INSTALL.md](docs/INSTALL.md)
+- **Installer** for Linux servers and Docker: one command, a few questions. It also takes over a forum installed by hand. See [Installation in detail](https://docs.denofy.com/reference/install)
 - **Updates in the administration:** what is new, one click, and the old version comes back if the new one doesn't start. Works as soon as releases are signed
 - **Updates show at once:** browsers no longer mix a new page with the old style and scripts for up to an hour
 - A folder `own/` for your extensions, themes and languages, which updates leave alone
@@ -95,15 +95,15 @@ The first public beta.
 - **Minimum age** at sign-up, if you want one. Only the yes is stored
 - **Download data** also contains the pictures of the profile, earlier versions of posts and received messages
 - **Starting texts** for terms, rules, privacy policy and imprint in German, too. They follow your settings
-- **[A guide for operators](docs/DATA-PROTECTION.md)** about data protection
+- **[A guide for operators](https://docs.denofy.com/reference/data-protection)** about data protection
 - **Search results** show the text as it reads, without the characters of Markdown. The `excerpt` of the API does the same
 
 **Please check**
 
 - **Denofy is in beta:** try it out, but don't rely on it alone yet. No real community has used it, and nobody independent has reviewed its security. Keep copies of your backups
-- **The forum now needs a database server:** PostgreSQL 14, MySQL 8.0 or MariaDB 10.6, or anything later. Read [how the move works](docs/BACKUPS.md#from-sqlite-to-a-database-server) before you update. The installer can set up PostgreSQL. With Docker or by hand, set `DATABASE_URL` first
+- **The forum now needs a database server:** PostgreSQL 14, MySQL 8.0 or MariaDB 10.6, or anything later. Read [how the move works](https://docs.denofy.com/reference/backups#from-sqlite-to-a-database-server) before you update. The installer can set up PostgreSQL. With Docker or by hand, set `DATABASE_URL` first
 - If you installed by hand, there are two packages now: run `npm ci --omit=peer --ignore-scripts` after every update
-- Extensions with SQL of their own: what only SQLite understands no longer works. The rules are in [docs/EXTENSIONS.md](docs/EXTENSIONS.md#tables-and-sql)
+- Extensions with SQL of their own: what only SQLite understands no longer works. The rules are in [Plugin reference](https://docs.denofy.com/reference/extensions#tables-and-sql)
 - Scripts that copy `forum.db`: copy the folder `backups` instead
 - Visitors can now write a reply before they sign up. To turn that off: **Admin → Settings**
 - To allow videos in a forum whose list of file types you changed, add `mp4, webm` under **Admin → Settings**, and look at the size limits of your groups
@@ -114,9 +114,9 @@ The first public beta.
 - Extensions that change the text field of the editor by script: send the event `filled` to it afterwards, so that the finished text follows
 - Extensions that use `alert()` can give the kind of news as the fourth parameter, for example `"badge"`. Without it, the news counts as “everything else”
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
-- Your own CSS and themes: look at your forum after the update. Many class names of the page changed with the new look, the colours and variables in [docs/THEMES.md](docs/THEMES.md) didn't
+- Your own CSS and themes: look at your forum after the update. Many class names of the page changed with the new look, the colours and variables in [Themes](https://docs.denofy.com/reference/themes) didn't
 - If you turn on pictures through your server: extensions that load pictures from other sites in their own scripts can use `/picture?url=…`
-- With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it
+- With an https address, browsers now use only HTTPS for your domain. See [Installation in detail](https://docs.denofy.com/reference/install) if something else runs there without it
 
 **Security**
 
@@ -138,20 +138,20 @@ We went through all code and found no way to read or change what somebody has no
 - Themes as single files, a style editor, extensions through a stable interface, English and German
 - Statistics for administrators, without tracking people
 - Search filters: author, time, label, solved, order
-- Much faster with large forums, see [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+- Much faster with large forums, see [Speed](https://docs.denofy.com/reference/performance)
 - Runs on Deno, too
-- A [manual](docs/MANUAL.md)
+- A [manual](https://docs.denofy.com/reference/manual)
 - **Admin → System** shows the version
 
 **Promises**
 
-- The REST API, webhooks, extensions and themes are fixed from now on: a test stops every change that would remove something. See [docs/CONNECTING.md](docs/CONNECTING.md) and [docs/EXTENSIONS.md](docs/EXTENSIONS.md#what-stays-the-same)
+- The REST API, webhooks, extensions and themes are fixed from now on: a test stops every change that would remove something. See [API and webhooks](https://docs.denofy.com/reference/connecting) and [Plugin reference](https://docs.denofy.com/reference/extensions#what-stays-the-same)
 - Another test updates a forum of each version since 0.3 with every change
 
 **Please check**
 
 - New team groups start with the rights of moderators. Team groups you created earlier can read and moderate forums on whose page nothing was saved since, even if they are closed to moderators. Open the forums that should be closed and look at the table of permissions
-- Extensions from before 0.8 have to be adapted, see [docs/EXTENSIONS.md](docs/EXTENSIONS.md)
+- Extensions from before 0.8 have to be adapted, see [Plugin reference](https://docs.denofy.com/reference/extensions)
 - Node.js 22.20 or newer is required
 
 ## Earlier
