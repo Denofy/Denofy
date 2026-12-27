@@ -76,6 +76,11 @@ test("Replying, mentioning, unread state and following", async () => {
   assert.match((await anna.get("/new")).text, /First question/);
   assert.match((await anna.get("/notifications")).text, /Ben replied/);
   assert.match((await mod.get("/notifications")).text, /Ben mentioned you/);
+  // One line can be removed, but only by the member it belongs to
+  const line = /\/notification\/(\d+)\/remove" data-away="li"/.exec((await mod.get("/notifications")).text)![1];
+  assert.equal((await guest.post(`/notification/${line}/remove`)).location.split("?")[0], "/login");
+  await anna.post(`/notification/${line}/remove`); assert.match((await mod.get("/notifications")).text, /Ben mentioned you/);
+  assert.equal((await mod.post(`/notification/${line}/remove`)).location, "/notifications"); assert.doesNotMatch((await mod.get("/notifications")).text, /Ben mentioned you/);
   await anna.get(`/topic/${t}`);
   assert.equal(JSON.parse((await anna.get("/api/status")).text).notices, 0);
   assert.equal((await reply(guest, t, "x")).location.startsWith("/login"), true);

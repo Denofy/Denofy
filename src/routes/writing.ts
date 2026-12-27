@@ -139,9 +139,9 @@ get("/drafts", (c) => {
   return c.html(layout(c, { title: tr("Drafts"), narrow: true, body: html`<h1>Drafts</h1><p>Texts are saved while you type and are there on all your devices. After 90 days they are deleted.</p>
     ${later.length > 0 && html`<h2>Scheduled topics and replies</h2>${later.map((s) => html`<article class="panel form"><h3>${s.topic_id ? tr`Reply to ${s.topic}` : s.title}</h3><p class="hint">In ${s.forum}, ${fullDate(s.publish_at)} (server time)</p>${problem(s.error)}
       <div class="row"><a class="btn quiet" href="/scheduled/${s.id}">Edit</a><form method="post" action="/scheduled/${s.id}/publish"><button class="btn quiet">Publish now</button></form>
-      <form method="post" action="/scheduled/${s.id}/delete" data-confirm="Delete “${s.topic_id ? s.topic : s.title}”?"><button class="btn danger">Delete</button></form></div></article>`)}<h2>Drafts</h2>`}
+      <form method="post" action="/scheduled/${s.id}/delete" data-away="article" data-confirm="Delete “${s.topic_id ? s.topic : s.title}”?"><button class="btn danger">Delete</button></form></div></article>`)}<h2>Drafts</h2>`}
     ${list.length ? list.map((d) => { const [name, link] = origin(c, d.key); return html`<article class="panel form">${later.length ? html`<h3>${d.title || name}</h3>` : html`<h2>${d.title || name}</h2>`}<p class="hint">${d.title && `${name}, `}${when(d.updated_at)}</p><p class="pre">${d.body.slice(0, 300)}${d.body.length > 300 && "…"}</p>
-      <div class="row">${link && html`<a class="btn quiet" href="${link}">Keep writing</a>`}<form method="post" action="/drafts/delete" data-confirm="Delete this draft?"><input type="hidden" name="key" value="${d.key}"><button class="btn danger">Delete</button></form></div></article>`; }) : html`<p class="empty panel">No drafts.</p>`}` }));
+      <div class="row">${link && html`<a class="btn quiet" href="${link}">Keep writing</a>`}<form method="post" action="/drafts/delete" data-away="article" data-confirm="Delete this draft?"><input type="hidden" name="key" value="${d.key}"><button class="btn danger">Delete</button></form></div></article>`; }) : html`<p class="empty panel">No drafts.</p>`}` }));
 });
 post("/drafts/delete", async (c) => {
   D.dropDraft(c.need().id, (await c.form()).str("key"));

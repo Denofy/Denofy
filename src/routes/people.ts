@@ -100,13 +100,15 @@ const NOTICE: Record<string, (who: string, title: string) => Raw> = {
 };
 /** Actions are stored in English, some with a detail after a colon. */
 export const logged = (action: string) => { const i = action.indexOf(": "); return i < 0 ? tr(action) : `${tr(action.slice(0, i))}: ${tr(action.slice(i + 2))}`; };
+/** Takes one line out of the list. With a finger, the line can also be pushed aside, see public/app.js. */
+const away = (action: string, what: string) => html`<form method="post" action="${action}" data-away="li"><button class="act" title="${tr("Remove")}" aria-label="${tr("Remove")}: ${what}">✕</button></form>`;
 get("/notifications", (c) => {
   c.need();
   const list = F.notices(c.access);
   const alerts = db.all("SELECT * FROM alerts WHERE user_id = ? AND hidden = 0 ORDER BY id DESC LIMIT 30", c.user!.id);
   const activity = [...list.map((n) => ({ at: n.created_at as number, view: html`<li${!n.read_at && raw(' class="fresh"')}>${avatar({ id: n.actor_id, username: n.username, avatar_at: n.avatar_at })}
-      <p><a href="/notification/${n.id}">${n.version ? html`${n.username} published version ${n.version} of <b>${n.title}</b>` : NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p></li>` })),
-    ...alerts.map((a) => ({ at: a.created_at as number, view: html`<li${!a.read_at && raw(' class="fresh"')}><p><a href="/alert/${a.id}"><b>${a.text}</b></a><span>${when(a.created_at)}</span></p></li>` }))].sort((a, b) => b.at - a.at);
+      <p><a href="/notification/${n.id}">${n.version ? html`${n.username} published version ${n.version} of <b>${n.title}</b>` : NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p>${away(`/notification/${n.id}/remove`, n.title)}</li>` })),
+    ...alerts.map((a) => ({ at: a.created_at as number, view: html`<li${!a.read_at && raw(' class="fresh"')}><p><a href="/alert/${a.id}"><b>${a.text}</b></a><span>${when(a.created_at)}</span></p>${away(`/alert/${a.id}/remove`, a.text)}</li>` }))].sort((a, b) => b.at - a.at);
   const decisions = db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", c.user!.id);
   const waiting = db.all(`SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) AND ${c.access.topics} ORDER BY p.id DESC LIMIT 20`, c.user!.id);
   const reports = db.all(`SELECT r.*, CASE WHEN ${c.access.topics} THEN t.title END title FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.user_id = ? AND r.outcome <> '' ORDER BY r.handled_at DESC LIMIT 10`, c.user!.id);
@@ -131,6 +133,10 @@ get("/alert/:id", (c) => {
   if (!a) throw notFound();
   db.run("UPDATE alerts SET read_at = COALESCE(read_at, ?) WHERE id = ?", Date.now(), a.id);
   return c.redirect(a.link);
+});
+for (const [path, table] of [["notification", "notifications"], ["alert", "alerts"]]) post(`/${path}/:id/remove`, (c) => {
+  db.run(`DELETE FROM ${table} WHERE id = ? AND user_id = ?`, c.id, c.need().id);
+  return c.redirect("/notifications");
 });
 /** The newest thing nobody has looked at, for a message from the browser. */
 get("/api/news", (c) => {
