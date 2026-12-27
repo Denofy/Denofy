@@ -203,6 +203,7 @@ test("Profile details are only there for the chosen people, on every way in", as
       const who = n === "guest" ? guest : b[n];
       assert.equal(await shows(who), may.includes(n), `${choice} for ${n}`);
       if (!may.includes(n)) assert.equal((await who.get(`/cover/${id.Dora}`)).status, 404);
+      assert.equal((await ways(who)).includes(`/cover/${id.Dora}`), may.includes(n), `cover, ${choice} for ${n}`);
     }
     assert.ok(key, "the key for the API");
     const r = await new Browser().send("GET", `/api/v1/members/${id.Dora}`, undefined, { authorization: `Bearer ${key}` });
@@ -263,6 +264,8 @@ test("The card is a piece of a page with the right buttons", async () => {
   const card = await b.Anna.get(`/member/${id.Dora}/card`);
   assert.match(card.text, /Send message/); assert.match(card.text, /name="kind" value="member"/); assert.equal(card.headers["cache-control"], "private, no-store");
   assert.ok(!card.text.includes("<html"));
+  assert.match(card.text, new RegExp(`class="cover" src="/cover/${id.Dora}\\?v=5"`));
+  assert.match((await b.Anna.get(`/member/${id.Ben}/card`)).text, /class="cover none"/);
   assert.ok(!(await guest.get(`/member/${id.Dora}/card`)).text.includes("<form"));
   assert.ok(!(await b.Dora.get(`/member/${id.Dora}/card`)).text.includes("<form"), "nobody follows themselves");
   assert.equal((await guest.get("/member/999/card")).status, 404);
