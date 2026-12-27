@@ -63,15 +63,14 @@ const MORE = ["Guests", "Moderators", "Administrators", "Off topic or repeated p
   "Problem solver", "Wrote a reply that solved a topic", "Expert", "Solved 25 topics", "Appreciated", "Received 50 reactions", "One year", "A member for a year",
   ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed", "labelled"].map((x) => `Topic ${x}`), ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed"].map((x) => `Topic ${x}.`),
   "Group joined", "Group left", "Group request declined", "Badge given", "Badge taken away", "Group icon changed", "Signature removed", "Maintenance mode turned on", "Maintenance mode turned off", "Login service turned on", "Login service turned off", "Member banned", "removed", "kept", "Post restored."];
-const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^LOWER\(|^Authorization,|^Denofy|robots|^OR |^Disallow|^User-agent|^(BEGIN|END|STATUS|VERSION|PRODID|CALSCALE):|^T00:/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/serif$/.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
+const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^LOWER\(|^Authorization,|^Denofy|robots|^OR |^(?:CREATE|ALTER) |^Disallow|^User-agent|^(BEGIN|END|STATUS|VERSION|PRODID|CALSCALE):|^T00:/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/serif$/.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
 
-/** All English texts of the interface, with the file they were first seen in. Words that depend on a number are in `counted`. */
-export function allTexts(): { texts: Map<string, string>; counted: Map<string, string> } {
+/** The texts in the code of one folder. Words that depend on a number are in `counted`. */
+function textsIn(root: string, skip?: RegExp): { texts: Map<string, string>; counted: Map<string, string> } {
   const texts = new Map<string, string>(), counted = new Map<string, string>();
-  const root = fileURLToPath(new URL("./", import.meta.url));
   for (const f of readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name.endsWith(".ts"))) {
     const path = `${f.parentPath}/${f.name}`, name = relative(root, path);
-    if (SKIP.test(name)) continue;
+    if (skip?.test(name)) continue;
     const add = (t: string) => { if (!texts.has(t)) texts.set(t, name); };
     const src = readFileSync(path, "utf8");
     for (const x of literals(src)) {
@@ -81,6 +80,11 @@ export function allTexts(): { texts: Map<string, string>; counted: Map<string, s
     }
     for (const m of src.matchAll(/\b(?:plural|counted)\((?:[^()"]|\([^()]*\)|"[^"]*"(?=\)))*?, "([^"]*)", "([^"]*)"\)/g)) counted.set(m[2], m[1]);
   }
+  return { texts, counted };
+}
+/** All English texts of the interface, with the file they were first seen in. Words that depend on a number are in `counted`. */
+export function allTexts(): { texts: Map<string, string>; counted: Map<string, string> } {
+  const { texts, counted } = textsIn(fileURLToPath(new URL("./", import.meta.url)), SKIP);
   const folder = fileURLToPath(new URL("../themes/", import.meta.url));
   for (const id of readdirSync(folder)) { const t = JSON.parse(readFileSync(`${folder}${id}/theme.json`, "utf8")); for (const x of [t.name, t.description]) if (!texts.has(x)) texts.set(x, `themes/${id}`); }
   for (const t of MORE) if (!texts.has(t)) texts.set(t, "src/texts.ts");
@@ -93,9 +97,9 @@ const fileOf = (code: string) => existsSync(`${ownLanguages}${code}.json`) ? `${
 const read = (code: string): { name: string; words: Words } => JSON.parse(readFileSync(fileOf(code), "utf8"));
 const forms = (code: string) => new Intl.PluralRules(code).resolvedOptions().pluralCategories;
 const marks = (s: string) => (s.match(/\{\d+\}|<\/?\d+\/?>/g) ?? []).sort().join(" ");
-/** What is missing, no longer used, or broken in a language file. */
-export function review(code: string): { missing: string[]; unused: string[]; broken: string[] } {
-  const { words } = read(code), { texts, counted } = allTexts(), missing: string[] = [], broken: string[] = [];
+interface Review { missing: string[]; unused: string[]; broken: string[] }
+function compare(words: Words, code: string, { texts, counted }: ReturnType<typeof textsIn>): Review {
+  const missing: string[] = [], broken: string[] = [];
   for (const t of texts.keys()) {
     const x = Object.hasOwn(words, t) ? words[t] : "";
     if (!x) missing.push(t);
@@ -107,6 +111,15 @@ export function review(code: string): { missing: string[]; unused: string[]; bro
     else if (typeof x === "string") broken.push(many);
   }
   return { missing, broken, unused: Object.keys(words).filter((k) => !texts.has(k) && !counted.has(k)) };
+}
+/** What is missing, no longer used, or broken in a language file. */
+export const review = (code: string): Review => compare(read(code).words, code, allTexts());
+/** The same for an extension that comes with Denofy. What the forum translates already doesn't have to be in its file. */
+export function missingIn(id: string, code: string): Review {
+  const folder = fileURLToPath(new URL(`../extensions/${id}/`, import.meta.url)), found = textsIn(folder), known = read(code).words, m = JSON.parse(readFileSync(`${folder}extension.json`, "utf8"));
+  for (const x of [m.name, m.description]) found.texts.set(x, "extension.json");
+  for (const list of [found.texts, found.counted]) for (const t of list.keys()) if (Object.hasOwn(known, t)) list.delete(t);
+  return compare(JSON.parse(readFileSync(`${folder}languages/${code}.json`, "utf8")), code, found);
 }
 /** Creates or updates a language file: new texts are added empty, unused ones are removed, translations stay. */
 export function prepare(code: string, name = ""): string {

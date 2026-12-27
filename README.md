@@ -132,7 +132,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 
 - Two-factor login, passkeys, list of devices, email on new logins, accounts from other services (OpenID Connect)
 - REST API with personal keys, signed webhooks, Discord and Slack, Atom feeds. See [docs/CONNECTING.md](docs/CONNECTING.md)
-- [Extensions](docs/EXTENSIONS.md) through a stable interface, switched on without a restart
+- [Extensions](docs/EXTENSIONS.md) through a stable interface, switched on without a restart, with an official [catalogue for plugins and themes](docs/MANUAL.md#plugins-and-themes)
 - English and German, [more can be added](docs/TRANSLATING.md)
 - Checked against WCAG 2.2 AA by ourselves, see [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
 </details>

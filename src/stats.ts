@@ -26,6 +26,7 @@ export function flush() {
 }
 
 const PROGRAM = /bot|crawl|spider|slurp|preview|monitor|curl|wget|python|java\/|go-http|headless|^$/i;
+export const isProgram = (agent: string) => PROGRAM.test(agent);
 export function countView(member: boolean, agent: string) {
   if (member) count("views"); else if (!PROGRAM.test(agent)) count("guest_views");
 }

@@ -5,7 +5,7 @@
 import { tr } from "./i18n.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
-import { filterText } from "./hooks.ts";
+import { emit, filterText } from "./hooks.ts";
 import { DAY, Limiter } from "./util.ts";
 
 export interface Item { key: string; note: string }
@@ -74,7 +74,10 @@ function first(what: string, visitor: string): boolean {
   return true;
 }
 export function countFile(f: Row, visitor: string) {
-  if (db.get("SELECT 1 FROM attachments a JOIN versions v ON v.post_id = a.post_id WHERE a.file_id = ?", f.id) && first(`f${f.id}`, visitor)) db.run("UPDATE attachments SET downloads = downloads + 1 WHERE file_id = ?", f.id);
+  const at = db.all("SELECT a.post_id FROM attachments a JOIN versions v ON v.post_id = a.post_id WHERE a.file_id = ?", f.id);
+  if (!at.length || !first(`f${f.id}`, visitor)) return;
+  db.run("UPDATE attachments SET downloads = downloads + 1 WHERE file_id = ?", f.id);
+  for (const { post_id } of at) emit("file.downloaded", { fileId: f.id, postId: post_id });
 }
 export function countLink(postId: number, visitor: string) { if (first(`l${postId}`, visitor)) db.run("UPDATE versions SET clicks = clicks + 1 WHERE post_id = ?", postId); }
 

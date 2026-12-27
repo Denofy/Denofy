@@ -1,7 +1,8 @@
 {
   "denofy": 1,
   "name": "Plugins and themes",
-  "description": "A page where members share plugins and themes. Every upload gets a topic in the forum you choose.",
-  "version": "1.0.0",
-  "author": "Denofy"
+  "description": "A catalogue where members share plugins and themes. Every upload is checked and gets a topic in the forum you choose, with versions, ratings and statistics.",
+  "version": "2.0.0",
+  "author": "Denofy",
+  "homepage": "https://denofy.com"
 }
