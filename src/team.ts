@@ -4,6 +4,7 @@ import { waitingCase } from "./cases.ts";
 import { db, type Row } from "./db.ts";
 import { mayHandlePost, mayHandleReport, objectionFor } from "./moderation.ts";
 import { find as otherReport } from "./reports.ts";
+import { settings } from "./settings.ts";
 import { DAY } from "./util.ts";
 
 /** Nobody blocks a case for longer by accident. */
@@ -41,4 +42,6 @@ export const workload = (): Row[] => db.all(
 export function cleanUp(now = Date.now()) {
   db.run("DELETE FROM team_tasks WHERE taken_at < ?", now - HOLD);
   db.run("DELETE FROM team_comments WHERE created_at < ?", now - KEEP);
+  const days = Number(settings().logDays) || 0;
+  if (days) db.run("DELETE FROM mod_log WHERE created_at < ?", now - days * DAY);
 }

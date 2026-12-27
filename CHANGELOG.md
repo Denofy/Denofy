@@ -90,6 +90,12 @@ The first public beta.
 - **Updates in the administration:** what is new, one click, and the old version comes back if the new one doesn't start. Works as soon as releases are signed
 - **Updates show at once:** browsers no longer mix a new page with the old style and scripts for up to an hour
 - A folder `own/` for your extensions, themes and languages, which updates leave alone
+- **Deleting an account goes further:** the name also disappears from the log, the text of private messages can go too, and a restored backup no longer brings deleted accounts back
+- **Stored data,** under **Admin → Settings**: delete accounts nobody uses after a reminder by email, accounts that were never confirmed, and old entries of the log
+- **Minimum age** at sign-up, if you want one. Only the yes is stored
+- **Download data** also contains the pictures of the profile, earlier versions of posts and received messages
+- **Starting texts** for terms, rules, privacy policy and imprint in German, too. They follow your settings
+- **[A guide for operators](docs/DATA-PROTECTION.md)** about data protection
 - **Search results** show the text as it reads, without the characters of Markdown. The `excerpt` of the API does the same
 
 **Please check**
@@ -102,6 +108,7 @@ The first public beta.
 - Visitors can now write a reply before they sign up. To turn that off: **Admin → Settings**
 - To allow videos in a forum whose list of file types you changed, add `mp4, webm` under **Admin → Settings**, and look at the size limits of your groups
 - Your privacy policy: it should name the cookies `look`, `folded`, `text` and `cookies`, and that failed logins are noted for 30 days. The template for new forums has the words
+- What is stored and for how long, under **Admin → Settings → Stored data**. By itself, the update only deletes reports about posts that were closed more than a year ago. New forums load pictures from other sites through the server and keep the log for two years; yours stays as it is
 - The administration asks for your password again, and after an hour without activity
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
 - Extensions that change the text field of the editor by script: send the event `filled` to it afterwards, so that the finished text follows

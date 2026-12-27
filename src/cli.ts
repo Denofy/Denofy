@@ -15,7 +15,7 @@ import { rename } from "./names.ts";
 import { isLastAdmin } from "./privacy.ts";
 import { rebuild as rebuildSearch } from "./search.ts";
 import { askSecretly } from "./secret.ts";
-import { settings, saveSettings } from "./settings.ts";
+import { NEW_FORUM, settings, saveSettings } from "./settings.ts";
 import { damage } from "./tables.ts";
 import { disable } from "./twofactor.ts";
 import { DAY, fmt, fullDate } from "./util.ts";
@@ -70,7 +70,7 @@ const commands: Record<string, Command> = {
     if (!id) throw new Wrong(error!);
     db.run("UPDATE users SET email_verified_at = ? WHERE id = ?", Date.now(), id);
     if (g) db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, id);
-    if (first) { saveSettings({ guide: "open" }); return out(`Created ${name}, who administers the forum.`); }
+    if (first) { saveSettings(NEW_FORUM); return out(`Created ${name}, who administers the forum.`); }
     note("Member created", name, `/member/${id}`); out(`Created ${name}${g ? ` in the group ${g.name}` : ""}.`);
   } },
   "member:rename": { usage: "member:rename <name> <new name>", text: "Give a member another name", run([name, to = ""]) {

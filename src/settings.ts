@@ -76,6 +76,13 @@ const defaults = {
   blockedAgents: "",
   /** Days until removed topics and posts are deleted for good. 0 = never. */
   binDays: "0",
+  /** Years new members confirm to have, 0 = nobody is asked. */
+  minAge: "0",
+  /** Days without a visit until an account is deleted, and days for confirming an address, see unused.ts. 0 = never. */
+  unusedDays: "0",
+  unconfirmedDays: "0",
+  /** Days until entries of the log are deleted. 0 = never. */
+  logDays: "0",
   /** Minutes members can change or delete their own posts. 0 = always. */
   editMinutes: "0",
   /** Members can have a signature below their posts. */
@@ -154,6 +161,8 @@ const defaults = {
   /** For guests whose browser asks for nothing we have, for feeds, and for members who haven't chosen. */
   language: "en",
 };
+/** What a new forum starts with. Those from before keep what they had. */
+export const NEW_FORUM = { guide: "open", outsidePictures: "1", logDays: "730" };
 /** The language of a member, or of the forum if they haven't chosen one. */
 export const languageOf = (u?: Row) => u?.language || settings().language;
 export type Settings = typeof defaults;

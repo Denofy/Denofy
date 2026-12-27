@@ -9,7 +9,11 @@ import { queueDigests } from "./mails.ts";
 import { closeAll } from "./live.ts";
 import { flush } from "./stats.ts";
 import { needsSetup } from "./auth.ts";
+import { repeatDeletions } from "./deletions.ts";
 
+// Before anybody can look: accounts that a restored backup has brought back
+const gone = await repeatDeletions();
+if (gone) console.log(`Deleted ${gone} account${gone === 1 ? "" : "s"} again that a backup had brought back.`);
 db.hold();
 server.listen(config.port, config.host, () => {
   const at = `http://${config.host === "127.0.0.1" ? "localhost" : config.host}:${config.port}`;

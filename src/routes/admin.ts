@@ -6,7 +6,8 @@ import { cleanTypes } from "../files.ts";
 import { ADMIN, GUEST, MEMBER, MODERATOR, RIGHTS, isPower, type AnyRight, type Right } from "../access.ts";
 import { checkEmail, createReset, createUser } from "../auth.ts";
 import { FRESH, REFUSALS } from "../mail.ts";
-import { deleteUser, isLastAdmin } from "../privacy.ts";
+import { deleteAccount } from "../deletions.ts";
+import { isLastAdmin } from "../privacy.ts";
 import { ban, unban } from "../moderation.ts";
 import { disable } from "../twofactor.ts";
 import { config, mailEnabled } from "../config.ts";
@@ -24,6 +25,7 @@ import { chosenValue } from "../views/rights.ts";
 import { adder, adminPage, saveBar } from "../views/admin.ts";
 import { asset } from "../style.ts";
 import { mailState } from "./mail.ts";
+import { NOTICE } from "../unused.ts";
 import { ownSign, saveSign } from "./own-sign.ts";
 import { TEAM_SIGNS } from "../icons.ts";
 
@@ -34,7 +36,7 @@ export { adminPage };
 get("/admin/settings", (c) => {
   c.needAdmin();
   const s = settings();
-  return c.html(adminPage(c, "Settings", html`<nav class="jump" aria-label="Parts of the settings"><a href="#s-forum">The forum</a><a href="#s-join">Joining</a><a href="#s-names">Names</a><a href="#s-guard">Protection</a><a href="#s-posts">Posts</a><a href="#s-robots">Search engines and programs</a><a href="#mail">Email</a></nav>
+  return c.html(adminPage(c, "Settings", html`<nav class="jump" aria-label="Parts of the settings"><a href="#s-forum">The forum</a><a href="#s-join">Joining</a><a href="#s-names">Names</a><a href="#s-guard">Protection</a><a href="#s-posts">Posts</a><a href="#s-data">Stored data</a><a href="#s-robots">Search engines and programs</a><a href="#mail">Email</a></nav>
     <form method="post" action="/admin" class="parts"><section class="panel form"><h2 id="s-forum">The forum</h2>
       ${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
       ${field({ label: tr("Homepage heading"), name: "tagline", value: s.tagline, attrs: 'maxlength="120"' })}
@@ -43,6 +45,8 @@ get("/admin/settings", (c) => {
       <p class="hint">It says that the forum only uses necessary cookies. If an extension sets others or tracks visitors, this notice isn't enough: you need their consent first.</p></section>
       <section class="panel form"><h2 id="s-join">Joining</h2>
       ${choice(tr("Registration"), "registration", [["1", tr("Open to everyone")], ["invite", tr("Only with an invitation")], ["0", tr("Closed")]], s.registration)}
+      ${select(tr("Minimum age"), "minAge", [["0", tr("Don't ask")], ...[13, 14, 15, 16, 18].map((n): [number, string] => [n, tr`${n} years`])], s.minAge)}
+      <p class="hint">New members confirm that they are old enough. The forum keeps the yes, not a date of birth.</p>
       ${choice(tr("Who can invite others"), "invites", [["staff", tr("Only the team")], ["regular", tr("The team and regular members")], ["members", tr("All members")]], s.invites)}
       <div class="field"><label for="f-welcomeText">Greeting for new members</label><textarea id="f-welcomeText" name="welcomeText" rows="3" maxlength="600" aria-describedby="h-welcomeText">${"\n"}${s.welcomeText}</textarea><small id="h-welcomeText">Shown on the first page with a few first steps, until they close it.</small></div>
       ${choice(tr("Visitors can write a reply before they sign up"), "guestWriting", [["1", tr("Yes, it is kept for a day and posted after signing up")], ["0", tr("No")]], s.guestWriting)}
@@ -68,6 +72,12 @@ get("/admin/settings", (c) => {
       ${choice(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
       ${mailEnabled && choice(tr("Members must confirm their email address before posting"), "confirmEmail", [["1", tr("Yes")], ["0", tr("No")]], s.confirmEmail)}
       ${select(tr("Delete removed topics and posts for good"), "binDays", [["0", tr("Never automatically")], ...[30, 90, 180, 365, 730].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.binDays)}</section>
+      <section class="panel form"><h2 id="s-data">Stored data</h2>
+      ${select(tr("Delete accounts nobody uses"), "unusedDays", [["0", tr("Never automatically")], ...[365, 730, 1095, 1825].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")} without a visit`])], s.unusedDays)}
+      <p class="hint">Members get an email ${NOTICE} days before, and one visit keeps the account. If their address isn't confirmed or refuses email, it is deleted without one. Posts stay without a name. The team, banned members and accounts with API keys or feeds are left out.</p>
+      ${select(tr("Delete accounts whose email address was never confirmed"), "unconfirmedDays", [["0", tr("Never automatically")], ...[7, 30, 90].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.unconfirmedDays)}
+      <p class="hint">Only if they haven't written anything and haven't been here in that time.</p>${!mailEnabled && html`<p class="hint">Both need email, which isn't set up yet.</p>`}
+      ${select(tr("Delete entries of the log"), "logDays", [["0", tr("Never automatically")], ...[180, 365, 730, 1825].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.logDays)}</section>
       <section class="panel form"><h2 id="s-robots">Search engines and programs</h2>
       ${choice(tr("Search engines"), "indexing", [["1", tr("May list public topics")], ["0", tr("Should not list this forum")]], s.indexing)}
       ${choice(tr("Programs that collect text for AI training"), "blockAi", [["1", tr("Refuse the known ones")], ["0", tr("Allow")]], s.blockAi)}
@@ -78,6 +88,8 @@ get("/admin/settings", (c) => {
       <div class="row"><form method="post" action="/admin/test-mail"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>${c.access.isAdmin && html`<a class="btn quiet" href="/admin/mail">Change the mail server</a>`}</div>`
       : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email.</p>${c.access.isAdmin ? html`<p><a class="btn" href="/admin/mail">Set up email</a></p>` : html`<p class="hint">A full administrator can do that.</p>`}`}</section>`));
 });
+/** 0 = never. Nobody loses accounts after a day because of a typing error. */
+const days = (n: number, least: number) => String(n > 0 ? Math.min(Math.max(least, n), 3650) : 0);
 post("/admin", async (c) => {
   const me = c.needAdmin();
   const f = await c.form();
@@ -100,6 +112,8 @@ post("/admin", async (c) => {
     ...(f.has("editMinutes") ? { editMinutes: String(Math.min(Math.max(0, f.int("editMinutes")), 525600)), linkPreviews: f.str("linkPreviews") === "0" ? "0" : "1", fileTypes: cleanTypes(f.str("fileTypes")).join(", ") } : {}),
     ...(f.has("signatures") ? { signatures: f.str("signatures") === "0" ? "0" : "1" } : {}),
     ...(f.has("hideReports") ? { hideReports: String(Math.min(Math.max(0, f.int("hideReports")), 100)), spamDb: ["hold", "refuse"].includes(f.str("spamDb")) ? f.str("spamDb") : "0" } : {}),
+    ...(f.has("minAge") ? { minAge: String(Math.min(Math.max(0, f.int("minAge")), 21)) } : {}),
+    ...(f.has("unusedDays") ? { unusedDays: days(f.int("unusedDays"), 180), unconfirmedDays: days(f.int("unconfirmedDays"), 7), logDays: days(f.int("logDays"), 30) } : {}),
     ...(f.has("binDays") ? { binDays: String(Math.min(Math.max(0, f.int("binDays")), 3650)) } : {}),
     approval: String(Math.min(Math.max(0, f.int("approval")), 100)),
   });
@@ -298,7 +312,7 @@ function memberSheet(c: Ctx, u: Row, link = ""): Raw {
         : html`<form method="post" action="/member/${u.id}/ban">${field({ label: tr("Reason"), name: "reason", attrs: 'required maxlength="300"', hint: tr("The member reads it.") })}${select(tr("For how long"), "days", [["1", tr("1 day")], ["7", tr("7 days")], ["30", tr("30 days")], ["0", tr("For good")]], "7")}
           <div class="row"><button class="btn danger">Ban</button>${c.access.team("warn") && html`<a class="btn quiet" href="/member/${u.id}/warn">Warn instead</a>`}</div></form>`}</section>`}
       ${may && !me && c.access.isAdmin && html`<section class="panel form"><h2>Delete the account</h2><p class="hint">The account, the profile and private data are removed for good. Posts stay without a name, unless you remove them, too.</p>
-        <form method="post" action="/admin/members/${u.id}/delete" data-confirm="Delete the account of ${u.username} for good? This can't be undone."><label class="check"><input type="checkbox" name="posts"> Remove their posts, too</label><button class="btn danger">Delete the account</button></form></section>`}
+        <form method="post" action="/admin/members/${u.id}/delete" data-confirm="Delete the account of ${u.username} for good? This can't be undone."><label class="check"><input type="checkbox" name="posts"> Remove their posts, too</label><label class="check"><input type="checkbox" name="messages"> Remove the text of their private messages, too</label><button class="btn danger">Delete the account</button></form></section>`}
     </div>`, false);
 }
 get("/admin/members", (c) => { c.needAdmin(); return c.html(memberPage(c)); });
@@ -344,8 +358,8 @@ post("/admin/members/:id/delete", async (c) => {
   if (!c.access.isAdmin || u.id === me.id) throw forbidden();
   mustMayChange(c.access, u);
   if (isLastAdmin(u)) throw new HttpError(422, "This is the only administrator. Appoint someone else first.");
-  await deleteUser(u, f.has("posts"));
-  logAction(me.id, "Account deleted", u.username);
+  await deleteAccount(u, { posts: f.has("posts"), messages: f.has("messages") });
+  logAction(me.id, "Account deleted", `Deleted member ${u.id}`, `/member/${u.id}`); // the log doesn't keep the name either
   return c.redirect("/admin/members", tr`The account of ${u.username} is deleted.`);
 });
 post("/admin/members/:id/group", async (c) => {

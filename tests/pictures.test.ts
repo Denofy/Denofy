@@ -32,7 +32,8 @@ before(async () => {
 });
 after(() => { for (const s of [server, other]) { s.close(); s.closeAllConnections(); } });
 
-test("Off by default: nothing changes", async () => {
+test("Off: nothing changes", async () => {
+  assert.equal(P.isOn(), true, "new forums start with it"); await admin.post("/admin/pictures", { size: "100" }); assert.equal(P.isOn(), false);
   const r = await guest.get(`/topic/${topic}`); assert.match(r.text, /<img src="https:\/\/pics\.example\/cat\.png\?a=1&amp;b=2"/); assert.match(String(r.headers["content-security-policy"]), /img-src 'self' https: data: blob:/);
   assert.equal((await anna.get("/admin/pictures")).status, 403); assert.equal((await anna.post("/admin/pictures", { on: "on" })).status, 403); assert.equal((await guest.get("/admin/pictures")).status, 303); assert.equal((await anna.post("/admin/pictures/empty")).status, 403);
 });

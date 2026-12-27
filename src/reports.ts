@@ -37,4 +37,5 @@ export function close(r: Row, byId: number, acted: boolean, target: string) {
     logAction(byId, r.kind === "message" ? "Report about a message closed" : "Report about an event closed", target);
   });
 }
-export const cleanUp = (now = Date.now()) => db.run("DELETE FROM other_reports WHERE handled_at < ?", now - KEEP);
+/** Also those about posts. */
+export function cleanUp(now = Date.now()) { for (const t of ["reports", "other_reports"]) db.run(`DELETE FROM ${t} WHERE handled_at < ?`, now - KEEP); }
