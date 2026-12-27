@@ -131,11 +131,12 @@ test("The same folder becomes a new version, and followers of the topic hear of 
   assert.match((await send(anna, "sea.json", look(), `&for=${bar}`)).error!, /contains “deep-sea”, but this entry is about “hello-bar”/);
 });
 
-test("Visits and downloads count once a day, without the author", async () => {
+test("Visits and downloads count once a day, without the author and programs", async () => {
   const file = db.get("SELECT f.* FROM files f JOIN file_uses u ON u.file_id = f.id JOIN shared_versions v ON v.post_id = u.post_id WHERE v.topic_id = ? ORDER BY v.post_id DESC", bar)!, href = `/file/${file.key}.${file.ext}`;
   db.run("DELETE FROM shared_days");
+  assert.match((await anna.get(`/plugins/${bar}/stats`)).text, /Highest: 0</);
   for (const b of [anna, ben, ben]) { await b.get(`/plugins/${bar}`); await b.get(href); }
-  await guest.send("GET", `/plugins/${bar}`, undefined, { "user-agent": "Googlebot/2.1" });
+  for (const path of [`/plugins/${bar}`, href]) await guest.send("GET", path, undefined, { "user-agent": "Googlebot/2.1" });
   assert.deepEqual([count("SELECT SUM(views) FROM shared_days WHERE topic_id = ?", bar), count("SELECT SUM(downloads) FROM shared_days WHERE topic_id = ?", bar)], [1, 1]);
   const stats = await anna.get(`/plugins/${bar}/stats`); assert.equal(stats.status, 200); assert.match(stats.text, /data-chart/);
   assert.match((await anna.get(`/plugins/${bar}/stats.csv`)).text, /^day,visits,downloads\r\n\d{4}-\d\d-\d\d,1,1\r\n$/);

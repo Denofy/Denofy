@@ -30,7 +30,7 @@ export function bars(title: string, e: number[], list: number[], head: string, n
   const max = Math.max(1, ...list), n = list.length;
   return html`<figure class="panel chart" data-chart><figcaption><h3>${title}</h3><p><b>${head}</b> <span data-readout>${note}</span></p></figcaption>
     <svg viewBox="0 0 ${n * 10} 100" preserveAspectRatio="none" aria-hidden="true">${list.map((v, i) => { const h = v ? Math.max(2, v / max * 100) : 0; return html`<g data-tip="${span(e, i)}: ${fmt(v)}"><rect class="hit" x="${i * 10}" y="0" width="10" height="100"/><rect x="${i * 10 + 1}" y="${(100 - h).toFixed(1)}" width="8" height="${h.toFixed(1)}"/></g>`; })}</svg>
-    <p class="axis" aria-hidden="true"><span>${shortDate(e[0])}</span><span>${tr`Highest: ${fmt(max)}`}</span><span>${tr("today")}</span></p></figure>`;
+    <p class="axis" aria-hidden="true"><span>${shortDate(e[0])}</span><span>${tr`Highest: ${fmt(Math.max(0, ...list))}`}</span><span>${tr("today")}</span></p></figure>`;
 }
 export const change = (now: number, before: number): string => !before ? "" : now === before ? tr("as many as before") : now > before ? tr`${Math.round((now - before) / before * 100)} % more than before` : tr`${Math.round((before - now) / before * 100)} % fewer than before`;
 

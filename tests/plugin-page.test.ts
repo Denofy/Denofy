@@ -96,7 +96,7 @@ test("A plugin gets a topic in its forum, with the file as a version", async () 
 
   const list = (await guest.get("/plugins")).text, href = /href="(\/file\/[^"]+\.zip)"/.exec(page)![1];
   assert.match(list, new RegExp(`href="/plugins/${id}-dice">Dice</a> <span class="ad-ver">1\\.0\\.0<`)); assert.match(list, /title="0 downloads"/);
-  const file = await guest.get(href);
+  const file = await guest.send("GET", href, undefined, { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0" });
   assert.equal(file.status, 200); assert.equal(Number(file.headers["content-length"] ?? data.length), data.length); assert.match(file.headers["content-disposition"], /attachment; filename\*=UTF-8''dice-1\.0\.0\.zip/);
   assert.match((await guest.get("/plugins")).text, /title="1 download"/);
   assert.equal((globalThis as any).wasRun, undefined, "uploaded code is never run");

@@ -6,6 +6,8 @@ import { tr } from "./i18n.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { emit, filterText } from "./hooks.ts";
+import type { Ctx } from "./http.ts";
+import { isProgram } from "./stats.ts";
 import { DAY, Limiter } from "./util.ts";
 
 export interface Item { key: string; note: string }
@@ -66,6 +68,8 @@ export const versionsOf = (topicId: number): Row[] => db.all(
 export const hasLink = (s: string) => /^https?:\/\/[^\s"<>]+$/i.test(s) && URL.canParse(s) && s.length <= 500;
 
 const counted = new Limiter(1, DAY);
+/** Whether a download counts: not for the author, and not for programs such as search engines. */
+export const counts = (c: Ctx, author: number | null): boolean => c.user ? c.user.id !== author : !isProgram(String(c.req.headers["user-agent"] ?? ""));
 /** Once a day per visitor. Who downloaded what is not stored. */
 function first(what: string, visitor: string): boolean {
   const key = `${what} ${visitor}`;
