@@ -13,7 +13,7 @@ import { db, type Row } from "./db.ts";
 import { logError } from "./errors.ts";
 import * as files from "./files.ts";
 import * as F from "./forum.ts";
-import { addBlock, addCheck, addFilter, every, navLinks, on, put, scripts, styles, type Slots, type Undo } from "./hooks.ts";
+import { addBlock, addCheck, addFilter, addWidget, every, navLinks, on, put, scripts, styles, type Setting, type Slots, type Undo } from "./hooks.ts";
 import { learn, tr } from "./i18n.ts";
 import { forbidden, get, HttpError, lines, notFound, oneLine, post, type Ctx } from "./http.ts";
 import type { Raw } from "./html.ts";
@@ -33,15 +33,16 @@ export { HttpError } from "./http.ts";
 export { plain } from "./seo.ts";
 export { parseTheme, themeFile } from "./themes.ts";
 export type { Ctx } from "./http.ts";
-export type { Events, Slots } from "./hooks.ts";
+export type { Events, Setting, Slots } from "./hooks.ts";
 
 /** Grows only when something is removed or works differently. New functions don't change it. */
 export const API = 1;
 
-/** One question on the settings page, which the forum builds by itself. */
-export interface Setting {
-  name: string; label: string; type?: "text" | "long" | "number" | "yesno" | "choice" | "forum";
-  value?: string; hint?: string; choices?: [value: string, label: string][]; min?: number; max?: number;
+/** A kind of widget that administrators can place, see docs/EXTENSIONS.md. */
+export interface Widget {
+  label: string; description?: string; settings?: Setting[];
+  /** The content of the box. Return nothing to hide it. */
+  show: (c: Ctx, option: (name: string) => string) => Raw | undefined | false | "";
 }
 /** A file somebody sent, or one to store. */
 export interface Upload { name: string; data: Buffer }
@@ -64,6 +65,8 @@ export interface Api {
   check: typeof addCheck;
   /** Show something in a place of a page. Lower `order` comes first. */
   block: <K extends keyof Slots>(slot: K, fn: (c: Ctx, data: Slots[K]) => Raw | undefined | false | "", order?: number) => Undo;
+  /** A kind of widget, which administrators place under Admin, Widgets. */
+  widget: (name: string, widget: Widget) => Undo;
   /** Your own pages. POST requests are protected against CSRF; checking permissions is up to you (c.need(), c.needAdmin()). */
   get: typeof get;
   post: typeof post;
@@ -181,6 +184,7 @@ function apiFor(id: string, r: Running): Api {
   };
   const api: Api = {
     on: keep(on) as typeof on, filterText: keep(addFilter), check: keep(addCheck), block: keep(addBlock) as Api["block"], get: keep(get), post: keep(post), db,
+    widget: keep((name, w) => addWidget(`${id}.${name}`, { label: w.label, description: w.description, settings: w.settings ?? [], show: w.show })),
     upload, topic: writeTopic, reply: writeReply, versions: releases,
     page: (c, title, body) => c.html(c.path.startsWith("/admin/") ? adminPage(c, title, body, false) : layout(c, { title, body })), admin: keep(addAdminPage),
     nav: keep((href, label) => put(navLinks, { href, label })),

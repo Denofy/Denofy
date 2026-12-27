@@ -148,6 +148,7 @@ Built-in areas beside the forum. Each can be switched off, uses the same groups,
 - [x] Reactions of your own; polls with a greatest number of answers, votes that can be changed, visible names, results that wait
 - [x] Pictures in posts open large; own videos as MP4 and WebM
 - [x] Write a reply first, sign up afterwards
+- [x] Widgets beside and below the overview, forums and topics, also from extensions
 - [x] Categories fold up, light and dark for everyone, parts beside the forums to choose, width of the pages, sorted list of members
 - [x] Announcements for groups, places and times; own words in the interface; what new members hear about; failed logins
 

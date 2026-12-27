@@ -38,6 +38,7 @@ export const MENU: MenuGroup[] = [
   ] },
   { area: "looks", label: "Looks and pages", icon: "palette", pages: [
     { href: "/admin/home", label: "Layout" },
+    { href: "/admin/widgets", label: "Widgets" },
     { href: "/admin/themes", label: "Themes" },
     { href: "/admin/style", label: "Style" },
     { href: "/admin/pages", label: "Pages", find: ["/admin/pages/own/new"] },

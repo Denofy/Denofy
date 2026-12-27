@@ -577,7 +577,8 @@
    "theme": "there",
    "topic": "there",
    "upload": "there",
-   "versions": "there"
+   "versions": "there",
+   "widget": "there"
   },
   "exports": {
    "API": "there",

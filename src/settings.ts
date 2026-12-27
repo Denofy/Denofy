@@ -29,7 +29,9 @@ const defaults = {
   bannerText: "",
   /** The latest topics of this forum are shown as tiles on the first page. 0 = none. */
   newsForum: "0",
-  /** What stands beside the forums on the first page, in this order, see views/side.ts. */
+  /** The widgets as JSON, see widgets.ts. Empty = nobody has changed them yet, then homeSide counts. */
+  widgets: "",
+  /** What stood beside the forums before there were widgets. */
   homeSide: "latest,events,community,team,online",
   /** Most members who were here at the same time, and when. */
   onlineMost: "0",

@@ -1,4 +1,4 @@
-/** How the forum looks: folded parts, light and dark, what stands beside the forums, lists with the reader's own picture. */
+/** How the forum looks: folded parts, light and dark, lists with the reader's own picture. */
 import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,6 @@ const F = await import("../src/forum.ts");
 const { signups } = await import("../src/auth.ts");
 const { saveSettings, settings } = await import("../src/settings.ts");
 const { countOnline } = await import("../src/who.ts");
-const { chosenParts, PARTS } = await import("../src/views/side.ts");
 
 const PW = "a-long-test-password", names = ["Anna", "Ben", "Cara"] as const;
 const admin = new Browser(), guest = new Browser(), b = Object.fromEntries(names.map((n) => [n, new Browser()])) as Record<(typeof names)[number], Browser>;
@@ -50,22 +49,6 @@ test("Light and dark can be chosen from every page", async () => {
   await b.Anna.post("/look", { look: "light", back: "/" });
   assert.equal(db.value("SELECT theme FROM users WHERE id = ?", uid("Anna")), "light");
   assert.match((await b.Anna.get("/")).text, /data-theme="light"/);
-});
-
-test("Administrators choose what stands beside the forums", async () => {
-  const save = (parts: string[]) => admin.post("/admin/home", { tagline: "Hello", newsForum: "0", ...Object.fromEntries(Object.keys(PARTS).map((k) => [`at-${k}`, String(parts.indexOf(k) + 1 || 50)])), ...Object.fromEntries(parts.map((k) => [`part-${k}`, "on"])) });
-  assert.equal((await b.Anna.post("/admin/home", { "at-latest": "1" })).status, 403);
-  await save(["newest", "community", "latest"]);
-  assert.deepEqual(chosenParts(), ["newest", "community", "latest"]);
-  F.createTopic(open, uid("Anna"), "Shelf", "Oak or pine?"); F.createTopic(secret, uid("Boss"), "Hidden plans", "Nobody knows");
-  db.run("UPDATE users SET held = 1 WHERE id = ?", uid("Cara"));
-  const text = (await guest.get("/")).text, side = text.slice(text.indexOf("<aside"), text.indexOf("</aside>"));
-  assert.ok(side.indexOf("New members") < side.indexOf("Our community") && side.indexOf("Our community") < side.indexOf("Latest posts"));
-  assert.match(side, /Newest member:.*Ben/); assert.doesNotMatch(side, /Cara|Hidden plans|Online now/); assert.match(side, /Shelf/);
-  db.run("UPDATE users SET held = 0 WHERE id = ?", uid("Cara"));
-  await save([]); assert.doesNotMatch((await guest.get("/")).text, /<aside/);
-  // A form without this section leaves it alone
-  await save(["online"]); await admin.post("/admin/home", { tagline: "Hello", newsForum: "0" }); assert.deepEqual(chosenParts(), ["online"]);
 });
 
 test("The highest number of members at once is kept", () => {

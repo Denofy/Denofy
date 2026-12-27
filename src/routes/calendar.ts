@@ -43,7 +43,7 @@ const row = (d: K.Date1) => { const n: number = db.value("SELECT COUNT(*) FROM e
 export function nextEvents(c: Ctx, count = 4): Raw {
   // An event that repeats appears once, with its next day
   const seen = new Set<number>(), list = (K.mayView(c.access) ? K.upcoming(count * 8, 90) : []).filter((d) => !seen.has(d.event.id) && !!seen.add(d.event.id)).slice(0, count);
-  return html`${list.length > 0 && html`<section class="panel box"><div class="section"><h2>Next events</h2><a href="/calendar">Show all</a></div><ul class="brief">${list.map((d) => html`<li><div class="leaf" aria-hidden="true"><b>${new Date(d.from).getUTCDate()}</b>${weekday(d.from)}</div><p><a href="${K.link(d)}">${d.event.title}</a><span>${K.spoken(d)}</span></p></li>`)}</ul></section>`}`;
+  return html`${list.length > 0 && html`<ul class="brief">${list.map((d) => html`<li><div class="leaf" aria-hidden="true"><b>${new Date(d.from).getUTCDate()}</b>${weekday(d.from)}</div><p><a href="${K.link(d)}">${d.event.title}</a><span>${K.spoken(d)}</span></p></li>`)}</ul>`}`;
 }
 
 get("/calendar", (c) => {
