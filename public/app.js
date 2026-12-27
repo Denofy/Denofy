@@ -891,6 +891,9 @@ if (window.PublicKeyCredential && navigator.credentials) {
   }
 }
 
+/* The numbers at the top of the administration count up */
+for (const el of $$("[data-roll]")) roll(el, "0");
+
 /* Statistics: the number of the bar under the pointer or finger */
 for (const chart of $$("[data-chart]")) {
   const out = chart.querySelector("[data-readout]"), usual = out.textContent;
