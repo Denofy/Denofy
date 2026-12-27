@@ -4,14 +4,17 @@ import { domainToASCII } from "node:url";
 import { config, mailEnabled, mailToFolder, serverMail } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import { logAction } from "../forum.ts";
-import { get, notFound, post, type Ctx } from "../http.ts";
-import { html, type Raw } from "../html.ts";
-import { tr } from "../i18n.ts";
+import { get, notFound, post, type Ctx, type Form } from "../http.ts";
+import { html, raw, type Raw } from "../html.ts";
+import { tr, trPairs } from "../i18n.ts";
+import { letterHtml, letterText, logoFits, type LetterLook } from "../letter.ts";
 import { deliver } from "../mail.ts";
+import { sampleLetter } from "../mails.ts";
+import { asset, CORNERS, isColor } from "../style.ts";
 import { mailServer, saveSettings, settings } from "../settings.ts";
 import { fmt } from "../util.ts";
 import { adminPage } from "../views/admin.ts";
-import { choice, field, problem } from "../views/layout.ts";
+import { choice, field, problem, select } from "../views/layout.ts";
 
 /** What is wrong and what to do about it, for the errors that happen while setting up. */
 function advice(error: string): string {
@@ -46,7 +49,7 @@ function page(c: Ctx, v = saved(), error = ""): Raw {
   const now = saved(), start = c.q("from") === "start";
   const state = html`<section class="panel form"><h2>Now</h2>${mailEnabled ? html`${mailState()}
       ${!!config.smtpUrl && html`<p class="hint">${now.smtpHost ? tr("Set up on this page.") : tr("Set up where the server runs, with SMTP_URL and MAIL_FROM.")}</p>`}
-      <div class="row"><form method="post" action="/admin/mail/test"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>${start && html`<a class="btn" href="/admin/start?step=mail">Back to the first steps</a>`}</div>`
+      <div class="row"><form method="post" action="/admin/mail/test"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>${start && html`<a class="btn" href="/admin/start?step=mail">Back to the first steps</a>`}<a class="btn quiet" href="/admin/mail/design">Email design</a></div>`
     : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email.</p>`}</section>`;
   if (mailToFolder) return adminPage(c, "Email", html`${problem(error)}${state}<p class="note">MAIL_DIR is set where the server runs, so a mail server can't be chosen here.</p>`);
   return adminPage(c, "Email", html`${problem(error)}${state}
@@ -116,4 +119,49 @@ post("/admin/mail/remove", (c) => {
   if (!mailEnabled) db.run("DELETE FROM mail_queue");
   logAction(me.id, "Mail server removed", smtpHost, "/admin/mail");
   return c.redirect("/admin/mail", "Saved.");
+});
+
+/* ---------- Design ---------- */
+
+const among = (value: string, ...all: string[]) => all.includes(value) ? value : "";
+function lookOf(read: (name: string) => string, footer = read("mailFooter")): LetterLook {
+  const color = (name: string, other: string) => isColor(read(name)) ? read(name).toLowerCase() : other;
+  return { mailFormat: among(read("mailFormat"), "text"), mailColors: among(read("mailColors"), "own"), mailBar: color("mailBar", "#174a38"), mailButton: color("mailButton", "#17634a"),
+    mailHeader: among(read("mailHeader"), "plain", "color", "none"), mailLogo: read("mailLogo") ? "1" : "0", mailCorners: Object.hasOwn(CORNERS, read("mailCorners")) ? read("mailCorners") : "", mailFooter: footer.trim().slice(0, 500) };
+}
+get("/admin/mail/design", (c) => {
+  c.needAdmin();
+  const s = settings();
+  return c.html(adminPage(c, "Email design", html`<form method="post" class="panel form" data-letter><h2>Look</h2>
+      <p>This is how everything looks that the forum sends by email. With JavaScript, the preview shows your choice right away. Emails change once you save.</p>
+      ${choice(tr("Kind of email"), "mailFormat", [["", tr("With design")], ["text", tr("Only text")]], s.mailFormat)}
+      ${choice(tr("Colours"), "mailColors", [["", tr("As on the forum")], ["own", tr("Your own")]], s.mailColors)}
+      <div class="row colors"><div class="field"><label for="f-mailBar">Colour of the header</label><input id="f-mailBar" name="mailBar" type="color" value="${s.mailBar}"></div>
+      <div class="field"><label for="f-mailButton">Colour of links and buttons</label><input id="f-mailButton" name="mailButton" type="color" value="${s.mailButton}"></div></div>
+      ${select(tr("Header"), "mailHeader", [["", tr("As on the forum")], ["plain", tr("Plain")], ["color", tr("In the colour for the header")], ["none", tr("No header")]], s.mailHeader)}
+      <label class="check"><input type="checkbox" name="mailLogo"${s.mailLogo === "1" && raw(" checked")}> Show the logo instead of the name</label>
+      <p class="hint">${!asset("logo") ? html`There is no logo yet. Upload one under <a href="/admin/style">Style</a>.` : logoFits() ? tr("Mail programs load the logo from your forum. Many ask first, and show the name until then.") : tr("Your logo is an SVG file, which mail programs don't show. The name appears until you upload it as PNG, JPEG or WebP.")}</p>
+      ${select(tr("Corners"), "mailCorners", [["", tr("As on the forum")], ...trPairs(Object.entries(CORNERS)).filter(([k]) => k)], s.mailCorners)}
+      <div class="field"><label for="f-mailFooter">Text at the end of every email</label><textarea id="f-mailFooter" name="mailFooter" rows="4" maxlength="500" aria-describedby="h-mailFooter">${"\n"}${s.mailFooter}</textarea><small id="h-mailFooter">For example who runs the forum, with address and a link to the legal notice.</small></div>
+      <p class="hint">What the emails say can be changed under <a href="/admin/texts">Texts of the interface</a>.</p>
+      <div class="row"><button class="btn" name="act" value="save">Save</button>${mailEnabled && html`<button class="btn quiet" name="act" value="test">Save and send a test to ${c.user!.email}</button>`}</div></form>
+    <section class="panel form"><h2>Preview</h2><form data-letter-view hidden><div class="row">
+      ${choice(tr("Email"), "sample", [["", tr("Confirmation")], ["news", tr("Notifications")]], "")}${choice(tr("Shown in"), "scheme", [["light", tr("Light")], ["dark", tr("Dark")]], "light")}</div></form>
+      <iframe class="letter" src="/admin/mail/design/preview" title="Preview" sandbox></iframe>
+      <p class="hint">Mail programs differ a little. Programs that show no design get the same as text.</p></section>`));
+});
+/** A page of its own in a frame, because emails bring their styles along, which pages of the forum may not. */
+get("/admin/mail/design/preview", (c) => {
+  const me = c.needAdmin(), look = c.q("look") ? lookOf((n) => c.q(n)) : settings(), { subject, text } = sampleLetter(me, c.q("sample")), dark = c.q("scheme") === "dark";
+  const body = look.mailFormat === "text" ? `<!DOCTYPE html>${html`<title>${subject}</title><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 monospace;padding:16px;color:#111;background:#fff">${letterText(text, look)}</pre>`}`
+    : letterHtml(subject, text, look, dark ? "dark" : "light").replace("</style>", "a { pointer-events: none; }</style>");
+  return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'self'; sandbox" }, body };
+});
+post("/admin/mail/design", async (c) => {
+  const me = c.needAdmin(), f: Form = await c.form(), look = lookOf((n) => f.str(n), f.text("mailFooter"));
+  saveSettings(look);
+  logAction(me.id, "Style changed", tr("Email design"), "/admin/mail/design");
+  if (f.str("act") !== "test" || !mailEnabled) return c.redirect("/admin/mail/design", "Saved.");
+  const error = await tryMail(me);
+  return c.redirect("/admin/mail/design", error ? `${tr("Saved.")} ${error}` : tr`Saved. Test email sent to ${me.email}.`);
 });

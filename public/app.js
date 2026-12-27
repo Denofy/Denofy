@@ -704,6 +704,20 @@ if (look) {
   look.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(show, 120); });
   own.hidden = hint.hidden = look.elements.accent.value !== "own";
 }
+/* Admin, Email design: the preview follows what is chosen */
+const letter = document.querySelector("[data-letter]");
+if (letter) {
+  const view = document.querySelector("[data-letter-view]"), frame = document.querySelector("iframe.letter"), own = letter.querySelector(".colors");
+  const colors = () => { own.hidden = letter.elements.mailColors.value !== "own"; };
+  const show = () => {
+    const q = new URLSearchParams([...new FormData(letter), ...new FormData(view), ["look", "1"]]);
+    frame.contentWindow.location.replace(`/admin/mail/design/preview?${q}`); // no entry in the history of the browser
+  };
+  let wait;
+  const soon = () => { colors(); clearTimeout(wait); wait = setTimeout(show, 200); };
+  letter.addEventListener("input", soon); view.addEventListener("input", soon);
+  view.hidden = false; colors();
+}
 for (const box of $$("[data-asset]")) {
   const file = box.querySelector("input"), status = box.querySelector("[role=status]");
   file.addEventListener("change", async () => {

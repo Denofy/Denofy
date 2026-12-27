@@ -135,6 +135,17 @@ const defaults = {
   smtpUser: "",
   smtpSecret: "",
   mailFrom: "",
+  /** How emails look, see letter.ts. mailFormat: "" = with design, "text" = only text. mailColors: "" = those of the forum, "own" = the two below. */
+  mailFormat: "",
+  mailColors: "",
+  mailBar: "#174a38",
+  mailButton: "#17634a",
+  /** Empty = as on the forum, plain, color or none. */
+  mailHeader: "",
+  mailLogo: "1",
+  mailCorners: "",
+  /** Below every email, for example who runs the forum. */
+  mailFooter: "",
   maintenance: "0",
   maintenanceText: "",
   extensions: "[]",
