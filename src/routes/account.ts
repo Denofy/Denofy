@@ -1,6 +1,7 @@
 import { languages, tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, safePath, type Ctx } from "../http.ts";
 import { checkSignup, checkText, REFUSED } from "../rules.ts";
+import { MAX_SIGNATURE, signatureProblem, signaturesOn } from "../signature.ts";
 import { knownSpammer } from "../spamcheck.ts";
 import { html, raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
@@ -203,6 +204,8 @@ const accountPage = (c: Ctx, error = "") => {
     <div class="field"><label for="f-bio">About me</label><textarea id="f-bio" name="bio" rows="4" maxlength="1000">${"\n"}${u.bio}</textarea></div>
     <p class="hint">Who sees this is up to you: <a href="/account/privacy">Your privacy</a>.</p>
     ${C.fields().map((f) => ownField(f, db.value("SELECT value FROM profile_values WHERE user_id = ? AND field_id = ?", u.id, f.id) ?? "", u.see_profile === "all"))}
+    ${signaturesOn() && html`<div class="field"><label for="f-signature">Signature</label><textarea id="f-signature" name="signature" rows="3" maxlength="${MAX_SIGNATURE}" aria-describedby="h-signature">${"\n"}${u.signature}</textarea><small id="h-signature">Appears below your posts for everyone who reads them, once per page. Up to four lines with text and links, without pictures.</small></div>
+    ${select(tr("Signatures of others"), "show_signatures", [["1", tr("Show")], ["0", tr("Hide")]], String(u.show_signatures))}`}
     ${select(tr("Text size"), "font_size", [["s", tr("Small")], ["m", tr("Normal")], ["l", tr("Large")], ["xl", tr("Very large")]], u.font_size)}
     ${select(tr("Appearance"), "theme", [["auto", tr("Same as device")], ["light", tr("Light")], ["dark", tr("Dark")]], u.theme)}
     ${settings().themeChoice === "1" && select(tr("Theme"), "skin", [["", tr("The forum's theme")], ...themes().map((x): [string, string] => [x.id, tr(x.theme.name)])], u.skin)}
@@ -231,9 +234,14 @@ post("/account", async (c) => {
   const f = await c.form();
   const theme = ["auto", "light", "dark"].includes(f.str("theme")) ? f.str("theme") : "auto";
   const values = C.fields().filter((x) => f.has(`pf-${x.id}`)).map((x) => ({ x, v: x.kind === "long" ? f.text(`pf-${x.id}`).slice(0, 1000) : f.str(`pf-${x.id}`, x.kind === "link" ? 300 : 100) }));
-  if (!c.access.team("fast") && checkText(`${f.str("title", 40)} ${f.str("location", 60)} ${f.text("bio")} ${values.map((x) => x.v).join(" ")}`)) return c.html(accountPage(c, REFUSED), 422);
+  if (!c.access.team("fast") && checkText(`${f.str("title", 40)} ${f.str("location", 60)} ${f.text("bio")} ${f.text("signature")} ${values.map((x) => x.v).join(" ")}`)) return c.html(accountPage(c, REFUSED), 422);
   const wrong = values.map(({ x, v }) => C.checkValue(x, v)).find(Boolean);
   if (wrong) return c.html(accountPage(c, wrong), 422);
+  if (signaturesOn() && f.has("signature")) {
+    const text = f.text("signature").trim(), no = signatureProblem(text);
+    if (no) return c.html(accountPage(c, no), 422);
+    db.run("UPDATE users SET signature = ?, show_signatures = ? WHERE id = ?", text, f.str("show_signatures") === "0" ? 0 : 1, u.id);
+  }
   for (const { x, v } of values) C.setValue(u.id, x.id, v);
   if (["s", "m", "l", "xl"].includes(f.str("font_size"))) db.run("UPDATE users SET font_size = ? WHERE id = ?", f.str("font_size"), u.id);
   if (f.has("language") && (f.str("language") === "" || languages.has(f.str("language")))) db.run("UPDATE users SET language = ? WHERE id = ?", f.str("language"), u.id);

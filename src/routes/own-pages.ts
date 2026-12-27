@@ -37,7 +37,7 @@ function inside(c: Ctx, b: O.PageBlock): Raw {
     return html`<p class="online panel">${seen.length ? seen.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr("Nobody is logged in")}</p>`;
   }
   if (b.forum && !c.access.can("view", b.forum)) return html``;
-  if (b.look === "tiles" && b.forum) return newsTiles(c, b.forum, b.count, false);
+  if (b.look === "tiles" && b.forum) return newsTiles(c, b.forum, b.count);
   const where = F.visibleTopics(c.access) + (b.forum ? ` AND t.forum_id = ${Number(b.forum)}` : ""), order = b.order === "active" ? "t.last_post_id DESC" : b.order === "votes" ? "t.vote_count DESC, t.id DESC" : "t.id DESC", list = F.topicList(c.access, where, order, b.count);
   if (!list.length) return html``;
   return b.look === "list" ? brief(list, b.order === "active") : b.forum || b.look === "cards" ? cards(list, c.access.nodes.get(b.forum)) : topicRows(list, "", true);

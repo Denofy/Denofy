@@ -27,7 +27,7 @@ const defaults = {
   css: "",
   /** Text below the heading on the first page, on top of the picture if there is one. */
   bannerText: "",
-  /** The latest topics of this forum are shown as tiles on the first page. 0 = none. */
+  /** The latest topic of this forum is shown on the first page. 0 = none. */
   newsForum: "0",
   /** The widgets as JSON, see widgets.ts. Empty = nobody has changed them yet, then homeSide counts. */
   widgets: "",
@@ -74,6 +74,8 @@ const defaults = {
   binDays: "0",
   /** Minutes members can change or delete their own posts. 0 = always. */
   editMinutes: "0",
+  /** Members can have a signature below their posts. */
+  signatures: "1",
   /** Besides images. */
   fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods, mp4, webm",
   linkPreviews: "1",

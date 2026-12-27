@@ -1173,3 +1173,20 @@ if (jump) {
 
 /* Rows of tabs that don't fit: the current one is in sight */
 for (const now of $$('.tabs [aria-current], .sub [aria-current], .who [aria-current]')) { const row = now.parentElement.scrollWidth > now.parentElement.clientWidth ? now.parentElement : now.closest(".sub"); if (row) row.scrollLeft += now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 > 0 ? now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 : 0; }
+
+/* Badges: the emblem follows the choices */
+const emblemNow = document.querySelector("[data-emblem]");
+if (emblemNow) {
+  const form = emblemNow.closest("form"), chosen = (name) => form.querySelector(`[name=${name}]:checked`);
+  form.addEventListener("change", () => {
+    const plate = chosen("shape").parentElement.querySelector("svg"), sign = chosen("icon").parentElement.querySelector("svg"), all = plate.cloneNode(true);
+    all.setAttribute("class", `emblem ec-${chosen("color").value}`);
+    if (sign) {
+      const [x, y] = plate.dataset.at.split(" "), copy = sign.cloneNode(true);
+      copy.setAttribute("class", sign.classList.contains("solid") ? "solid" : "line");
+      for (const [k, v] of Object.entries({ x, y, width: 24, height: 24 })) copy.setAttribute(k, v);
+      all.append(copy);
+    }
+    emblemNow.replaceChildren(all);
+  });
+}

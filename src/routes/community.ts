@@ -13,10 +13,13 @@ import { connect } from "../live.ts";
 import * as P from "../push.ts";
 import { deviceName } from "../auth.ts";
 import { checkText, REFUSED } from "../rules.ts";
+import { BADGE_COLORS, BADGE_SHAPES, BADGE_SIGNS, SYMBOLS, badgeSign, emblem, isBadgeSign } from "../icons.ts";
+import { asset } from "../style.ts";
+import { ownSign, saveSign } from "./own-sign.ts";
 import { settings } from "../settings.ts";
 import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { symbol } from "../icons.ts";
-import { avatar, chosenSymbol, field, layout, pager, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
+import { avatar, field, layout, pager, problem, select, topicRows, userLink, when } from "../views/layout.ts";
 import { adder, adminPage } from "../views/admin.ts";
 import { permissionsAt } from "../admin-menu.ts";
 import { mustMayChange, mustMayGive, mustMayLift } from "../admin-rights.ts";
@@ -252,30 +255,46 @@ export function support(c: Ctx, t: Row): Raw {
 
 /* ---------- Badges, ranks and profile fields ---------- */
 
+/** A badge as everybody sees it: its own picture, or the sign on its plate. */
+const badgeLook = (b: Row): Raw => { const own = b.id && asset(`badge-${b.id}`); return own ? html`<img class="emblem" src="${own}" alt="">` : emblem(b as any); };
+const badgeEditor = (b: Row): Raw => {
+  const now = { icon: b.icon ?? "d-star", shape: b.shape ?? "round", color: b.color ?? 0 };
+  const option = (name: string, value: string | number, label: string, on: boolean, look: Raw) => html`<label title="${label}"><input type="radio" name="${name}" value="${value}"${on && raw(" checked")}><span class="sr">${label}</span>${look}</label>`;
+  const signs = (all: Record<string, { label: string }>) => Object.entries(all).map(([k, x]) => option("icon", k, tr(x.label), k === now.icon, badgeSign(k)));
+  return html`<div class="badge-editor"><p class="badge-now" data-emblem aria-hidden="true">${emblem(now)}</p><div>
+    <fieldset class="symbols"><legend>Icon</legend><div>${!isBadgeSign(now.icon) && option("icon", now.icon, now.icon, true, html`<span aria-hidden="true">${now.icon}</span>`)}${signs(BADGE_SIGNS)}</div>
+      <details${isBadgeSign(now.icon) && !Object.hasOwn(BADGE_SIGNS, now.icon) && raw(" open")}><summary>More icons</summary><div>${signs(SYMBOLS)}</div></details></fieldset>
+    <fieldset class="symbols"><legend>Shape</legend><div>${Object.entries(BADGE_SHAPES).map(([k, x]) => option("shape", k, tr(x.label), k === now.shape, html`<svg class="emblem ec-0" viewBox="0 0 48 48" data-at="${x.at.join(" ")}" aria-hidden="true"><path class="plate" d="${x.path}"/></svg>`))}</div></fieldset>
+    <fieldset class="symbols"><legend>Colour</legend><div>${BADGE_COLORS.map((x, i) => option("color", i, tr(x), i === now.color, html`<span class="dot ec-${i}" aria-hidden="true"></span>`))}</div></fieldset></div></div>`;
+};
 const badgeForm = (b: Row) => html`<form method="post" action="/admin/badges" class="panel form">${b.id && html`<input type="hidden" name="id" value="${b.id}"><h2>Change badge</h2>`}
-  ${field({ label: tr("Name"), name: "title", value: b.title, attrs: 'required maxlength="40"' })}${field({ label: tr("What it is for"), name: "description", value: b.description, attrs: 'maxlength="150"' })}${symbolPicker(b.icon ?? "medal")}
-  <div class="inline">${select(tr("Given"), "rule", [["", tr("By the team")], ...Object.entries(C.RULES).map(([k, r]): [string, string] => [k, tr`Automatically: ${tr(r.label)}`])], b.rule ?? "")}${field({ label: tr("From how many"), name: "amount", type: "number", value: b.amount || 1, attrs: 'min="1" max="1000000"' })}</div><button class="btn">Save badge</button></form>`;
+  ${field({ label: tr("Name"), name: "title", value: b.title, attrs: 'required maxlength="40"' })}${field({ label: tr("What it is for"), name: "description", value: b.description, attrs: 'maxlength="150"' })}${badgeEditor(b)}
+  <div class="inline">${select(tr("Given"), "rule", [["", tr("By the team")], ...Object.entries(C.RULES).map(([k, r]): [string, string] => [k, tr`Automatically: ${tr(r.label)}`])], b.rule ?? "")}${field({ label: tr("From how many"), name: "amount", type: "number", value: b.amount || 1, attrs: 'min="1" max="1000000"' })}</div><button class="btn">Save badge</button></form>${b.id ? ownSign(`/admin/badges/${b.id}/sign`, asset(`badge-${b.id}`)) : html`<p class="hint">You can add a picture of your own, such as a favicon, once the badge is saved: click its name in the list.</p>`}`;
 get("/admin/badges", (c) => {
   c.needAdmin();
   const list = db.all("SELECT b.*, (SELECT COUNT(*) FROM user_badges x WHERE x.badge_id = b.id) n FROM badges b ORDER BY b.rule, b.amount, b.id");
   const edit = list.find((b) => String(b.id) === c.q("edit"));
   return c.html(adminPage(c, tr("Badges"), html`<p>Badges appear on profiles. Automatic ones are given within a few minutes and stay.</p>
     ${edit ? badgeForm(edit) : adder(tr("New badge"), !list.length, badgeForm({}))}
-    ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Badge</th><th>Given</th><th>Members</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((b) => html`<tr><td class="with-icon">${symbol(b.icon)} <a href="?edit=${b.id}">${tr(b.title)}</a></td><td>${b.rule ? `${tr(C.RULES[b.rule].label)}: ${fmt(b.amount)}` : tr("By the team")}</td><td>${fmt(b.n)}</td>
+    ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Badge</th><th>Given</th><th>Members</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((b) => html`<tr><td><span class="who-cell">${badgeLook(b)}<a href="?edit=${b.id}">${tr(b.title)}</a></span></td><td>${b.rule ? `${tr(C.RULES[b.rule].label)}: ${fmt(b.amount)}` : tr("By the team")}</td><td>${fmt(b.n)}</td>
       <td><form method="post" action="/admin/badges/${b.id}/delete" data-confirm="Delete “${tr(b.title)}”? Everyone loses it."><button class="act bad">Delete<span class="sr"> ${tr(b.title)}</span></button></form></td></tr>`)}</tbody></table></div>`}
     <form method="post" action="/admin/ranks" class="panel form"><h2>Ranks</h2><div class="field"><label for="f-ranks">Number of posts and title, one per line</label><textarea id="f-ranks" name="ranks" rows="5" aria-describedby="h-ranks">${"\n"}${C.ranks().map((r) => `${r.posts} ${r.title}`).join("\n")}</textarea>
       <small id="h-ranks">For example: 100 Regular guest. Shown below the name of everyone who hasn't chosen a title. Leave empty for no ranks.</small></div><button class="btn">Save ranks</button></form>`));
 });
 post("/admin/badges", async (c) => {
   c.needAdmin();
-  const f = await c.form(), title = f.str("title", 40), icon = chosenSymbol(f.str("icon", 16), db.value("SELECT icon FROM badges WHERE id = ?", f.int("id")) ?? "") || "medal", rule = Object.hasOwn(C.RULES, f.str("rule")) ? f.str("rule") : "";
+  const f = await c.form(), title = f.str("title", 40), old = db.get("SELECT * FROM badges WHERE id = ?", f.int("id")), wish = f.str("icon", 16), icon = isBadgeSign(wish) || wish === old?.icon ? wish : old?.icon ?? "d-star", rule = Object.hasOwn(C.RULES, f.str("rule")) ? f.str("rule") : "";
   if (!title) throw new HttpError(422, "A badge needs a name.");
-  const v = [title, f.str("description", 150), icon, rule, rule ? Math.min(Math.max(1, f.int("amount")), 1e6) : 0] as const;
-  if (f.int("id")) db.run("UPDATE badges SET title = ?, description = ?, icon = ?, rule = ?, amount = ? WHERE id = ?", ...v, f.int("id"));
-  else db.run("INSERT INTO badges (title, description, icon, rule, amount) VALUES (?, ?, ?, ?, ?)", ...v);
+  const shape = Object.hasOwn(BADGE_SHAPES, f.str("shape")) ? f.str("shape") : old?.shape ?? "round", color = f.has("color") ? Math.min(Math.max(0, f.int("color")), BADGE_COLORS.length - 1) : old?.color ?? 0;
+  const v = [title, f.str("description", 150), icon, shape, color, rule, rule ? Math.min(Math.max(1, f.int("amount")), 1e6) : 0] as const;
+  if (f.int("id")) db.run("UPDATE badges SET title = ?, description = ?, icon = ?, shape = ?, color = ?, rule = ?, amount = ? WHERE id = ?", ...v, f.int("id"));
+  else db.run("INSERT INTO badges (title, description, icon, shape, color, rule, amount) VALUES (?, ?, ?, ?, ?, ?, ?)", ...v);
   return c.redirect("/admin/badges", tr`Badge “${title}” saved.`);
 });
-post("/admin/badges/:id/delete", (c) => { c.needAdmin(); db.run("DELETE FROM badges WHERE id = ?", c.id); return c.redirect("/admin/badges", "Badge deleted."); });
+const badgeOr404 = (c: Ctx) => { c.needAdmin(); const b = db.get("SELECT * FROM badges WHERE id = ?", c.id); if (!b) throw notFound(); return b; };
+post("/admin/badges/:id/sign", async (c) => await saveSign(c, `badge-${badgeOr404(c).id}`) ? c.json({ ok: true }) : c.json({ error: tr("This type of file doesn't work here.") }, 422));
+post("/admin/badges/:id/sign/remove", (c) => { const b = badgeOr404(c); db.run("DELETE FROM assets WHERE name = ?", `badge-${b.id}`); return c.redirect(`/admin/badges?edit=${b.id}`, "Removed."); });
+post("/admin/badges/:id/delete", (c) => { c.needAdmin(); db.run("DELETE FROM badges WHERE id = ?", c.id); db.run("DELETE FROM assets WHERE name = ?", `badge-${c.id}`); return c.redirect("/admin/badges", "Badge deleted."); });
 post("/admin/ranks", async (c) => {
   c.needAdmin();
   const rows = (await c.form()).text("ranks").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 50).map((l) => /^(\d{1,7})[\s:,-]+(.{1,40})$/.exec(l) ?? l);
@@ -296,7 +315,7 @@ post("/member/:id/badge", async (c) => {
 export function badgeView(c: Ctx, u: Row): Raw | false {
   const list = C.badgesOf(u.id), rest = c.access.team("badges") ? db.all("SELECT * FROM badges ORDER BY title").filter((b) => !list.some((x) => x.id === b.id)) : [];
   if (!list.length && !rest.length) return false;
-  return html`<section class="panel box"><h2>Badges</h2>${list.length > 0 && html`<ul class="badges">${list.map((b) => html`<li><span class="sign-f" aria-hidden="true">${symbol(b.icon)}</span><p><b>${tr(b.title)}</b><span>${b.reason || tr(b.description)}</span><small>${shortDate(b.created_at)}</small></p>
+  return html`<section class="panel box"><h2>Badges</h2>${list.length > 0 && html`<ul class="badges">${list.map((b) => html`<li>${badgeLook(b)}<p><b>${tr(b.title)}</b><span>${b.reason || tr(b.description)}</span><small>${shortDate(b.created_at)}</small></p>
       ${c.access.team("badges") && html`<form method="post" action="/member/${u.id}/badge"><input type="hidden" name="badge" value="${b.id}"><button class="act" name="action" value="remove">Remove<span class="sr"> ${tr(b.title)}</span></button></form>`}</li>`)}</ul>`}
     ${rest.length > 0 && html`<details class="give"><summary>Give a badge</summary><form method="post" action="/member/${u.id}/badge" class="panel form inline">${select(tr("Badge"), "badge", rest.map((b): [number, string] => [b.id, tr(b.title)]), "")}${field({ label: tr("Reason, public"), name: "reason", id: "f-badge-reason", attrs: 'maxlength="150"' })}<button class="btn">Give</button></form></details>`}</section>`;
 }

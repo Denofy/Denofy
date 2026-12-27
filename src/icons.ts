@@ -1,5 +1,5 @@
 /** One set of symbols for everything, from Lucide (https://lucide.dev, ISC License, see docs/licenses). */
-import { raw, type Raw } from "./html.ts";
+import { html, raw, type Raw } from "./html.ts";
 
 const UI: Record<string, string> = {
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
@@ -93,6 +93,48 @@ const svg = (path: string) => raw(`<svg class="icon" viewBox="0 0 24 24" aria-hi
 export const icon = (name: string): Raw => svg(UI[name]);
 /** A chosen symbol. Older forums may have an emoji instead. */
 export const symbol = (name: string): Raw | string => isSymbol(name) ? svg(SYMBOLS[name].path) : name;
+
+/** Signs for the team, drawn for this forum: solid shapes, because they are shown very small. Holes are cut out by the even-odd rule. */
+export const TEAM_SIGNS: Record<string, { label: string; path: string }> = {
+  crown: { label: "Crown", path: '<path d="M2.5 7 7.4 10.6 12 3.5l4.6 7.1L21.5 7l-2 10h-15zM4.5 18.8h15V21.5h-15z"/>' },
+  shield: { label: "Shield", path: '<path d="M12 1.8 20.5 5v6.3c0 5-3.5 8.9-8.5 11-5-2.1-8.5-6-8.5-11V5zM10.9 16.6l6.1-6.5-1.8-1.7-4.4 4.7-2.1-2.1L7 12.7z"/>' },
+  star: { label: "Star", path: '<path d="m12 1.8 3.1 6.7 7.2.8-5.4 4.9 1.5 7.2L12 17.8l-6.4 3.6 1.5-7.2L1.7 9.3l7.2-.8z"/>' },
+  gavel: { label: "Gavel", path: '<path d="M4 4.5h11v7H4zM8 11.5h3V24H8z" transform="rotate(-45 9.5 8)"/><path d="M3 19.5h9V22.5H3z"/>' },
+  talk: { label: "Conversation", path: '<path d="M4.5 3h15A2.5 2.5 0 0 1 22 5.5v9a2.5 2.5 0 0 1-2.5 2.5H12l-5.5 5V17h-2A2.5 2.5 0 0 1 2 14.5v-9A2.5 2.5 0 0 1 4.5 3zM6 8.5v3h3v-3zM10.5 8.5v3h3v-3zM15 8.5v3h3v-3z"/>' },
+  bolt: { label: "Lightning", path: '<path d="M14 1.5 4 13.5h6.3L9 22.5l11-12.8h-6.7z"/>' },
+  pen: { label: "Pen", path: '<path d="m2.5 21.5 1.5-6.5L13.5 5.5l5 5L9 20zM15 4l2-2 5 5-2 2z"/>' },
+  heart: { label: "Heart", path: '<path d="M12 21.5C6 17 2 13.3 2 8.6 2 5.4 4.4 3 7.4 3c1.9 0 3.6 1 4.6 2.6C13 4 14.7 3 16.6 3 19.6 3 22 5.4 22 8.6c0 4.7-4 8.4-10 12.9z"/>' },
+};
+export const teamSign = (name: string): Raw => raw(`<svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true">${TEAM_SIGNS[name].path}</svg>`);
+
+/** Signs for badges, drawn for this forum in the same way. "d-" tells them from the symbols above. */
+const drawn = (label: string, path: string) => ({ label, path });
+export const BADGE_SIGNS: Record<string, { label: string; path: string }> = {
+  "d-sprout": drawn("Sprout", '<path d="M11 13h2v9h-2zM11 14.5C5.5 14.5 2.5 11.5 2.5 6 8 6 11 9 11 14.5zM13 11c0-5 3-8 8.5-8 0 5.5-3 8-8.5 8z"/>'),
+  "d-talk": TEAM_SIGNS.talk, "d-star": TEAM_SIGNS.star, "d-heart": TEAM_SIGNS.heart, "d-pen": TEAM_SIGNS.pen, "d-bolt": TEAM_SIGNS.bolt, "d-crown": TEAM_SIGNS.crown, "d-shield": TEAM_SIGNS.shield,
+  "d-tool": drawn("Tool", '<path d="M9 1.3V6l3 1.8L15 6V1.3a5.7 5.7 0 0 1-1 10.5V21a2 2 0 0 1-4 0v-9.2A5.7 5.7 0 0 1 9 1.3z" transform="rotate(45 12 12)"/>'),
+  "d-cap": drawn("Graduation cap", '<path d="M12 4 .8 9.5 12 15l11.2-5.5z"/><path d="M5 13.3v4.2c2 2 4.5 3 7 3s5-1 7-3v-4.2L12 16.8zM21.3 11.5h1.6V18h-1.6z"/>'),
+  "d-cake": drawn("Cake", '<path d="M12 .8c1.7 1.7 1.7 3.7 0 3.9-1.7-.2-1.7-2.2 0-3.9zM11 5.5h2V9h-2zM5 10h14a2 2 0 0 1 2 2v2.3c-1.5 1.5-3 1.5-4.5 0-1.5 1.5-3 1.5-4.5 0-1.5 1.5-3 1.5-4.5 0-1.5 1.5-3 1.5-4.5 0V12a2 2 0 0 1 2-2zM3 17c1.5.9 3 .8 4.5-.2 1.5 1 3 1 4.5 0 1.5 1 3 1 4.5 0 1.5 1 3 1.1 4.5.2v5H3z"/>'),
+  "d-cup": drawn("Cup", '<path d="M6.5 2.5h11V9a5.5 5.5 0 0 1-11 0zM11 15h2v3h-2zM7 18.5h10v3H7z"/><path d="M5.2 4.5H1.5V6a5.5 5.5 0 0 0 5 5.5l-.7-2A3 3 0 0 1 3.5 6.5h1.7zM18.8 4.5h3.7V6a5.5 5.5 0 0 1-5 5.5l.7-2a3 3 0 0 0 2.3-3h-1.7z"/>'),
+  "d-flame": drawn("Flame", '<path d="M13 1.5c.5 4 5.5 6.5 5.5 13a6.5 6.5 0 0 1-13 .3C5.5 11.5 7 9.5 8.5 8c0 2 .5 3 1.5 3.5C10.5 8 10.5 5 13 1.5zM12 13.5c-1.5 1.4-2.3 2.4-2.3 3.9a2.3 2.3 0 0 0 4.6 0c0-1.5-.8-2.5-2.3-3.9z"/>'),
+  "d-gem": drawn("Gem", '<path d="M6 3h12l4.5 6L12 21.5 1.5 9zM8 10l4 7.5 4-7.5z"/>'),
+};
+/** What a badge looks like: a sign on a shape in a colour. `at` is the corner of the sign on the 48 by 48 plate, which is 24 wide. */
+export const BADGE_SHAPES: Record<string, { label: string; path: string; at: [number, number] }> = {
+  round: { label: "Round", at: [12, 12], path: "M24 2a22 22 0 1 0 0 44 22 22 0 0 0 0-44z" },
+  shield: { label: "Shield", at: [12, 10], path: "M24 2 43 8v14c0 11.5-7.5 19.5-19 24C12.5 41.5 5 33.5 5 22V8z" },
+  hexagon: { label: "Hexagon", at: [12, 12], path: "M24 1.5 43.5 12.7v22.6L24 46.5 4.5 35.3V12.7z" },
+  seal: { label: "Seal", at: [12, 12], path: "M24.0 1.5L29.0 5.2L35.2 4.5L37.8 10.2L43.5 12.8L42.8 19.0L46.5 24.0L42.8 29.0L43.5 35.2L37.8 37.8L35.2 43.5L29.0 42.8L24.0 46.5L19.0 42.8L12.8 43.5L10.2 37.8L4.5 35.3L5.2 29.0L1.5 24.0L5.2 19.0L4.5 12.7L10.2 10.2L12.7 4.5L19.0 5.2z" },
+  ribbon: { label: "Medal with ribbon", at: [12, 7], path: "M12 32 8 47l7-2.5L19.5 48 24 38l4.5 10 4.5-3.5 7 2.5-4-15zM24 1a18 18 0 1 0 0 36 18 18 0 0 0 0-36z" },
+};
+export const BADGE_COLORS = ["Green", "Blue", "Violet", "Red", "Teal", "Gold", "Silver", "Bronze"];
+export const isBadgeSign = (name: string) => Object.hasOwn(BADGE_SIGNS, name) || isSymbol(name);
+const badgeGlyph = (icon: string) => Object.hasOwn(BADGE_SIGNS, icon) ? { kind: "solid", path: BADGE_SIGNS[icon].path } : isSymbol(icon) ? { kind: "line", path: SYMBOLS[icon].path } : undefined;
+export const badgeSign = (name: string): Raw => { const g = badgeGlyph(name)!; return raw(`<svg class="icon ${g.kind}" viewBox="0 0 24 24" aria-hidden="true">${g.path}</svg>`); };
+export function emblem(b: { icon: string; shape: string; color: number }): Raw {
+  const s = BADGE_SHAPES[Object.hasOwn(BADGE_SHAPES, b.shape) ? b.shape : "round"], g = badgeGlyph(b.icon), [x, y] = s.at;
+  return html`<svg class="emblem ec-${b.color}" viewBox="0 0 48 48" aria-hidden="true"><path class="plate" d="${s.path}"/>${g ? raw(`<svg class="${g.kind}" x="${x}" y="${y}" width="24" height="24" viewBox="0 0 24 24">${g.path}</svg>`) : html`<text x="${x + 12}" y="${y + 19}" text-anchor="middle" font-size="19">${b.icon}</text>`}</svg>`;
+}
 
 /** Signs of other sites for links in the footer, from Simple Icons (CC0): name and hosts, then the path. */
 const SITES = [

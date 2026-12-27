@@ -216,9 +216,16 @@ export function memberTools(c: Ctx, u: Row): Raw {
     <form method="post" action="/member/${u.id}/note" class="panel form"><div class="field"><label for="f-note">New note</label><textarea id="f-note" name="text" rows="2" maxlength="2000" required></textarea></div><button class="btn quiet">Save note</button></form>
     <h3>Level</h3><p><b>${tr(LEVELS[level])}</b>${u.trust_fixed === null ? tr(", calculated from activity") : tr(", set by the team")}. ${u.trust_fixed === null && nextLevel(u)}</p>
     <form method="post" action="/member/${u.id}/level" class="panel form inline">${select(tr("Set level"), "level", [["", tr("Calculate from activity")], ...LEVELS.map((l, i): [number, string] => [i, tr(l)])], u.trust_fixed ?? "")}<button class="btn quiet">Save level</button></form>
+    ${u.signature && c.access.team("warn") && html`<h3>Signature</h3><p class="pre">${u.signature}</p><form method="post" action="/member/${u.id}/signature/remove" data-confirm="Remove the signature of ${u.username}?"><button class="btn quiet small">Remove signature</button></form>`}
     ${!!u.held && html`<p class="note">This address or connection was found in a spam database at sign-up. Posts are reviewed until a moderator approves one.</p>`}`;
 }
 const home = (u: Row) => url("member", u.id, u.username);
+post("/member/:id/signature/remove", (c) => {
+  const u = target(c, "warn");
+  db.run("UPDATE users SET signature = '' WHERE id = ?", u.id);
+  F.logAction(c.user!.id, "Signature removed", u.username, home(u));
+  return c.redirect(home(u), "Signature removed.");
+});
 post("/member/:id/note", async (c) => {
   const u = target(c, "notes"), text = (await c.form()).text("text").slice(0, 2000);
   if (!text) throw new HttpError(422, "Write a note first.");
