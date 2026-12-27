@@ -76,6 +76,12 @@ const defaults = {
   editMinutes: "0",
   /** Members can have a signature below their posts. */
   signatures: "1",
+  /** Members gain XP and levels, see levels.ts, and how much for what. */
+  levels: "1",
+  xpPost: "10",
+  xpTopic: "10",
+  xpReaction: "5",
+  xpSolution: "50",
   /** Besides images. */
   fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods, mp4, webm",
   linkPreviews: "1",

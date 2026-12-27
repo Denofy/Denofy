@@ -16,7 +16,8 @@ import { checkText, REFUSED } from "../rules.ts";
 import { BADGE_COLORS, BADGE_SHAPES, BADGE_SIGNS, SYMBOLS, badgeSign, emblem, isBadgeSign } from "../icons.ts";
 import { asset } from "../style.ts";
 import { ownSign, saveSign } from "./own-sign.ts";
-import { settings } from "../settings.ts";
+import { saveSettings, settings } from "../settings.ts";
+import { levelsOn, MAX_XP, XP } from "../levels.ts";
 import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { symbol } from "../icons.ts";
 import { avatar, field, layout, pager, problem, select, topicRows, userLink, when } from "../views/layout.ts";
@@ -279,7 +280,11 @@ get("/admin/badges", (c) => {
     ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Badge</th><th>Given</th><th>Members</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((b) => html`<tr><td><span class="who-cell">${badgeLook(b)}<a href="?edit=${b.id}">${tr(b.title)}</a></span></td><td>${b.rule ? `${tr(C.RULES[b.rule].label)}: ${fmt(b.amount)}` : tr("By the team")}</td><td>${fmt(b.n)}</td>
       <td><form method="post" action="/admin/badges/${b.id}/delete" data-confirm="Delete “${tr(b.title)}”? Everyone loses it."><button class="act bad">Delete<span class="sr"> ${tr(b.title)}</span></button></form></td></tr>`)}</tbody></table></div>`}
     <form method="post" action="/admin/ranks" class="panel form"><h2>Ranks</h2><div class="field"><label for="f-ranks">Number of posts and title, one per line</label><textarea id="f-ranks" name="ranks" rows="5" aria-describedby="h-ranks">${"\n"}${C.ranks().map((r) => `${r.posts} ${r.title}`).join("\n")}</textarea>
-      <small id="h-ranks">For example: 100 Regular guest. Shown below the name of everyone who hasn't chosen a title. Leave empty for no ranks.</small></div><button class="btn">Save ranks</button></form>`));
+      <small id="h-ranks">For example: 100 Regular guest. Shown below the name of everyone who hasn't chosen a title. Leave empty for no ranks.</small></div><button class="btn">Save ranks</button></form>
+    <form method="post" action="/admin/levels" class="panel form"><h2>Levels</h2><p>Members gain XP and rise in level. Both stand beside their posts, on their profile and on their card. Every level takes a little more than the one before.</p>
+      <label class="check"><input type="checkbox" name="levels"${levelsOn() && raw(" checked")}> Show levels and XP</label>
+      <div class="inline">${Object.entries(XP).map(([k, label]) => field({ label: tr(label), name: k, type: "number", value: settings()[k as keyof typeof XP], attrs: `min="0" max="${MAX_XP}" required` }))}</div>
+      <p class="hint">XP for each. Changes count for everything written so far, too, so levels can rise or fall.</p><button class="btn">Save levels</button></form>`));
 });
 post("/admin/badges", async (c) => {
   c.needAdmin();
@@ -302,6 +307,12 @@ post("/admin/ranks", async (c) => {
   if (wrong) throw new HttpError(422, tr`“${String(wrong).slice(0, 60)}” should be a number of posts and a title of up to 40 characters.`);
   db.tx(() => { db.run("DELETE FROM ranks"); for (const r of rows as RegExpExecArray[]) db.put("ranks", ["posts"], { posts: Number(r[1]), title: r[2].trim() }); });
   return c.redirect("/admin/badges", "Ranks saved.");
+});
+post("/admin/levels", async (c) => {
+  c.needAdmin();
+  const f = await c.form();
+  saveSettings({ levels: f.has("levels") ? "1" : "0", ...Object.fromEntries(Object.keys(XP).map((k) => [k, String(Math.min(Math.max(0, f.int(k)), MAX_XP))])) });
+  return c.redirect("/admin/badges", "Levels saved.");
 });
 post("/member/:id/badge", async (c) => {
   const me = c.needTeam("badges"), f = await c.form(), u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id), b = db.get("SELECT * FROM badges WHERE id = ?", f.int("badge"));

@@ -6,7 +6,7 @@
   "version": "4.0.0",
   "layout": "top",
   "header": "plain",
-  "posts": "flow",
+  "posts": "column",
   "corners": 12,
   "light": { "bg": "#ffffff", "panel": "#ffffff", "sunk": "#f6f7f9", "ink": "#14171f", "soft": "#5b6270", "line": "#e6e8ec", "accent": "#2b50cc", "wash": "#eef2ff", "btn": "#2f57dd", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#2b50cc", "bad": "#b3202c", "badwash": "#fdeef0", "bar": "#1b2b52" },
   "dark": { "bg": "#0f1115", "panel": "#14171d", "sunk": "#1a1e25", "ink": "#eceef2", "soft": "#9aa2b1", "line": "#262b34", "accent": "#9db4ff", "wash": "#1c2440", "btn": "#4467f5", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#9db4ff", "bad": "#ff9aa2", "badwash": "#371b20", "bar": "#131b30" },

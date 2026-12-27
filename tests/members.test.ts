@@ -20,7 +20,8 @@ const F = await import("../src/forum.ts");
 const C = await import("../src/community.ts");
 const N = await import("../src/names.ts");
 const { KINDS } = await import("../src/notices.ts");
-const { saveSettings } = await import("../src/settings.ts");
+const { saveSettings, settings } = await import("../src/settings.ts");
+const { levelAt, levelsOf } = await import("../src/levels.ts");
 const { exportUser } = await import("../src/privacy.ts");
 
 const PW = "a-long-test-password", MIN = 60_000, DAY = 86_400_000;
@@ -204,6 +205,8 @@ test("Profile details are only there for the chosen people, on every way in", as
       assert.equal(await shows(who), may.includes(n), `${choice} for ${n}`);
       if (!may.includes(n)) assert.equal((await who.get(`/cover/${id.Dora}`)).status, 404);
       assert.equal((await ways(who)).includes(`/cover/${id.Dora}`), may.includes(n), `cover, ${choice} for ${n}`);
+      const topic = (await who.get(`/topic/${db.value("SELECT MAX(id) FROM topics")}`)).text;
+      assert.deepEqual([/<img class="cover"/.test(topic), /<dt>Replies/.test(topic)], [may.includes(n), may.includes(n)], `beside the post, ${choice} for ${n}`);
     }
     assert.ok(key, "the key for the API");
     const r = await new Browser().send("GET", `/api/v1/members/${id.Dora}`, undefined, { authorization: `Bearer ${key}` });
@@ -212,6 +215,39 @@ test("Profile details are only there for the chosen people, on every way in", as
   await see("Dora", { see_profile: "everything'; DROP TABLE users" });
   assert.equal(user("Dora").see_profile, "nobody", "unknown choices change nothing");
   await see("Dora", {});
+});
+
+test("Levels: XP for posts, topics, reactions and solutions, a switch, and hidden with the profile", async () => {
+  assert.deepEqual([0, 99, 100, 299, 300, 600].map((xp) => levelAt(xp).level), [1, 1, 2, 2, 3, 4]); assert.deepEqual(levelAt(150), { level: 2, xp: 150, from: 100, next: 300 });
+  const xp = () => levelsOf([{ id: id.Dora, post_count: user("Dora").post_count }]).get(id.Dora)!.xp, before = xp();
+  const own = topicOf("Dora", "Level up"); assert.equal(xp(), before + 20, "a post and a topic");
+  const first = db.value("SELECT first_post_id FROM topics WHERE id = ?", own);
+  await b.Ben.post(`/post/${first}/react`, { type: "thanks" }); assert.equal(xp(), before + 25);
+  await b.Ben.post(`/post/${first}/react`, { type: "thanks" }); assert.equal(xp(), before + 20, "taken back");
+  const reply = async (topic: number) => { await b.Dora.post(`/topic/${topic}/reply`, { body: "Try it like this, that should do." }); return db.value("SELECT MAX(id) FROM posts WHERE user_id = ?", id.Dora) as number; };
+  const mine = await reply(own); await b.Dora.post(`/post/${mine}/solution`); assert.equal(xp(), before + 30, "solving one's own topic brings nothing");
+  const other = topicOf("Ben", "Who can help me"), help = await reply(other); assert.equal(xp(), before + 40);
+  await b.Ben.post(`/post/${help}/solution`); assert.equal(db.value("SELECT solution_id FROM topics WHERE id = ?", other), help); assert.equal(xp(), before + 90);
+  const ways = [`/topic/${other}`, `/member/${id.Dora}`, `/member/${id.Dora}/card`], bar = new RegExp(`<div class="level"[^>]*><b>Level ${levelAt(xp()).level}</b>`);
+  const shown = async (who: Browser) => Promise.all(ways.map(async (w) => bar.test((await who.get(w)).text)));
+  assert.deepEqual(await shown(guest), [true, true, true]);
+  await see("Dora", { see_profile: "nobody" }); assert.deepEqual((await shown(guest)).slice(1), [false, false]); assert.equal(((await guest.get(ways[0])).text.match(/class="level"/g) ?? []).length, 1, "only the one of Ben"); await see("Dora", {});
+  assert.equal((await b.Ben.post("/admin/levels", {})).status, 403);
+  const values = { xpPost: "10", xpTopic: "10", xpReaction: "5", xpSolution: "50" };
+  await b.Boss.post("/admin/levels", values);
+  for (const w of ways) assert.doesNotMatch((await guest.get(w)).text, /class="level"/, `off on ${w}`);
+  await b.Boss.post("/admin/levels", { ...values, levels: "on", xpPost: "0", xpTopic: "99999", xpReaction: "-4" });
+  assert.deepEqual([settings().xpPost, settings().xpTopic, settings().xpReaction], ["0", "1000", "0"]);
+  await b.Boss.post("/admin/levels", { ...values, levels: "on" }); assert.equal(xp(), before + 90);
+});
+
+test("Beside a post stand the posts, replies and first day of its author", async () => {
+  const topic = topicOf("Dora", "Numbers at the side");
+  await b.Dora.post(`/topic/${topic}/reply`, { body: "One reply of my own." });
+  const count = (sql: string) => db.value(`SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND p.deleted_at IS NULL AND t.deleted_at IS NULL${sql}`, id.Dora);
+  const page = (await guest.get(`/topic/${topic}`)).text, replies = count(" AND p.id <> t.first_post_id");
+  assert.ok(replies > 0);
+  assert.match(page, new RegExp(`<dl class="ustats"><div><dt>Posts</dt><dd>${count("")}</dd></div><div><dt>Replies</dt><dd>${replies}</dd></div><div><dt>Joined</dt>`));
 });
 
 test("The profile lists the latest posts as plain text, with forum, reactions and what else there is", async () => {
