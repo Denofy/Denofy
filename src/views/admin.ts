@@ -9,7 +9,7 @@ import { isSymbol, symbol } from "../icons.ts";
 /** One group is open: the one with this page. The others fold out, also without the script. */
 const sections = (c: Ctx) => {
   const now = entryAt(c.path);
-  return html`${menu().map((g) => { const pages = g.pages.filter((p) => !p.under && c.access.mayAdmin(areasFor(g, p))), here = pages.some((p) => p === now); return pages.length > 0 && html`<details class="group${here ? " now" : ""}"${here && raw(" open")}><summary>${(isSymbol(g.icon) ? symbol(g.icon) : icon(g.icon))}${tr(g.label)}</summary><ul>${pages.map((p) =>
+  return html`${menu().map((g) => { const pages = g.pages.filter((p) => !p.under && c.access.mayAdmin(areasFor(g, p))), here = pages.some((p) => p === now); return pages.length > 0 && html`<details class="group in-${g.icon}${here ? " now" : ""}"${here && raw(" open")}><summary>${(isSymbol(g.icon) ? symbol(g.icon) : icon(g.icon))}${tr(g.label)}</summary><ul>${pages.map((p) =>
     html`<li><a href="${p.href}"${p === now && raw(' aria-current="page"')}>${tr(p.label)}</a></li>`)}</ul></details>`; })}`;
 };
 

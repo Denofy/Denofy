@@ -243,6 +243,13 @@ export const select = (label: string, name: string, options: [string | number, s
   <label for="f-${name}">${label}</label><select id="f-${name}" name="${name}">${options.map(([v, l]) =>
     html`<option value="${v}"${String(v) === String(value) && raw(" selected")}>${l}</option>`)}</select></div>`;
 
+/** A few short answers stand side by side, so that all of them can be seen. Longer ones, also in another language, become a list. */
+export const choice = (label: string, name: string, options: [string, string][], value: unknown): Raw => {
+  if (options.length > 3 || options.some(([, l]) => l.length > 32) || options.reduce((n, [, l]) => n + l.length, 0) > 56 || !options.some(([v]) => v === String(value))) return select(label, name, options, value);
+  return html`<div class="field"><label for="f-${name}">${label}</label><span class="seg choice" role="radiogroup" aria-label="${label}">${options.map(([v, l]) => { const on = v === String(value);
+    return html`<label><input type="radio" name="${name}" value="${v}"${on && html` id="f-${name}" checked`}><span>${l}</span></label>`; })}</span></div>`;
+};
+
 /** The pages of one's own settings belong together: the same heading and tabs on all of them. */
 export const accountHead = (c: Ctx): Raw => html`<h1>Settings</h1><nav class="tabs" aria-label="Your settings">${([["/account", "Profile"], ["/account/security", "Security"], ["/account/notifications", "Notifications"], ["/account/privacy", "Privacy"], ["/account/name", "Name"], ["/account/keys", "API keys"]] as const).map(([href, label]) => html`<a href="${href}"${c.path === href && raw(' aria-current="page"')}>${tr(label)}</a>`)}</nav>`;
 

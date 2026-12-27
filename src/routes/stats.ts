@@ -27,10 +27,17 @@ const long = (ms: number | null) => ms === null ? "–" : ms < HOUR ? plural(Mat
 const span = (e: number[], i: number) => e[i + 1] - e[i] < 2 * DAY ? shortDate(e[i]) : `${shortDate(e[i])} – ${shortDate(new Date(e[i + 1]).setHours(-12))}`;
 /** One row of bars. The numbers are in the table below, too. */
 export function bars(title: string, e: number[], list: number[], head: string, note = ""): Raw {
-  const max = Math.max(1, ...list), n = list.length;
+  const max = Math.max(1, ...list), n = list.length, round = (n / 15).toFixed(1); // the drawing is stretched, so that corners look the same with few and many bars
   return html`<figure class="panel chart" data-chart><figcaption><h3>${title}</h3><p><b>${head}</b> <span data-readout>${note}</span></p></figcaption>
-    <svg viewBox="0 0 ${n * 10} 100" preserveAspectRatio="none" aria-hidden="true">${list.map((v, i) => { const h = v ? Math.max(2, v / max * 100) : 0; return html`<g data-tip="${span(e, i)}: ${fmt(v)}"><rect class="hit" x="${i * 10}" y="0" width="10" height="100"/><rect x="${i * 10 + 1}" y="${(100 - h).toFixed(1)}" width="8" height="${h.toFixed(1)}"/></g>`; })}</svg>
+    <svg viewBox="0 0 ${n * 10} 100" preserveAspectRatio="none" aria-hidden="true">${list.map((v, i) => { const h = v ? Math.max(2, v / max * 100) : 0; return html`<g data-tip="${span(e, i)}: ${fmt(v)}"><rect class="hit" x="${i * 10}" y="0" width="10" height="100"/><rect x="${i * 10 + 1}" y="${(100 - h).toFixed(1)}" width="8" height="${h.toFixed(1)}" rx="${round}" ry="${Math.min(3, h / 2).toFixed(1)}"/></g>`; })}</svg>
     <p class="axis" aria-hidden="true"><span>${shortDate(e[0])}</span><span>${tr`Highest: ${fmt(Math.max(0, ...list))}`}</span><span>${tr("today")}</span></p></figure>`;
+}
+/** The way of a number in the last weeks, as a soft line without scale. The exact numbers are in the statistics. */
+function trend(list: number[]): Raw | false {
+  if (!list.some(Boolean)) return false;
+  const max = Math.max(...list), step = 100 / Math.max(1, list.length - 1), at = list.map((v, i) => [i * step, 30 - v / max * 26]), n = (x: number) => x.toFixed(1);
+  const line = at.map(([x, y], i) => i ? `C${n(x - step / 2)} ${n(at[i - 1][1])} ${n(x - step / 2)} ${n(y)} ${n(x)} ${n(y)}` : `M${n(x)} ${n(y)}`).join("");
+  return html`<svg class="trend" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="below" d="${line}V32H0Z"/><path d="${line}"/></svg>`;
 }
 export const change = (now: number, before: number): string => !before ? "" : now === before ? tr("as many as before") : now > before ? tr`${Math.round((now - before) / before * 100)} % more than before` : tr`${Math.round((before - now) / before * 100)} % fewer than before`;
 
@@ -60,11 +67,11 @@ get("/admin", (c: Ctx) => {
   if (c.user && !c.access.paused && c.access.areas.size && !c.access.areas.has("general")) return c.redirect(menu().flatMap((g) => g.pages.filter((p) => c.access.mayAdmin(areasFor(g, p))))[0].href);
   c.needAdmin();
   const s = settings(), st = stats("30"), week = Date.now() - 7 * DAY, one = (sql: string, ...args: (string | number)[]): number => db.value(sql, ...args);
-  const cards: [string, number, string, string][] = [
-    [tr("Members"), one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "people"],
-    [tr("Topics"), one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "forums"],
-    [tr("Posts"), one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "replies"],
-    [tr("Online now"), one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - 10 * MIN), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - DAY))} members in 24 hours`, "news"]];
+  const cards: [string, number, string, string, number[]][] = [
+    [tr("Members"), one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "people", st.members],
+    [tr("Topics"), one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "forums", st.topics],
+    [tr("Posts"), one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "replies", st.posts],
+    [tr("Online now"), one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - 10 * MIN), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - DAY))} members in 24 hours`, "news", st.active]];
   const cases = openCases(c.access), queue = mailEnabled ? one("SELECT COUNT(*) FROM mail_queue") : 0;
   const todo: [string, string, boolean][] = ([
     [s.guide === "open", "/admin/start", tr("Continue with the first steps"), false],
@@ -75,16 +82,16 @@ get("/admin", (c: Ctx) => {
   ] as [boolean, string, string, boolean][]).filter((x) => x[0]).map(([, href, text, bad]) => [href, text, bad]);
   const doors = ([["/admin/forums/new?type=forum", tr("New forum"), "chat"], ["/admin/announcements", tr("Announcements"), "megaphone"], ["/admin/members", tr("Find a member"), "help"], ["/admin/style", tr("Change the look"), "palette"], ["/admin/settings", tr("All settings"), "wrench"]] as [string, string, string][])
     .filter(([href]) => c.access.mayAdmin(areasAt(href.split("?")[0]) as Area[]));
-  const fresh = db.all("SELECT u.id, u.username, u.avatar_at, u.created_at, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL ORDER BY u.id DESC LIMIT 5");
-  const log = db.all("SELECT l.action, l.target, l.link, l.created_at, u.id user_id, u.username FROM mod_log l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 6");
+  const fresh = db.all("SELECT u.id, u.username, u.avatar_at, u.created_at, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL ORDER BY u.id DESC LIMIT 4");
+  const log = db.all("SELECT l.action, l.target, l.link, l.created_at, u.id user_id, u.username FROM mod_log l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 5");
   return c.html(adminPage(c, "Overview", html`
-    <ul class="kpis">${cards.map(([l, n, more, sign]) => html`<li class="panel"><p><span>${icon(sign)}${l}</span><b>${fmt(n)}</b><small>${more}</small></p></li>`)}</ul>
-    ${doors.length > 0 && html`<nav class="doorway" aria-label="Often needed">${doors.map(([href, label, sign]) => html`<a href="${href}">${symbol(sign)}${label}</a>`)}</nav>`}
-    <section class="panel box todo"><h2>Waiting for you</h2>${todo.length ? html`<ul>${todo.map(([href, text, bad]) => html`<li${bad && raw(' class="bad"')}><a href="${href}">${text}</a></li>`)}</ul>` : html`<p class="hint">Nothing. Everything is taken care of.</p>`}</section>
-    <div class="charts">${bars(tr("Posts"), st.edges, st.posts, fmt(sum(st.posts)), change(sum(st.posts), st.before.posts))}${bars(tr("New members"), st.edges, st.members, fmt(sum(st.members)), change(sum(st.members), st.before.members))}</div>
+    <ul class="kpis">${cards.map(([l, n, more, sign, way]) => html`<li class="panel"><p><span>${icon(sign)}${l}</span><b data-roll>${fmt(n)}</b><small>${more}</small></p>${trend(way)}</li>`)}</ul>
+    <div class="duo"><section class="panel box todo"><h2>Waiting for you</h2>${todo.length ? html`<ul>${todo.map(([href, text, bad]) => html`<li${bad && raw(' class="bad"')}><a href="${href}">${text}</a></li>`)}</ul>` : html`<p class="hint done">${icon("check")}<span>Nothing. Everything is taken care of.</span></p>`}</section>
+      ${doors.length > 0 && html`<nav class="panel box" aria-labelledby="often"><h2 id="often">Often needed</h2><div class="doorway">${doors.map(([href, label, sign]) => html`<a href="${href}">${symbol(sign)}${label}</a>`)}</div></nav>`}</div>
+    <div class="duo wide">${bars(tr("Posts"), st.edges, st.posts, fmt(sum(st.posts)), change(sum(st.posts), st.before.posts))}
+      <section class="panel box"><h2>Newest members</h2><ul class="brief">${fresh.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span>${tr(u.group_name)}, ${when(u.created_at)}</span></p></li>`)}</ul></section></div>
     <p class="more-link"><a href="/admin/stats">All statistics</a></p>
-    <div class="duo"><section class="panel box"><h2>Newest members</h2><ul class="brief">${fresh.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span>${tr(u.group_name)}, ${when(u.created_at)}</span></p></li>`)}</ul></section>
-      <section class="panel box"><h2>Latest actions of the team</h2>${log.length ? html`<ul class="brief plainlist">${log.map((l) => html`<li><p><b>${l.username}</b>: ${logged(l.action)} ${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}<span>${when(l.created_at)}</span></p></li>`)}</ul>` : html`<p class="hint">Nothing yet.</p>`}</section></div>
+    ${log.length > 0 && html`<section class="panel box"><h2>Latest actions of the team</h2><ul class="brief plainlist">${log.map((l) => html`<li><p><b>${l.username}</b>: ${logged(l.action)} ${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}<span>${when(l.created_at)}</span></p></li>`)}</ul></section>`}
     <p class="hint">Denofy ${VERSION}</p>`));
 });
 
