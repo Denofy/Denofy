@@ -922,10 +922,10 @@ if (document.querySelector("[data-updating]")) {
   for (const type of ["pointerover", "focusin"]) document.addEventListener(type, first);
 }
 
-// Forums in the administration can be dragged to another place among their neighbours. The arrows do the same without a mouse.
+// Forums and widgets in the administration can be dragged to another place among their neighbours. The arrows do the same without a mouse.
 for (const li of $$(".tree li[data-node]")) liftable(li, (to) => {
   const form = document.createElement("form");
-  form.method = "post"; form.action = `/admin/forums/${li.dataset.node}/move`;
+  form.method = "post"; form.action = `${li.closest("[data-move]")?.dataset.move ?? "/admin/forums"}/${li.dataset.node}/move`;
   form.append(Object.assign(document.createElement("input"), { type: "hidden", name: "place", value: to })); document.body.append(form); form.submit();
 });
 

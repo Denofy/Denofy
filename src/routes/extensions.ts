@@ -27,13 +27,14 @@ post("/admin/extensions/:name", async (c) => {
   return c.redirect(on && settingsOf(id) ? `/admin/extensions/${id}` : "/admin/extensions", on ? "The extension is on." : "The extension is off.");
 });
 
-const input = (c: Ctx, s: Setting, value: string): Raw => {
+/** The field for one setting, also for widgets. */
+export const settingInput = (c: Ctx, s: Setting, value: string): Raw => {
   const hint = s.hint && tr(s.hint), label = tr(s.label), name = `s-${s.name}`;
   const under = hint && html`<small id="h-${name}">${hint}</small>`;
   if (s.type === "yesno") return html`<div class="field"><label><input type="checkbox" name="${name}" value="1"${value === "1" && raw(" checked")}> ${label}</label>${under}</div>`;
   if (s.type === "long") return html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="8" maxlength="${s.max ?? 20_000}"${hint && html` aria-describedby="h-${name}"`}>${"\n"}${value}</textarea>${under}</div>`;
   if (s.type === "choice") return html`${select(label, name, trPairs(s.choices ?? []), value)}${hint && html`<p class="hint">${hint}</p>`}`;
-  if (s.type === "forum") return html`${select(label, name, [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [number, string] => [n.id, n.title])], value)}${hint && html`<p class="hint">${hint}</p>`}`;
+  if (s.type === "forum") return html`${select(label, name, [["0", tr(s.none ?? "None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [number, string] => [n.id, n.title])], value)}${hint && html`<p class="hint">${hint}</p>`}`;
   return field({ label, name, value, hint: hint || undefined, type: s.type === "number" ? "number" : "text", attrs: s.type === "number" ? `min="${Number(s.min ?? 0)}" max="${Number(s.max ?? 1_000_000)}" step="any"` : `maxlength="${Number(s.max ?? 300)}"` });
 };
 const known = (c: Ctx) => { const x = settingsOf(c.params.name); if (!x) throw notFound(); return x; };
@@ -41,7 +42,7 @@ get("/admin/extensions/:name", (c) => {
   c.needAdmin();
   const { list, value } = known(c), m = manifest(c.params.name);
   return c.html(adminPage(c, "Extensions", html`<h2>${tr(m.name)}</h2><p>${tr(m.description)}</p>
-    <form method="post" action="/admin/extensions/${c.params.name}/settings" class="panel form">${list.map((s) => input(c, s, value(s.name)))}<button class="btn">Save settings</button></form><p class="up-link"><a href="/admin/extensions">All extensions</a></p>`));
+    <form method="post" action="/admin/extensions/${c.params.name}/settings" class="panel form">${list.map((s) => settingInput(c, s, value(s.name)))}<button class="btn">Save settings</button></form><p class="up-link"><a href="/admin/extensions">All extensions</a></p>`));
 });
 post("/admin/extensions/:name/settings", async (c) => {
   const me = c.needAdmin(), { list } = known(c), f = await c.form();

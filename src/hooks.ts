@@ -24,6 +24,25 @@ export interface Slots {
   "post.author": { post: Row; topic: Row }; "post.bottom": { post: Row; topic: Row };
   "member.bottom": { member: Row };
 }
+/** One question to administrators. The forum builds the form by itself. */
+export interface Setting {
+  name: string; label: string; type?: "text" | "long" | "number" | "yesno" | "choice" | "forum";
+  value?: string; hint?: string; choices?: [value: string, label: string][]; min?: number; max?: number;
+  /** What it is called if no forum is chosen. */
+  none?: string;
+}
+/** A kind of widget. The forum draws the box and the heading around what `show` returns. */
+export interface WidgetType {
+  label: string; description?: string; settings: Setting[];
+  /** Nothing to show = the widget stays hidden. `others` are the kinds of all widgets on the page. */
+  show: (c: Ctx, option: (name: string) => string, others: string[]) => Raw | undefined | false | "";
+  /** Where “Show all” leads. */
+  more?: string;
+  /** The usual heading, if it isn't the label. */
+  heading?: (option: (name: string) => string) => string;
+  /** Why the answers can't be saved. */
+  problem?: (option: (name: string) => string) => string;
+}
 export type Undo = () => void;
 type Handler<K extends keyof Events> = (data: Events[K]) => void | Promise<void>;
 type Block<K extends keyof Slots> = (c: Ctx, data: Slots[K]) => Raw | undefined | false | "";
@@ -36,6 +55,13 @@ const filters: ((text: string) => string)[] = [];
 const checks: ((text: string, user: Row) => string | undefined | false)[] = [];
 const jobs: Job[] = [];
 export const navLinks: Link[] = [];
+/** Kinds of widgets from extensions. */
+export const widgetTypes = new Map<string, WidgetType>();
+export function addWidget(id: string, type: WidgetType): Undo {
+  if (widgetTypes.has(id)) throw new Error(`There is already a widget ${id}.`);
+  widgetTypes.set(id, type);
+  return () => void widgetTypes.delete(id);
+}
 /** Addresses of style sheets and scripts that every page loads. */
 export const styles: string[] = [];
 export const scripts: string[] = [];

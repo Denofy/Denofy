@@ -39,7 +39,8 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Merge posts** by the same author, mark a reply as the **official answer**, and publish replies later
 - **Report** private messages and events. The team sees only the reported message. **Leave** a conversation
 - **Reactions** of your own, and **polls** in which votes can be changed, names are visible or results wait
-- **First page:** categories fold up, and you choose what stands beside the forums. Light and dark for everybody at the bottom of the page, the width of the pages under **Admin → Style**, and a list of members to sort
+- **Widgets:** boxes beside or below the overview, forums and topics, for example latest posts, highlights, a text of your own or links, for everybody or only some groups. Extensions can bring more kinds. What stood beside the forums stays: **Admin → Widgets**
+- **First page:** categories fold up. Light and dark for everybody at the bottom of the page, the width of the pages under **Admin → Style**, and a list of members to sort
 - **Announcements** for certain groups, pages and times, in four looks
 - **Texts of the interface** can be changed one by one, in every language
 - **Notifications** of new members: you choose what is on from the start
