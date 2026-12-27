@@ -22,6 +22,7 @@ const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
 const E = await import("../src/extension.ts");
 const W = await import("../src/widgets.ts");
+const { Access } = await import("../src/access.ts");
 const { saveSettings } = await import("../src/settings.ts");
 const { url } = await import("../src/util.ts");
 
@@ -88,12 +89,39 @@ test("Widgets appear on the chosen pages, beside or below the content", async ()
 
 test("Nobody sees through a widget what they may not read", async () => {
   clear();
-  for (const type of ["latest", "topics", "highlights"]) await add(type);
+  for (const type of ["latest", "topics", "trending", "highlights"]) await add(type);
   const hidden = await add("latest", { "s-forum": String(secret), title: "Behind the door" });
   assert.match(await side(guest), /Shelf/);
   for (const b of [guest, anna]) assert.doesNotMatch(await side(b), /Hidden plans|Behind the door/);
   assert.match(await side(admin), /Behind the door[\s\S]*Hidden plans/);
   assert.equal(W.byId(hidden)!.values.count, "6");
+});
+
+test("Trending topics count people, and fresh ones more", () => {
+  const boss = uid("Boss"), ann = uid("Anna"), guests = new Access(null), DAY = 86400_000, now = Date.now();
+  const row = (id: number) => db.get("SELECT * FROM topics WHERE id = ?", id)!;
+  const made = (title: string, days: number[], who = [ann, boss]) => {
+    const id = F.createTopic(open, ann, title, "First");
+    days.slice(1).forEach((_, i) => F.createReply(row(id), who[(i + 1) % who.length], `Reply ${i}`));
+    db.all("SELECT id FROM posts WHERE topic_id = ? ORDER BY id", id).forEach((p, i) => db.run("UPDATE posts SET created_at = ? WHERE id = ?", now - days[i] * DAY, p.id));
+    return id;
+  };
+  const list = (days = 7, where = `t.forum_id = ${open}`) => F.trending(guests, `${F.wantedTopics(guests)} AND ${where}`, days, 10).map((t) => [t.title, t.people]);
+  made("Older talk", [5, 5]); made("Fresh talk", [1, 1]); made("Only me", [1, 1, 1, 1], [ann]); made("Long ago", [20, 20]);
+  assert.deepEqual(list(), [["Fresh talk", 2], ["Older talk", 2]]);
+  assert.deepEqual(list(30).map(([t]) => t), ["Fresh talk", "Older talk", "Long ago"]);
+  // A reaction counts as well, but the same person not twice
+  const mine = db.get("SELECT p.*, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE t.title = 'Only me' LIMIT 1")!;
+  F.react(mine, boss, "like"); assert.deepEqual(list()[0], ["Only me", 2]);
+  F.createReply(row(mine.topic_id), boss, "Me too"); assert.deepEqual(list()[0], ["Only me", 2]);
+  F.createReply(row(F.createTopic(secret, boss, "Hidden trend", "Psst")), ann, "Yes");
+  assert.ok(!list(7, "1 = 1").some(([t]) => t === "Hidden trend"));
+});
+
+test("Trending topics as a widget", async () => {
+  clear(); await add("trending", { "s-forum": String(open) });
+  assert.match(await side(guest), /Trending topics[\s\S]*Only me[\s\S]*2 people/);
+  assert.doesNotMatch(await side(admin), /Hidden trend/);
 });
 
 test("New members are only shown once they are welcome", async () => {

@@ -679,6 +679,19 @@ export function highlights(a: Access, days: number, limit: number): Row[] {
   const list = new Map(topicList(a, `t.id IN ${idList(top.map((t) => t.id))}`, "t.id", limit).map((t) => [t.id, t]));
   return top.map((t) => list.get(t.id)!);
 }
+/** Where most is going on right now. Everyone who wrote or reacted counts once per topic, with the last thing they did: the fresher, the more. Topics of a single person don't trend. */
+export function trending(a: Access, where: string, days: number, limit: number): Row[] {
+  const since = Math.trunc(Date.now() - days * 86400_000);
+  const top = db.all(
+    `SELECT id, COUNT(*) people FROM (
+       SELECT id, who, MAX(at) last FROM (
+         SELECT p.topic_id id, p.user_id who, p.created_at at FROM posts p WHERE p.created_at > ${since} AND p.deleted_at IS NULL AND p.pending = 0
+         UNION ALL SELECT p.topic_id, r.user_id, r.created_at FROM reactions r JOIN posts p ON p.id = r.post_id WHERE r.created_at > ${since} AND p.deleted_at IS NULL AND p.pending = 0) x
+       GROUP BY id, who) y
+     WHERE id IN (SELECT t.id FROM topics t WHERE ${where}) GROUP BY id HAVING COUNT(*) > 1 ORDER BY SUM(last - ${since}) DESC, id DESC LIMIT ?`, limit);
+  const list = new Map(topicList(a, `t.id IN ${idList(top.map((t) => t.id))}`, "t.id", limit).map((t) => [t.id, t]));
+  return top.map((t) => ({ ...list.get(t.id)!, people: Number(t.people) }));
+}
 /** First topics of new members that nobody has answered. */
 export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.moderated)} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0
   AND t.created_at BETWEEN ${Date.now() - 14 * 86400_000} AND ${Date.now() - 12 * 3600_000}
