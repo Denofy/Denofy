@@ -74,7 +74,7 @@ test("No page has a text that can't be translated", async () => {
   await anna.post(`/post/${post}/bookmark`, { note: "zzNote", remind: "keep" }); await anna.post(`/post/${post}/react`, { type: "thanks" });
   await anna.post("/messages/new", { to: "zzBen", title: "zzSubject", body: "zzBody" });
   await admin.post(`/member/${uid("zzBen")}/warn`, { type: "1", reason: "zzReason" });
-  await admin.post("/admin/warnings", {}); await admin.post("/admin/pages/rules", { body: "zzRules" }); await admin.post("/admin/pages/privacy", { body: "zzPrivacy" });
+  await admin.post("/admin/warnings", {}); await admin.post("/admin/pages/rules", { body: "zzRules" }); await admin.post("/admin/pages/privacy", { body: "zzPrivacy" }); await admin.post("/admin/pages/terms", { body: "zzTerms", again: "on" }); await ben.get("/agree");
   C.alert(uid("zzAnna"), () => I.tr`You are now in the group “${"zz"}”`, "/groups");
   await guest.post("/contact", { name: "zzGuest", email: "zz@mail.example", text: "zzText zzText" });
   assert.ok(M && post);

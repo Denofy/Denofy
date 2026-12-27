@@ -64,8 +64,10 @@ const defaults = {
   /** Asked at sign-up when set. Several answers are separated by commas. */
   signupQuestion: "",
   signupAnswer: "",
-  /** Members who agreed to the rules before this time have to agree again. 0 = nobody. */
+  /** Members who agreed to these pages before this time have to agree again. 0 = nobody. */
+  termsSince: "0",
   rulesSince: "0",
+  privacySince: "0",
   /** Let search engines list public topics. */
   indexing: "1",
   /** Ask programs that collect text for AI training to stay away, and refuse the known ones. */
@@ -144,6 +146,11 @@ const defaults = {
 /** The language of a member, or of the forum if they haven't chosen one. */
 export const languageOf = (u?: Row) => u?.language || settings().language;
 export type Settings = typeof defaults;
+/** The pages members agree to, see pages.ts. */
+export const AGREED = ["terms", "rules", "privacy"] as const;
+export type Agreed = (typeof AGREED)[number];
+/** The last change of one of them that everybody has to agree to. */
+export const agreeSince = () => { const s = settings(); return Math.max(...AGREED.map((p) => Number(s[`${p}Since`]))); };
 
 export function settings(): Settings {
   const stored = Object.fromEntries(db.all("SELECT key, value FROM settings").map((r) => [r.key, r.value]));

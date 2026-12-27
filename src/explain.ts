@@ -18,7 +18,7 @@ function words(r: Reason, forumId: number): { yes?: boolean; text: Raw } | undef
   if (r.code === "admin") return { yes: true, text: html`Full administrators can always do everything.` };
   if (r.code === "guest") return { yes: false, text: html`Visitors who aren't logged in can only read.` };
   if (r.code === "confirm") return { yes: false, text: html`The email address isn't confirmed yet, and the settings ask for that before writing.` };
-  if (r.code === "agree") return { yes: false, text: html`The rules have changed, and this member hasn't agreed to them yet.` };
+  if (r.code === "agree") return { yes: false, text: html`Terms, rules or privacy policy have changed, and this member hasn't agreed yet.` };
   if (r.code === "hidden") return { yes: false, text: html`The forum lies in <a href="/admin/forums/${r.node!.id}">${r.node!.title}</a>, which this member can't read.` };
   if (r.code !== "group") return { yes: false, text: html`This forum doesn't exist.` };
   if (!r.group && r.from === "nothing") return undefined;

@@ -86,7 +86,7 @@ get("/sitemap/:id", (c) => {
   listed();
   const a = guest();
   const rows = c.id === 0
-    ? [entry("/"), ...a.forums().filter((id) => a.seesAll(id)).map((id) => a.nodes.get(id)!).map((n) => entry(url("forum", n.id, n.title))), ...["rules", "privacy", "imprint"].filter((p) => published().has(p)).map((p) => entry(`/${p}`)), entry("/contact"),
+    ? [entry("/"), ...a.forums().filter((id) => a.seesAll(id)).map((id) => a.nodes.get(id)!).map((n) => entry(url("forum", n.id, n.title))), ...["terms", "rules", "privacy", "imprint"].filter((p) => published().has(p)).map((p) => entry(`/${p}`)), entry("/contact"),
       ...(front(a) ? [entry("/forums")] : []), ...allPages().filter((p) => p.live && p.id !== front(a)?.id && maySeePage(a, p)).map((p) => entry(pageHref(p), p.updated_at))]
     : db.all(`SELECT id, title, last_post_at ${topicsIn()} ORDER BY id LIMIT ? OFFSET ?`, PER_FILE, (c.id - 1) * PER_FILE).map((t) => entry(url("topic", t.id, t.title), t.last_post_at));
   if (!rows.length) throw notFound();
