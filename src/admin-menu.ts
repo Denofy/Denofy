@@ -60,7 +60,7 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/fields", label: "Profile fields" },
     { href: "/admin/notices", label: "Notifications" },
     { href: "/admin/mailings", label: "Messages", area: FULL },
-    { href: "/admin/badges", label: "Badges", also: ["/admin/ranks"] },
+    { href: "/admin/badges", label: "Badges", also: ["/admin/ranks", "/admin/levels"] },
   ] },
   { area: "moderation", label: "Moderation", icon: "shield", pages: [
     { href: "/admin/warnings", label: "Warnings" },

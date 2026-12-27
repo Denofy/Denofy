@@ -23,7 +23,7 @@ import { memberTools, teamBox, workloadView } from "./tools.ts";
 import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import * as W from "../who.ts";
-import { coverView, formerly, reactionsOf, solutionsOf } from "./members.ts";
+import { coverView, formerly, levelFor, reactionsOf, solutionsOf } from "./members.ts";
 import { plain, shorten } from "../seo.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
@@ -64,7 +64,7 @@ get("/member/:id", (c) => {
     u.bio && all && html`<section class="panel box"><h2>About me</h2><div class="prose">${raw(F.render(u.bio).html)}</div></section>`,
     values.length > 0 && html`<section class="panel box"><h2>Profile</h2><dl class="facts">${values.map((f) => html`<div><dt>${f.title}</dt><dd>${fieldValue(f)}</dd></div>`)}</dl></section>`,
     all && badgeView(c, u),
-    mine && !u.is_staff && html`<section class="panel box"><h2>Your level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`,
+    mine && !u.is_staff && html`<section class="panel box"><h2>Your trust level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`,
   ].filter(Boolean);
   return c.html(layout(c, { title: u.username, body: html`
     <div class="profile panel">${coverView(u, all)}
@@ -75,7 +75,7 @@ get("/member/:id", (c) => {
           ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}`}
           ${blogs.map((n) => html`<a class="btn quiet" href="${url("forum", n.id, n.title)}?by=${u.id}">${symbol(n.icon || "book")}${n.title}</a>`)}
           ${mine && html`<a class="btn quiet" href="/account">Edit profile</a>`}</div></div>
-      <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Topics</dt><dd>${fmt(started)}</dd></div><div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl></div>
+      ${levelFor(u, all)}<dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Topics</dt><dd>${fmt(started)}</dd></div><div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl></div>
     ${c.access.team("private") && !mine && (u.see_profile !== "all" || u.see_online !== "all") && html`<p class="note">You see more here than others because you're in the team. This member shows ${u.see_profile === "all" ? tr("the last visit") : u.see_online === "all" ? tr("the details") : tr("the details and the last visit")} only to some people.</p>`}
     <div class="member">${beside.length > 0 && html`<div class="infos">${beside}</div>`}<div class="flow">
     ${!all && html`<p class="empty panel">${tr`${u.username} shows more only to some people.`}</p>`}

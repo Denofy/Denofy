@@ -17,6 +17,7 @@ import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { place, pushed, wants } from "./notices.ts";
 import * as S from "./search.ts";
 import { settings } from "./settings.ts";
+import { forgetXp } from "./levels.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { plural } from "./util.ts";
 
@@ -77,6 +78,7 @@ function refreshForum(id: number) {
   db.run("UPDATE nodes SET topic_count = ?, post_count = ?, last_topic_id = ? WHERE id = ?", n.topics, n.posts, last?.id ?? null, id);
 }
 function refreshUser(id: number) {
+  forgetXp(id);
   db.run(
     `UPDATE users SET post_count = (SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id
        WHERE p.user_id = users.id AND p.deleted_at IS NULL AND t.deleted_at IS NULL) WHERE id = ?`, id);
@@ -412,6 +414,7 @@ export function forgetTitles(topicIds: number[]) {
 }
 
 export function react(post: Row, userId: number, type: string) {
+  forgetXp(post.user_id);
   db.tx(() => {
     const old = db.get("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", post.id, userId);
     db.run("DELETE FROM reactions WHERE post_id = ? AND user_id = ?", post.id, userId);
@@ -424,6 +427,8 @@ export function react(post: Row, userId: number, type: string) {
 export function setSolution(topic: Row, post: Row, byId: number) {
   db.tx(() => {
     const clear = topic.solution_id === post.id;
+    forgetXp(post.user_id);
+    if (topic.solution_id) forgetXp(db.value("SELECT user_id FROM posts WHERE id = ?", topic.solution_id));
     db.run("UPDATE topics SET solution_id = ? WHERE id = ?", clear ? null : post.id, topic.id);
     if (!clear) { notify(post.user_id, byId, "solution", post.id); emit("topic.solved", { topicId: topic.id, postId: post.id }); }
   });

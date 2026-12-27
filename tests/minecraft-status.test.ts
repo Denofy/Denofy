@@ -10,6 +10,7 @@ const { server } = await import("../src/app.ts");
 const { config } = await import("../src/config.ts");
 const { db } = await import("../src/db.ts");
 const { runJobs } = await import("../src/hooks.ts");
+const { saveSettings } = await import("../src/settings.ts");
 const { parseAddress, ping, read } = await import("../extensions/minecraft/ping.ts");
 const { parseServers } = await import("../extensions/minecraft/servers.ts");
 const { levelOf } = await import("../extensions/minecraft/levels.ts");
@@ -85,6 +86,7 @@ test("Levels", async () => {
   await admin.post("/admin/forums/new", { type: "forum", title: "Open", "r-1-view": "on", "r-2-view": "on", "r-3-view": "on", "r-3-topic": "on" });
   const { location } = await admin.post("/new-topic", { forum: String(db.value("SELECT MAX(id) FROM nodes")), title: "A first topic here", body: "Something to read." });
   assert.match(location, /^\/topic\//);
-  await set({}); assert.match((await guest.get(location)).text, /mc-level"><span>Level 1</);
+  await set({}); let text = (await guest.get(location)).text; assert.match(text, /class="level"/); assert.doesNotMatch(text, /mc-level/, "never two levels side by side");
+  saveSettings({ levels: "0" }); text = (await guest.get(location)).text; assert.match(text, /mc-level"><span>Level 1</); assert.doesNotMatch(text, /class="level"/);
   await set({ "s-levels": "0" }); assert.doesNotMatch((await guest.get(location)).text, /mc-level/);
 });

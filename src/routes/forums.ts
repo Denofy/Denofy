@@ -32,6 +32,8 @@ import { ofPost } from "../files.ts";
 import { MAX_ANSWER, sentFor } from "../questions.ts";
 import { stopped as stopFor, stopText } from "../stops.ts";
 import { seesOnlineSql, seesProfile } from "../who.ts";
+import { levelsOf, levelsOn, type Level } from "../levels.ts";
+import { levelView } from "./members.ts";
 import { around as widgets } from "../views/widgets.ts";
 import { filteredTopics, sameList, topicFilter, topicFilterForm } from "./filter.ts";
 import { guest, pictureOf, plain, shorten, topicMeta } from "../seo.ts";
@@ -285,7 +287,7 @@ function reactionBar(c: Ctx, p: Row, t: Row, list: Row[]): Raw {
 
 /** In areas, the first post is the article itself, and only comments are counted. */
 const shift = (c: Ctx, t: Row) => c.access.nodes.get(t.forum_id)?.kind ? 1 : 0;
-interface Beside { signed: Set<number>; voted: Set<number>; marked: Set<number>; ranks: Row[]; fields: Map<number, Row[]> }
+interface Beside { levels: Map<number, Level>; covers: Map<number, number>; replies: Map<number, number>; signed: Set<number>; voted: Set<number>; marked: Set<number>; ranks: Row[]; fields: Map<number, Row[]> }
 function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Beside): Raw {
   const act = (path: string, label: string, confirm = "") =>
     html`<form method="post" action="/post/${p.id}/${path}"${confirm && html` data-confirm="${confirm}"`}><button class="act">${label}</button></form>`;
@@ -319,11 +321,12 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
     ${kind === "data" && facts(t)}${kind === "gallery" && attachedView(c, p, t, kind)}<div class="prose">${raw(p.html)}</div>${kind !== "gallery" && attachedView(c, p, t, kind)}${!p.deleted_at && block("post.bottom", c, { post: p, topic: t })}${foot}</article>
     ${(kind === "articles" || kind === "blogs") && p.bio && seesProfile(c.access, { id: p.user_id, see_profile: p.see_profile }) && html`<section class="panel author" aria-label="${tr("About the author")}">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}<div><h2>${p.username}</h2><p>${shorten(plain(F.render(p.bio).html), 300)}</p>${kind === "blogs" && html`<p><a href="${url("forum", t.forum_id, t.forum_title ?? "")}?by=${p.user_id}">${tr`More by ${p.username}`}</a></p>`}</div></section>`}`;
   return html`<article class="post${p.deleted_at ? " gone" : ""}${solved ? " solved" : ""}${p.official ? " official" : ""}" id="p${p.id}">
-    <header><span class="face">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}${!!p.online && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
+    <header>${x.covers.has(p.user_id) ? html`<img class="cover" src="/cover/${p.user_id}?v=${x.covers.get(p.user_id)}" alt="" width="1200" height="300" loading="lazy">` : html`<div class="cover none"></div>`}<span class="face">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}${!!p.online && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
       <div>${userLink(p.user_id, p.username)}
         ${(p.title || C.rankFor(x.ranks, p.post_count)) && html`<span class="utitle">${p.title || C.rankFor(x.ranks, p.post_count)}</span>`}
         ${p.is_staff ? html`${teamTag(p.group_id, p.group_name)}` : ""}${isNewcomer(p) && html`<span class="tag" title="Joined in the last 30 days. Be kind.">New here</span>`}
-        <dl class="ustats"><div><dt>Posts</dt><dd>${fmt(p.post_count)}</dd></div><div><dt>Joined</dt><dd>${shortDate(p.joined_at)}</dd></div>${x.fields.get(p.user_id)?.map((f) => html`<div><dt>${f.title}</dt><dd>${f.value.slice(0, 80)}</dd></div>`)}</dl>${block("post.author", c, { post: p, topic: t })}</div></header>
+        ${levelView(x.levels.get(p.user_id))}
+        <dl class="ustats"><div><dt>Posts</dt><dd>${fmt(p.post_count)}</dd></div>${x.replies.has(p.user_id) && html`<div><dt>Replies</dt><dd>${fmt(x.replies.get(p.user_id)!)}</dd></div>`}<div><dt>Joined</dt><dd>${shortDate(p.joined_at)}</dd></div>${x.fields.get(p.user_id)?.map((f) => html`<div><dt>${f.title}</dt><dd>${f.value.slice(0, 80)}</dd></div>`)}</dl>${block("post.author", c, { post: p, topic: t })}</div></header>
     <div class="content">
       <p class="meta"><a href="/post/${p.id}">${when(p.created_at)}</a>
         ${edited}
@@ -365,7 +368,7 @@ function quoteOf(c: Ctx, id: number, topicId: number): string {
 function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number, number: (p: Row, i: number) => number, order = "p.id") {
   const chosen = idList(db.all(`SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY ${order} LIMIT ? OFFSET ?`, t.id, limit, offset).map((p) => p.id));
   const posts = db.all(
-    `SELECT p.*, u.username, u.avatar_at, u.title, u.bio, u.signature, u.see_profile, u.post_count, u.created_at joined_at, u.last_seen_at > ${Date.now() - 10 * MIN} AND ${seesOnlineSql(c.access)} online, u.group_id, g.is_staff, g.name group_name
+    `SELECT p.*, u.username, u.avatar_at, u.title, u.bio, u.signature, u.see_profile, u.cover_at, u.post_count, u.created_at joined_at, u.last_seen_at > ${Date.now() - 10 * MIN} AND ${seesOnlineSql(c.access)} online, u.group_id, g.is_staff, g.name group_name
      FROM posts p JOIN users u ON u.id = p.user_id JOIN groups g ON g.id = u.group_id
      WHERE p.id IN ${chosen} ORDER BY ${order}`);
   const ids = posts.map((p) => p.id as number), from = Math.min(...ids, Infinity), to = Math.max(...ids, 0);
@@ -379,7 +382,12 @@ function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number,
   // Once per member and page, below the first post that is shown
   const signed = new Set<number>(), writers = new Set<number>();
   if (signaturesOn() && c.user?.show_signatures !== 0) for (const p of posts) if (p.signature && !p.deleted_at && !writers.has(p.user_id)) { writers.add(p.user_id); signed.add(p.id); }
-  const besides: Beside = { signed, ranks: C.ranks(), fields: new Map([...new Set(posts.map((p) => p.user_id))].map((id) => [id, C.valuesFor(c.access, id, true)])),
+  // Covers and replies are among the details that members can hide. As on the profile, only topics count that the reader may see.
+  const open = [...new Map(posts.map((p) => [p.user_id as number, p])).values()].filter((p) => seesProfile(c.access, { id: p.user_id, see_profile: p.see_profile }));
+  const started = new Map(!open.length ? [] : db.all(`SELECT t.user_id, COUNT(*) n FROM topics t INDEXED BY topics_own WHERE t.user_id IN ${idList(open.map((p) => p.user_id))} AND t.forum_id IN ${idList(c.access.forums())} AND ${F.visibleTopics(c.access)} GROUP BY t.user_id`).map((r) => [r.user_id as number, r.n as number]));
+  const levels = levelsOf(open.map((p) => ({ id: p.user_id, post_count: p.post_count })));
+  if (levelsOn()) for (const p of posts) p.level = levels.get(p.user_id)?.level ?? null; // for extensions
+  const besides: Beside = { levels, covers: new Map(open.filter((p) => p.cover_at).map((p) => [p.user_id, p.cover_at])), replies: new Map(open.map((p) => [p.user_id, Math.max(0, p.post_count - (started.get(p.user_id) ?? 0))])), signed, ranks: C.ranks(), fields: new Map([...new Set(posts.map((p) => p.user_id))].map((id) => [id, C.valuesFor(c.access, id, true)])),
     voted: new Set(c.user && P.hasAnswers(c.access, t) ? db.all(`SELECT post_id FROM post_votes WHERE user_id = ? AND post_id IN ${idList(ids)}`, c.user.id).map((v) => v.post_id) : []),
     marked: new Set(c.user ? db.all("SELECT b.post_id FROM bookmarks b JOIN posts p ON p.id = b.post_id WHERE b.user_id = ? AND p.topic_id = ?", c.user.id, t.id).map((b) => b.post_id) : []) };
   const views = posts.map((p, i) => {

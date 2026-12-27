@@ -63,16 +63,16 @@ test("Polls can limit answers, allow a change of mind, show names and hold back 
   assert.match(F.vote(t, uid("Ben"), [mon, tue, fri]), /at most 2 answers/);
   assert.equal(F.vote(t, uid("Ben"), [mon, tue]), "");
   // Before voting nobody sees results, not even through the address
-  for (const who of [guest, b.Cara]) for (const q of ["", "?results=1"]) { const text = (await who.get(`/topic/${t}${q}`)).text; assert.doesNotMatch(text, /<progress/); assert.doesNotMatch(text, /100 %/); }
+  for (const who of [guest, b.Cara]) for (const q of ["", "?results=1"]) { const text = (await who.get(`/topic/${t}${q}`)).text; assert.doesNotMatch(text, /<\/b><progress/); assert.doesNotMatch(text, /100 %/); }
   assert.match((await b.Cara.get(`/topic/${t}`)).text, /Everyone can see who voted for what/);
   const seen = (await b.Ben.get(`/topic/${t}`)).text;
-  assert.match(seen, /<progress/); assert.match(seen, /Change my vote/); assert.match(seen, /member\/\d+-ben/);
+  assert.match(seen, /<\/b><progress/); assert.match(seen, /Change my vote/); assert.match(seen, /member\/\d+-ben/);
   // A new vote replaces the old one
   assert.equal((await b.Ben.post(`/topic/${t}/vote`, { option: String(fri) })).status, 303);
   assert.deepEqual(voted("Ben"), [fri]);
   // Once it is over, everyone sees the results and nobody changes anything
   db.run("UPDATE polls SET closes_at = ? WHERE topic_id = ?", Date.now() - 1, t);
-  assert.match((await guest.get(`/topic/${t}`)).text, /<progress/);
+  assert.match((await guest.get(`/topic/${t}`)).text, /<\/b><progress/);
   assert.match(F.vote(t, uid("Ben"), [mon]), /has ended/);
   assert.deepEqual(voted("Ben"), [fri]);
 });
@@ -83,7 +83,7 @@ test("Polls without these rules work as before", async () => {
   assert.equal(F.vote(t, uid("Ben"), [yes]), "");
   assert.match(F.vote(t, uid("Ben"), [no]), /already voted/);
   const text = (await b.Cara.get(`/topic/${t}?results=1`)).text;
-  assert.match(text, /<progress/); assert.doesNotMatch(text, /member\/\d+-ben/);
+  assert.match(text, /<\/b><progress/); assert.doesNotMatch(text, /member\/\d+-ben/);
   assert.deepEqual(F.voters(t), []);
 });
 

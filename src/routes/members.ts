@@ -7,6 +7,7 @@ import * as C from "../community.ts";
 import { mailEnabled } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import { logAction } from "../forum.ts";
+import { levelsOf, type Level } from "../levels.ts";
 import * as N from "../names.ts";
 import { canChoose, KINDS, offAtStart, wants, type Way } from "../notices.ts";
 import { checkReserved } from "../rules.ts";
@@ -30,6 +31,11 @@ export const formerly = (c: Ctx, u: Row): Raw => {
   return list.length ? html`<p class="hint">Formerly ${list.map((o, i) => html`${i > 0 && ", "}${o.name} (until ${shortDate(o.changed_at)})`)}</p>` : html``;
 };
 
+const levelText = (l: Level) => tr`${fmt(l.next - l.xp)} XP until level ${fmt(l.level + 1)}`;
+/** Level and XP with the way to the next level. Nothing if levels are off, or hidden from the reader. */
+export const levelView = (l?: Level): Raw | "" => l ? html`<div class="level" title="${levelText(l)}"><b>Level ${fmt(l.level)}</b><span>${fmt(l.xp)} XP</span><progress max="${l.next - l.from}" value="${l.xp - l.from}" aria-label="${levelText(l)}"></progress></div>` : "";
+export const levelFor = (u: Row, all: boolean) => levelView(all ? levelsOf([{ id: u.id, post_count: u.post_count }]).get(u.id) : undefined);
+
 /** The cover fades out into the panel below it, and a soft glow of its colours carries on behind the name. */
 export const coverView = (u: Row, all: boolean): Raw => {
   if (!u.cover_at || !all) return html`<div class="cover none"></div>`;
@@ -46,7 +52,7 @@ get("/member/:id/card", (c) => {
   const title = u.title || C.rankFor(C.ranks(), u.post_count);
   return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: html`${coverView(u, all)}<div class="who">${avatar(u as any, "l")}<div><p class="name"><b>${u.username}</b>${u.is_staff ? html` ${teamTag(u.group_id, u.group_name)}` : ""}${isBanned(u) && html` <span class="tag bad">Banned</span>`}</p>${title && html`<p>${title}</p>`}
     ${formerly(c, u)}<p class="hint">Joined ${shortDate(u.created_at)}</p>${W.seesOnline(c.access, u) && html`<p class="hint">Last seen: ${when(u.last_seen_at)}</p>`}</div></div>
-    <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
+    ${levelFor(u, all)}<dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
     <div class="row"><a class="btn small" href="${page}">Profile</a>${!mine && c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn quiet small" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}
       ${c.user && !mine && html`<form method="post" action="/watch"><input type="hidden" name="kind" value="member"><input type="hidden" name="ref" value="${u.id}"><button class="btn quiet small" name="level" value="${now ? 0 : 1}" title="${now ? tr("Back to normal") : tr("Hear about every new topic")}">${now > 0 ? tr("Following") : now < 0 ? tr("Muted") : tr("Follow")}</button></form>`}</div>`.s };
 });
@@ -114,7 +120,7 @@ get("/account/privacy", (c) => {
   const choice = (label: string, k: keyof typeof W.CHOICES, hint: string) => { const id = `f-${k}`; return html`<div class="field"><label for="${id}">${label}</label><select id="${id}" name="${k}" aria-describedby="h-${id}">${W.choicesFor(k).map(([v, l]) => html`<option value="${v}"${v === u[k] && raw(" selected")}>${tr(l)}</option>`)}</select><small id="h-${id}">${hint}</small></div>`; };
   return c.html(layout(c, { title: tr("Your privacy"), narrow: true, body: html`${accountHead(c)}<h2>Your privacy</h2>
     <form method="post" action="/account/privacy" class="panel form">
-      ${choice(tr("Who sees the details on my profile"), "see_profile", tr("Location, cover, about me, your answers in the profile, groups, badges, how many reactions and solutions you have, and the list of your recent posts."))}
+      ${choice(tr("Who sees the details on my profile"), "see_profile", tr("Location, cover, about me, your answers in the profile, groups, badges, how many reactions and solutions you have, your level, and the list of your recent posts."))}
       ${choice(tr("Who sees when I'm online and when I was last here"), "see_online", tr("Others don't find you in the list of members who are online."))}
       ${choice(tr("Who may write private messages to me"), "may_write", tr("Whoever you write to can always answer you."))}
       <p class="hint">${tr`“Members I follow” are those you chose to follow on their profile.`} <a href="/following">${n ? tr`You follow ${plural(n, "member", "members")}.` : tr("You don't follow anybody yet.")}</a></p>
