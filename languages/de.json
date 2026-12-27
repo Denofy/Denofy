@@ -3340,6 +3340,9 @@
   "otherwise": "sonst",
   "Doesn't count without “Read”": "Gilt nicht ohne „Lesen“",
   "Only counts in forums that allow “Read”": "Gilt nur in Foren, die „Lesen“ erlauben",
-  "Undo changes": "Änderungen verwerfen"
+  "Undo changes": "Änderungen verwerfen",
+  "The form didn't arrive completely. Try again.": "Das Formular ist nicht vollständig angekommen. Versuch es noch einmal.",
+  "This area needs more than a text. Choose another forum.": "Dieser Bereich braucht mehr als einen Text. Wähle ein anderes Forum.",
+  "You can't publish versions here.": "Du kannst hier keine Versionen veröffentlichen."
  }
 }

@@ -25,7 +25,7 @@ const { THEME_FORMAT } = await import("../src/themes.ts");
 const { createKey, SCOPES } = await import("../src/keys.ts");
 
 /** What extensions may import from src/extension.ts. The rest there belongs to the forum. */
-const PUBLIC = ["API", "HttpError", "avatar", "editor", "field", "html", "icon", "problem", "raw", "render", "select", "tr", "userLink", "when"];
+const PUBLIC = ["API", "HttpError", "avatar", "editor", "field", "html", "icon", "parseTheme", "plain", "problem", "raw", "render", "select", "themeFile", "tr", "userLink", "when"];
 type Tree = { [k: string]: Tree | string };
 const PW = "a-long-test-password", boss = new Browser();
 let now: Tree;

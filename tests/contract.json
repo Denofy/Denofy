@@ -567,13 +567,17 @@
    "option": "there",
    "page": "there",
    "post": "there",
+   "reply": "there",
    "save": "there",
    "script": "there",
    "settings": "there",
    "stop": "there",
    "style": "there",
    "tables": "there",
-   "theme": "there"
+   "theme": "there",
+   "topic": "there",
+   "upload": "there",
+   "versions": "there"
   },
   "exports": {
    "API": "there",
@@ -583,10 +587,13 @@
    "field": "there",
    "html": "there",
    "icon": "there",
+   "parseTheme": "there",
+   "plain": "there",
    "problem": "there",
    "raw": "there",
    "render": "there",
    "select": "there",
+   "themeFile": "there",
    "tr": "there",
    "userLink": "there",
    "when": "there"

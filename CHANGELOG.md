@@ -27,6 +27,8 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Gallery:** albums with captions in the order you like, and a page for every picture
 - **Downloads:** files or links with versions, notes about what is new, ratings, and on request a topic for questions in a forum. You decide whether guests may download
+- **Plugins and themes:** a page where members upload plugins and themes. Every upload is checked and gets a topic in the forum you choose, and new versions appear there. Off until you switch it on under **Admin → Extensions**
+- **For extensions:** `upload`, `topic`, `reply` and `versions` read files from forms and write topics by the rules of the forum
 - **Calendar:** events that can repeat, with places, answers for each day, reminders and files for other calendars. Off until you turn it on under **Admin → Calendar**
 - **Own videos** (MP4 and WebM) play in posts, and pictures open large on top of the page
 - **Write first, sign up afterwards:** visitors can write a reply that waits for a day until they have an account
