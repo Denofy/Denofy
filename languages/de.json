@@ -3392,6 +3392,13 @@
   "Nothing here yet. Drag a widget here, or choose this place when you edit one.": "Hier ist noch nichts. Zieh ein Widget hierher oder wähle diesen Platz beim Bearbeiten.",
   "Drag one to its place, or press “Add”.": "Zieh eins an seinen Platz oder drücke auf „Hinzufügen“.",
   "Widget added.": "Widget hinzugefügt.",
-  "Drag to move": "Zum Verschieben ziehen"
+  "Drag to move": "Zum Verschieben ziehen",
+  "Trending topics": "Angesagte Themen",
+  "Where most is going on right now.": "Wo gerade am meisten los ist.",
+  "Counts how many different people wrote or reacted. The fresher, the more it counts.": "Zählt, wie viele verschiedene Personen geschrieben oder reagiert haben. Je frischer, desto mehr zählt es.",
+  "people": {
+   "one": "Person",
+   "other": "Personen"
+  }
  }
 }

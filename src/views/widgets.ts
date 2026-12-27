@@ -11,7 +11,7 @@ import { nextEvents } from "../routes/calendar.ts";
 import { settings } from "../settings.ts";
 import { layoutOf } from "../style.ts";
 import { theme } from "../themes.ts";
-import { MIN, fmt, shortDate, url } from "../util.ts";
+import { MIN, fmt, plural, shortDate, url } from "../util.ts";
 import { seesOnlineSql } from "../who.ts";
 import * as W from "../widgets.ts";
 import { avatar, ownLinks, themeOf, userLink, when } from "./layout.ts";
@@ -45,6 +45,9 @@ const own: Record<string, WidgetType> = {
       const kind = option("kind"), open = kind === "open" ? " AND t.reply_count = 0 AND t.locked = 0" : "";
       return brief(F.topicList(c.access, inForum(c, option("forum")) + open, kind === "replies" ? "t.reply_count DESC, t.id DESC" : "t.id DESC", Number(option("count"))).map(topicLine));
     } },
+  trending: { label: "Trending topics", description: "Where most is going on right now.", settings: [count("5"), { name: "days", label: "Of the last days", type: "number", value: "7", min: 1, max: 90, hint: "Counts how many different people wrote or reacted. The fresher, the more it counts." }, from],
+    show: (c, option) => brief(F.trending(c.access, inForum(c, option("forum")), Number(option("days")), Number(option("count")))
+      .map((t) => html`<li>${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at } as any, "s")}<p><a href="${url("topic", t.id, t.title)}">${t.title}</a><span>${plural(t.people, "person", "people")}, ${when(t.last_post_at)}</span></p></li>`)) },
   highlights: { label: "Highlights", description: "What moved most people lately.", more: "/highlights", settings: [count("5"), { name: "days", label: "Of the last days", type: "number", value: "30", min: 1, max: 365 }],
     show: (c, option) => brief(F.highlights(c.access, Number(option("days")), Number(option("count"))).map(topicLine)) },
   events: { label: "Next events", description: "From the calendar, if it is on.", more: "/calendar", settings: [count("4")], show: (c, option) => nextEvents(c, Number(option("count"))) },
