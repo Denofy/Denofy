@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Denofy on a Linux server with systemd, or with Docker. https://github.com/Soup-97/Denofy
+# Installs Denofy on a Linux server with systemd, or with Docker. https://github.com/Denofy/Denofy
 #
 #   sudo sh install.sh                        asks what it needs to know, shows what it will do, and starts after your yes
 #   sudo sh install.sh --domain forum.example.org --caddy --yes
@@ -16,7 +16,7 @@ set -eu
 # STILL EMPTY: no key has been made yet, so nothing can be downloaded. Installing from the source code works.
 RELEASE_KEYS=""
 
-REPO=https://github.com/Soup-97/Denofy
+REPO=https://github.com/Denofy/Denofy
 MIN_NODE=22.20.0
 NODE_LINE=latest-v24.x
 # What a forum consists of. tools/release.ts packs the same.
