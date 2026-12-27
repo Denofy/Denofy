@@ -1,7 +1,7 @@
 {
   "Minecraft": "Minecraft",
   "A modern theme of blocks and pixels, the status of your Minecraft servers with the number of players, and levels for members. Not an official Minecraft product, and not approved by or associated with Mojang or Microsoft.": "Ein modernes Design aus Blöcken und Pixeln, der Status eurer Minecraft-Server mit der Zahl der Spieler, und Level für Mitglieder. Kein offizielles Minecraft-Produkt und weder von Mojang oder Microsoft genehmigt noch mit ihnen verbunden.",
-  "Clear blocks and pixel letters, with grass along the header. Red is the Nether, violet the End.": "Klare Blöcke und Pixelschrift, mit Gras an der Kopfzeile. Rot ist der Nether, Violett das Ende.",
+  "Clear blocks and pixel letters, with grass along the header. Light and dark, in green, red and violet.": "Klare Blöcke und Pixelschrift, mit Gras an der Kopfzeile. Hell und dunkel, in Grün, Rot und Violett.",
   "Your Minecraft servers, one per line": "Eure Minecraft-Server, einer pro Zeile",
   "Name and address with a vertical line between them, up to five. Example: Survival | play.example.org. Only the Java Edition. The forum asks them every minute. Servers in your own network also need PRIVATE_NETWORK=1.": "Name und Adresse mit einem senkrechten Strich dazwischen, höchstens fünf. Beispiel: Survival | play.example.org. Nur die Java Edition. Das Forum fragt sie jede Minute. Server im eigenen Netzwerk brauchen außerdem PRIVATE_NETWORK=1.",
   "Where their status is shown": "Wo ihr Status steht",
