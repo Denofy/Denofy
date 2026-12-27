@@ -1,0 +1,15 @@
+.mc-servers > li + li { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.mc-servers p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.mc-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .mc-name .tag { flex: none; margin: 0; }
+.mc-on::before { content: ""; width: 7px; height: 7px; background: currentColor; }
+.mc-count b { font: 400 var(--t8)/1.2 var(--heads); }
+.mc-servers progress, .mc-level progress { display: block; appearance: none; width: 100%; max-width: none; height: 8px; margin: 0 0 8px; border: 0; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+:is(.mc-servers, .mc-level) ::-webkit-progress-bar { background: none; }
+:is(.mc-servers, .mc-level) ::-webkit-progress-value { background: var(--btn); }
+:is(.mc-servers, .mc-level) ::-moz-progress-bar { background: var(--btn); }
+.mc-hours { display: block; width: 100%; height: 32px; margin: 0 0 8px; fill: var(--accent); } .mc-hours .none { fill: var(--line); }
+.mc-join { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .mc-join code { font-size: var(--t3); }
+.mc-level { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); font-size: var(--t2); font-weight: 600; white-space: nowrap; }
+.mc-level progress { width: 64px; height: 6px; margin: 0; }
+[data-posts="column"] .mc-level { display: grid; gap: 4px; margin-top: 8px; } [data-posts="column"] .mc-level progress { width: 100%; }
+@media (max-width: 700px) { [data-posts="column"] .mc-level { display: inline-flex; margin: 0; } [data-posts="column"] .mc-level progress { width: 64px; } }

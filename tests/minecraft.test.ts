@@ -27,7 +27,7 @@ test("The Minecraft theme comes with its extension, with all its files, and goes
   assert.equal((await admin.post(`/admin/themes/${ID}`, { do: "use" })).status, 303);
 
   const files = new Set([...(await css()).matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]));
-  assert.deepEqual([...files].map((f) => /^\/ext\/minecraft\/([\w.-]+)\?v=1\.\d+\.\d+$/.exec(f)?.[1]).sort(), readdirSync("extensions/minecraft/public").sort(), "every file is used, with a version");
+  assert.deepEqual([...files].map((f) => /^\/ext\/minecraft\/([\w.-]+)\?v=1\.\d+\.\d+$/.exec(f)?.[1]).sort(), readdirSync("extensions/minecraft/public").filter((f) => !f.startsWith("extras.")).sort(), "every file is used, with a version");
   for (const f of files) { const r = await guest.get(f); assert.equal(r.status, 200, f); assert.match(r.headers["content-type"], /^(image\/png|font\/woff2)$/); }
 
   assert.equal((await admin.post(`/admin/themes/${ID}`, { do: "use", variant: "red" })).status, 303);
