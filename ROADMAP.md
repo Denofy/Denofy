@@ -139,15 +139,15 @@ These promises apply to every release and settle arguments about new features.
 
 Built-in areas beside the forum. Each can be switched off, uses the same groups, rights, reactions, search, moderation and data export as the forum, and appears only where it is wanted. In this order:
 
-- **1.1 Articles and pages** (built, waiting for 1.0): editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
-- **1.2 Comfort and control** (built, waiting for 1.0): what people miss when they come from other forum software
-- **1.3 Gallery and downloads** (built, waiting for 1.0): albums; files with versions, change notes, ratings and support topic
-- **1.4 Calendar and order** (built, waiting for 1.0): calendar with answers and reminders, a bin for what was removed, and the last things people miss when they come from other forum software
+- **Articles and pages** (built, in the beta 0.10.0): editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
+- **Comfort and control** (built, in the beta 0.10.0): what people miss when they come from other forum software
+- **Gallery and downloads** (built, in the beta 0.10.0): albums; files with versions, change notes, ratings and support topic
+- **Calendar and order** (built, in the beta 0.10.0): calendar with answers and reminders, a bin for what was removed, and the last things people miss when they come from other forum software
 - **1.5 Less work for the team, more safety for the operator** (proposed, see below)
 - **1.6 Moving in and growing** (proposed, see below)
 - **1.7 Paid memberships:** groups for money through a payment provider, with invoices, a button to cancel and a button to withdraw from the contract. German law asks for both buttons. Needs legal advice first
 
-What is built for 1.1 to 1.4 comes out together, see [the changes](CHANGELOG.md).
+Denofy stays in beta until everything under 1.0 is done. What is built already comes with the beta 0.10.0, see [the changes](CHANGELOG.md).
 
 ### 1.5 in detail
 
@@ -194,7 +194,7 @@ What the comparison of December 2026 showed to be missing, the most useful first
 - [ ] Comments of the forum below the articles of another website
 - [ ] Groups follow the login service, for clubs and companies that manage their members elsewhere
 
-### 1.4 in detail
+### Calendar and order in detail
 
 - [x] Calendar: repeated events, places, answers for each day, reminders, files for other calendars
 - [x] Bin for removed topics and posts, emptied after a time you choose
@@ -208,7 +208,7 @@ What the comparison of December 2026 showed to be missing, the most useful first
 - [x] Categories fold up, light and dark for everyone, parts beside the forums to choose, width of the pages, sorted list of members
 - [x] Announcements for groups, places and times; own words in the interface; what new members hear about; failed logins
 
-### 1.2 in detail
+### Comfort and control in detail
 
 What administrators and members are used to from elsewhere and Denofy did not have yet, the most useful first.
 

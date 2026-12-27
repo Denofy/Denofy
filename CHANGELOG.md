@@ -4,7 +4,9 @@ What administrators should know before updating. How to update is in [docs/BACKU
 
 The first two numbers name the version. The last one is for repairs. Until 1.0 is out, [the roadmap](ROADMAP.md) shows what is missing for it.
 
-## 1.1, in the works
+## 0.10.0
+
+The first public beta.
 
 **New**
 
@@ -86,6 +88,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **Please check**
 
+- **Denofy is in beta:** try it out, but don't rely on it alone yet. No real community has used it, and nobody independent has reviewed its security. Keep copies of your backups
 - **The forum now needs a database server:** PostgreSQL 14, MySQL 8.0 or MariaDB 10.6, or anything later. Read [how the move works](docs/BACKUPS.md#from-sqlite-to-a-database-server) before you update. The installer can set up PostgreSQL. With Docker or by hand, set `DATABASE_URL` first
 - If you installed by hand, there are two packages now: run `npm ci --omit=peer --ignore-scripts` after every update
 - Extensions with SQL of their own: what only SQLite understands no longer works. The rules are in [docs/EXTENSIONS.md](docs/EXTENSIONS.md#tables-and-sql)
