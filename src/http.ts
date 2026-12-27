@@ -118,7 +118,7 @@ export class Ctx {
   needConfirmed(): Row {
     const u = this.need();
     if (this.access.mustConfirm) throw forbidden("Confirm your email address first. You'll find the link in the email we sent you.");
-    if (this.access.mustAgree) { if (this.api) throw forbidden("The rules have changed. Read them on the forum and agree first."); throw new Redirect("/rules"); }
+    if (this.access.mustAgree) { if (this.api) throw forbidden("Our terms, rules or privacy policy have changed. Read them on the forum and agree first."); throw new Redirect("/agree"); }
     return u;
   }
   /** For what the team does with members, see TEAM in access.ts. */

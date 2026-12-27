@@ -1,7 +1,7 @@
 import { mailEnabled } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { AREAS, FULL, isArea } from "./admin-menu.ts";
-import { settings } from "./settings.ts";
+import { agreeSince, settings } from "./settings.ts";
 
 export const GUEST = 1, MEMBER = 2, MODERATOR = 3, ADMIN = 4;
 /** The four rights in the table of every forum. "moderate" is the umbrella over MOD. */
@@ -115,9 +115,9 @@ export class Access {
     return this.confirm ??= !!this.user && mailEnabled && !this.group.is_admin && !this.user.email_verified_at && settings().confirmEmail === "1";
   }
 
-  /** The rules changed and this member hasn't agreed to them yet. */
+  /** Terms, rules or privacy policy changed, and this member hasn't agreed yet. */
   get mustAgree(): boolean {
-    return this.agree ??= !!this.user && !this.group.is_admin && Number(settings().rulesSince) > (this.user.rules_at ?? 0);
+    return this.agree ??= !!this.user && !this.group.is_admin && agreeSince() > (this.user.rules_at ?? 0);
   }
 
   get nodes(): Map<number, Row> {

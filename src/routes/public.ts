@@ -8,7 +8,8 @@ import { config } from "../config.ts";
 import { HOUR, Limiter, plural, fullDate } from "../util.ts";
 import { field, layout, problem, select, when, editor } from "../views/layout.ts";
 import { logAction } from "../forum.ts";
-import { settings } from "../settings.ts";
+import { agreeSince, settings } from "../settings.ts";
+import { agreeBoxes, notAgreed } from "../views/agree.ts";
 import * as P from "../pages.ts";
 import * as C from "../cases.ts";
 import { adminPage } from "./admin.ts";
@@ -16,16 +17,28 @@ import { ownList } from "./own-pages.ts";
 
 /* ---------- Pages ---------- */
 
-const agreeForm = (c: Ctx) => c.access.mustAgree && html`<form method="post" action="/rules/agree" class="panel form"><p>Please agree to these rules to keep writing here.</p><button class="btn">I agree to the rules</button></form>`;
-for (const slug of ["rules", "privacy", "imprint"]) get(`/${slug}`, (c) => {
+for (const slug of ["terms", "rules", "privacy", "imprint"]) get(`/${slug}`, (c) => {
   const p = P.page(slug);
   if (!p) throw notFound();
   const title = tr(P.PAGES[slug].title);
   return c.html(layout(c, { title, narrow: true, meta: { description: `${title} of ${settings().name}` }, body: html`<h1>${title}</h1><div class="prose page">${raw(p.html)}</div>
-    <p class="hint">Last changed on ${fullDate(p.updated_at)}</p>${slug === "rules" && agreeForm(c)}` }));
+    <p class="hint">Last changed on ${fullDate(p.updated_at)}</p>` }));
 });
-post("/rules/agree", (c) => {
-  P.agree(c.need().id);
+/** After a change: which pages are new, and the same boxes as at sign-up. */
+function agreePage(c: Ctx, error = "") {
+  const list = P.changedFor(c.user!);
+  return layout(c, { title: tr("Please agree again"), narrow: true, body: html`<h1>Please agree again</h1>${problem(error)}<p>These pages have changed. Read them and agree, then you can write again. Reading the forum works either way.</p>
+    <form method="post" action="/agree" class="panel form"><ul class="points">${list.map((slug) => html`<li><a href="/${slug}" target="_blank">${tr(P.PAGES[slug].title)}</a><br><span class="hint">Last changed on ${fullDate(P.page(slug)!.updated_at)}</span></li>`)}</ul><input type="hidden" name="seen" value="${agreeSince()}">${agreeBoxes(list)}<button class="btn">Agree and continue</button></form>
+    <p class="hint">If you don't agree, you can download your data or delete your account in <a href="/account">your settings</a>.</p>` });
+}
+get("/agree", (c) => { c.need(); return c.access.mustAgree ? c.html(agreePage(c)) : c.redirect("/"); });
+post("/agree", async (c) => {
+  const u = c.need(), f = await c.form();
+  if (!c.access.mustAgree) return c.redirect("/");
+  // Nobody agrees to a version that was published after they opened this page
+  const error = f.str("seen") !== String(agreeSince()) ? "The pages have just changed again. Please have another look." : notAgreed(f, P.changedFor(u));
+  if (error) return c.html(agreePage(c, error), 422);
+  P.agree(u.id);
   return c.redirect("/", "Thanks. You can write again.");
 });
 
@@ -132,11 +145,11 @@ function pageForm(c: Ctx, slug: string, body?: string, error = "") {
   if (!info) throw notFound();
   const old = P.page(slug);
   const text = body ?? old?.body ?? info.starter;
-  const members: number = slug === "rules" ? db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL") : 0;
+  const members: number = P.isAgreed(slug) ? db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL") : 0;
   return adminPage(c, info.title, html`<h2>${tr(info.title)}</h2>${problem(error)}
     ${!old && !body && text && html`<p class="note">This is a starting text. ${text.includes("[[") && tr("Fill in the parts in [[double brackets]]. ")}Read all of it and change what doesn't fit. It is not legal advice.</p>`}
     <form method="post" class="panel form">${editor(text, "", info.title, "body", false)}
-      ${slug === "rules" && html`<label class="check"><input type="checkbox" name="again"${!old && raw(" checked")}> Ask existing members (${plural(members, "account", "accounts")}) to agree before they write again</label>`}
+      ${P.isAgreed(slug) && html`<label class="check"><input type="checkbox" name="again"${!old && raw(" checked")}> Ask existing members (${plural(members, "account", "accounts")}) to agree before they write again</label><p class="hint">Do this for changes that matter to them, not for a corrected typo.</p>`}
       <div class="row"><button class="btn">Publish</button><a class="btn quiet" href="/admin/pages">Cancel</a></div><p class="hint">Save an empty text to take the page offline.</p></form>`);
 }
 get("/admin/pages/:slug", (c) => { c.needAdmin(); return c.html(pageForm(c, c.params.slug)); });
