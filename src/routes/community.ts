@@ -293,10 +293,10 @@ post("/member/:id/badge", async (c) => {
   F.logAction(me.id, `Badge given: ${b.title}`, u.username, here);
   return c.redirect(here, "Badge given.");
 });
-export function badgeView(c: Ctx, u: Row): Raw {
+export function badgeView(c: Ctx, u: Row): Raw | false {
   const list = C.badgesOf(u.id), rest = c.access.team("badges") ? db.all("SELECT * FROM badges ORDER BY title").filter((b) => !list.some((x) => x.id === b.id)) : [];
-  if (!list.length && !rest.length) return html``;
-  return html`<section><h2>Badges</h2>${list.length > 0 && html`<ul class="badges">${list.map((b) => html`<li class="panel"><span class="sign-f" aria-hidden="true">${symbol(b.icon)}</span><p><b>${tr(b.title)}</b><span>${b.reason || tr(b.description)}</span><small>${shortDate(b.created_at)}</small></p>
+  if (!list.length && !rest.length) return false;
+  return html`<section class="panel box"><h2>Badges</h2>${list.length > 0 && html`<ul class="badges">${list.map((b) => html`<li><span class="sign-f" aria-hidden="true">${symbol(b.icon)}</span><p><b>${tr(b.title)}</b><span>${b.reason || tr(b.description)}</span><small>${shortDate(b.created_at)}</small></p>
       ${c.access.team("badges") && html`<form method="post" action="/member/${u.id}/badge"><input type="hidden" name="badge" value="${b.id}"><button class="act" name="action" value="remove">Remove<span class="sr"> ${tr(b.title)}</span></button></form>`}</li>`)}</ul>`}
     ${rest.length > 0 && html`<details class="give"><summary>Give a badge</summary><form method="post" action="/member/${u.id}/badge" class="panel form inline">${select(tr("Badge"), "badge", rest.map((b): [number, string] => [b.id, tr(b.title)]), "")}${field({ label: tr("Reason, public"), name: "reason", id: "f-badge-reason", attrs: 'maxlength="150"' })}<button class="btn">Give</button></form></details>`}</section>`;
 }

@@ -213,12 +213,23 @@ test("Profile details are only there for the chosen people, on every way in", as
   await see("Dora", {});
 });
 
+test("The profile lists the latest posts as plain text, with forum, reactions and what else there is", async () => {
+  const topic = topicOf("Dora", "Marks & signs"), post = db.value("SELECT first_post_id FROM topics WHERE id = ?", topic);
+  await b.Dora.post(`/post/${post}/edit`, { title: "Marks & signs", body: "Some **bold** words, <b>really</b>.\n\n::: spoiler\nThe butler did it\n:::" });
+  await b.Ben.post(`/post/${post}/react`, { type: "thanks" });
+  const page = (await guest.get(`/member/${id.Dora}`)).text, item = new RegExp(`<li><h3><a href="/post/${post}">[\\s\\S]*?</li>`).exec(page)?.[0] ?? "";
+  assert.match(item, /Some bold words, &lt;b&gt;really&lt;\/b&gt;\./); assert.doesNotMatch(page, /butler|\*\*bold/);
+  assert.match(item, /class="in [^>]*href="\/forum\//); assert.match(item, /1 reaction</); assert.match(item, /Started /);
+  assert.match(page, new RegExp(`<dt>Topics</dt><dd>${db.value("SELECT COUNT(*) FROM topics WHERE user_id = ? AND deleted_at IS NULL", id.Dora)}</dd>`));
+  assert.match(page, /href="\/search\?author=Dora&amp;sort=new"/);
+});
+
 test("Being online is only visible to the chosen people", async () => {
   await b.Dora.get("/"); db.run("UPDATE users SET last_seen_at = ? WHERE id = ?", Date.now(), id.Dora);
   const online = async (who: Browser) => /class="[^"]*online[\s\S]*?Dora/.test((await who.get("/")).text);
   const topic = Number(/\/topic\/(\d+)/.exec((await b.Dora.post("/new-topic", { forum: String(db.value("SELECT id FROM nodes WHERE type = 'forum' AND private_topics = 0 AND parent_id IS NULL LIMIT 1")), title: "Who is there", body: "Text" })).location)?.[1]);
   const dot = async (who: Browser) => /class="here"/.test((await who.get(`/topic/${topic}`)).text);
-  const seen = async (who: Browser) => /last seen/i.test((await who.get(`/member/${id.Dora}/card`)).text) || /last seen/i.test((await who.get(`/member/${id.Dora}`)).text);
+  const seen = async (who: Browser) => /last seen/i.test((await who.get(`/member/${id.Dora}/card`)).text) || /last seen|class="here"/i.test((await who.get(`/member/${id.Dora}`)).text);
   assert.ok(await online(b.Ben), "the list is there at all");
   for (const [choice, may] of [["all", ["guest", "Ben", "Anna", "Mod"]], ["members", ["Ben", "Anna", "Mod"]], ["follow", ["Anna", "Mod"]], ["nobody", ["Mod"]]] as [string, string[]][]) {
     await see("Dora", { see_online: choice });
