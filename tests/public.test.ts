@@ -73,13 +73,36 @@ test("Rules: consent at sign-up, and again after a change", async () => {
   await new Promise((ok) => setTimeout(ok, 5));
   await admin.post("/admin/pages/rules", { body: "Be very kind", again: "on" });
   assert.equal((await anna.post("/new-topic", { forum: String(forum), title: "Not yet", body: "x" })).status, 403);
-  assert.equal((await anna.post("/messages/new", { to: "Ben", title: "Hello", body: "x" })).location, "/rules");
-  assert.match((await anna.get("/")).text, /rules have changed/);
-  assert.match((await anna.get("/rules")).text, /action="\/rules\/agree"/);
+  assert.equal((await anna.post("/messages/new", { to: "Ben", title: "Hello", body: "x" })).location, "/agree");
+  assert.match((await anna.get("/")).text, /rules or privacy policy have changed/);
+  const seen = async () => { const p = (await anna.get("/agree")).text; assert.match(p, /href="\/rules"/); assert.doesNotMatch(p, /name="privacy"/); return /name="seen" value="(\d+)"/.exec(p)![1]; };
+  assert.equal((await anna.post("/agree", { seen: await seen() })).status, 422, "without the tick");
+  assert.equal((await anna.post("/agree", { seen: "1", rules: "on" })).status, 422, "to an older version");
   assert.equal((await admin.post("/new-topic", { forum: String(forum), title: "Boss may", body: "x" })).status, 303);
-  assert.equal((await guest.post("/rules/agree")).location.startsWith("/login"), true);
-  for (const b of [anna, ben, mod]) assert.equal((await b.post("/rules/agree")).status, 303);
+  assert.equal((await guest.post("/agree")).location.startsWith("/login"), true);
+  const now = await seen();
+  for (const b of [anna, ben, mod]) assert.equal((await b.post("/agree", { seen: now, rules: "on" })).status, 303);
   assert.equal((await anna.post("/new-topic", { forum: String(forum), title: "Allowed again", body: "x" })).status, 303);
+});
+
+test("Terms of use and privacy policy: the same as the rules", async () => {
+  const id = db.value("SELECT id FROM users WHERE username = 'Moni'"), again = async (slug: string, more = {}) => { await new Promise((ok) => setTimeout(ok, 5)); assert.equal((await admin.post(`/admin/pages/${slug}`, { body: `Text of ${slug}`, ...more })).status, 303); };
+  const topic = async () => (await mod.post("/new-topic", { forum: String(forum), title: "Do I have to agree", body: "x" })).status;
+  await again("terms"); await again("privacy"); assert.equal(await topic(), 303, "nobody is asked unless the administrators want it");
+  const dora = new Browser(), v = { username: "Dora", email: "dora@mail.example", password: PW }, form = (await dora.get("/register")).text;
+  for (const x of ["terms", "rules", "privacy"]) assert.match(form, new RegExp(`href="/${x}" target`));
+  assert.match((await dora.post("/register", { ...v, privacy: "on" })).text, /agree to the terms/); assert.match((await dora.post("/register", { ...v, rules: "on" })).text, /read the privacy policy/);
+  assert.equal((await dora.post("/register", { ...v, rules: "on", privacy: "on" })).status, 303);
+  await again("privacy", { again: "on" }); assert.equal(await topic(), 403);
+  let page = (await mod.get("/agree")).text; assert.match(page, /name="privacy"/); assert.doesNotMatch(page, /name="rules"/);
+  await again("terms", { again: "on" });
+  const old = /name="seen" value="(\d+)"/.exec(page)![1]; assert.equal((await mod.post("/agree", { seen: old, rules: "on", privacy: "on" })).status, 422);
+  page = (await mod.get("/agree")).text;
+  assert.equal((await mod.post("/agree", { seen: /name="seen" value="(\d+)"/.exec(page)![1], rules: "on", privacy: "on" })).status, 303);
+  assert.equal(await topic(), 303); assert.equal((await mod.get("/agree")).location, "/");
+  assert.ok(db.value("SELECT rules_at FROM users WHERE id = ?", id) > Number(old));
+  await again("terms", { again: "on" }); await admin.post("/admin/pages/terms", { body: "" }); assert.equal(await topic(), 303, "a page that is gone asks nobody"); assert.equal((await guest.get("/terms")).status, 404);
+  await admin.post("/admin/pages/privacy", { body: "" });
 });
 
 test("Contact form reaches administrators only and is answered", async () => {

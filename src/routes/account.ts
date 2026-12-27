@@ -17,7 +17,8 @@ import { deleteUser, exportUser, isLastAdmin } from "../privacy.ts";
 import { mailEnabled } from "../config.ts";
 import { sendConfirmation, sendPasswordChanged } from "../mails.ts";
 import { saveSettings, settings } from "../settings.ts";
-import { agree, published, rulesPublished } from "../pages.ts";
+import { agree, toAgree } from "../pages.ts";
+import { agreeBoxes, notAgreed } from "../views/agree.ts";
 import * as C from "../community.ts";
 import { seesProfile } from "../who.ts";
 import { startChallenge } from "../twofactor.ts";
@@ -85,8 +86,7 @@ const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => layout(c, { title:
   <form method="post" action="/register" class="panel form">${i && html`<input type="hidden" name="invite" value="${i.token}">`}${accountFields(v)}
     ${settings().signupQuestion && field({ label: settings().signupQuestion, name: "answer", hint: tr("This keeps out automated sign-ups."), attrs: 'required autocomplete="off"' })}
     <div class="trap" aria-hidden="true"><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
-    ${rulesPublished() && html`<label class="check"><input type="checkbox" name="rules" required> I agree to the <a href="/rules" target="_blank">rules</a></label>`}
-    ${published().has("privacy") && html`<p class="hint">What we do with your data is in the <a href="/privacy" target="_blank">privacy policy</a>.</p>`}
+    ${agreeBoxes()}
     ${newsBox(!!(v as Row).news)}<button class="btn">Create account</button></form>
   <p>Already a member? <a href="/login">Log in</a></p>` });
 
@@ -113,7 +113,8 @@ post("/register", async (c) => {
   if (f.str("website")) return c.html(registerPage(c, v, "That didn't work. Try again."), 422);
   const answers = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
   if (settings().signupQuestion && !answers.includes(f.str("answer").toLowerCase())) return c.html(registerPage(c, v, "The answer to the question isn't right."), 422);
-  if (rulesPublished() && !f.has("rules")) return c.html(registerPage(c, v, "Please agree to the rules to sign up."), 422);
+  const open = notAgreed(f);
+  if (open) return c.html(registerPage(c, v, open, i), 422);
   if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour."), 429);
   const refused = checkSignup(v.username, v.email, c.ip);
   if (refused) return c.html(registerPage(c, v, refused), 422);
@@ -131,7 +132,7 @@ post("/register", async (c) => {
   if (suspect) db.run("UPDATE users SET held = 1 WHERE id = ?", id);
   if (v.news && offersNews()) setNews(id, true);
   signups.hit(c.net);
-  if (rulesPublished()) agree(id);
+  if (toAgree().length) agree(id);
   emit("user.registered", { userId: id });
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
   const text = G.waitingAt(c.cookie("text"));

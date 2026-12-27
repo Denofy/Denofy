@@ -1,7 +1,7 @@
-/** Rules, privacy policy, imprint and the text above the contact form. */
+/** Terms of use, rules, privacy policy, imprint and the text above the contact form. */
 import { db, type Row } from "./db.ts";
 import { renderMarkdown } from "./markdown.ts";
-import { saveSettings, settings } from "./settings.ts";
+import { AGREED, saveSettings, settings, type Agreed } from "./settings.ts";
 
 export const PAGES: Record<string, { title: string; hint: string; starter: string }> = {
   rules: { title: "Rules", hint: "New members agree to them when they sign up.", starter: `## In short
@@ -27,6 +27,28 @@ If you see something that breaks the rules, use "Report" below the post. For ill
 ## Changes
 
 If these rules change in an important way, we ask you to agree to them again.
+` },
+  terms: { title: "Terms of use", hint: "The contract between you and your members. They agree to it when they sign up.", starter: `## Who offers this forum
+
+[[Name and address of the person or organisation running this forum]]
+
+## Your account
+
+Taking part is free. [[Minimum age, if there is one.]] Everyone has one account and keeps the password to themselves. You can delete your account in the settings at any time, without giving a reason.
+
+## What you write
+
+Your texts and pictures stay yours. You allow us to store them and show them on this forum for as long as they are here. Only publish what you have the rights to.
+
+The [rules](/rules) say how we treat each other here, and what happens if somebody breaks them.
+
+## What we promise, and what we don't
+
+We run this forum with care, but we can't promise that it is always available. We can end the forum or close an account for a good reason and say so beforehand where possible. [[Liability: have this part checked, because the law of your country sets limits.]]
+
+## Changes
+
+If these terms change in an important way, we ask you to agree to them again before you go on writing.
 ` },
   privacy: { title: "Privacy", hint: "Describes what this software really stores. Add what is specific to you.", starter: `## Who is responsible
 
@@ -102,10 +124,17 @@ export function savePage(slug: string, body: string, agreeAgain: boolean): strin
     // The page title is the h1, so "##" in the text becomes h2.
     else db.put("pages", ["slug"], { slug, body, updated_at: now,
       html: renderMarkdown(body, () => undefined).html.replace(/(<\/?h)([3-6])>/g, (_, tag, n) => `${tag}${Math.max(2, n - 2)}>`) });
-    if (slug === "rules" && (agreeAgain || !body)) saveSettings({ rulesSince: body ? String(now) : "0" });
+    if (isAgreed(slug) && (agreeAgain || !body)) saveSettings({ [`${slug}Since`]: body ? String(now) : "0" });
   });
   return "";
 }
+
+/* ---------- Agreeing ---------- */
+
+export const isAgreed = (slug: string): slug is Agreed => (AGREED as readonly string[]).includes(slug);
+/** The published pages new members agree to. */
+export const toAgree = (): Agreed[] => { const live = published(); return AGREED.filter((p) => live.has(p)); };
+/** Those that changed since this member last agreed. */
+export const changedFor = (u: Row): Agreed[] => { const s = settings(); return toAgree().filter((p) => Number(s[`${p}Since`]) > (u.rules_at ?? 0)); };
+/** Counts for all of these pages, as they are now. */
 export const agree = (userId: number) => db.run("UPDATE users SET rules_at = ? WHERE id = ?", Date.now(), userId);
-export const rulesPublished = () => !!page("rules");
-export const rulesSince = () => Number(settings().rulesSince);

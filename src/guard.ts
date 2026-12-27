@@ -62,7 +62,7 @@ export function watchLoad() {
 
 const ALWAYS = new Set(["/health", "/robots.txt", "/style.css", "/manifest.webmanifest", "/sw.js", "/offline"]);
 /** Administrators must be able to log in, and the legal pages stay reachable. */
-const DURING_MAINTENANCE = new Set(["/login", "/login/code", "/logout", "/imprint", "/privacy"]);
+const DURING_MAINTENANCE = new Set(["/login", "/login/code", "/logout", "/imprint", "/privacy", "/terms"]);
 const refused = (s: ReturnType<typeof settings>) => [...(s.blockAi === "1" ? AI_AGENTS : []), ...s.blockedAgents.split("\n").filter(Boolean)].map((a) => a.toLowerCase());
 
 /** Returns an answer if the request shall not reach the forum. */

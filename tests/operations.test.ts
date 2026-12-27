@@ -21,6 +21,7 @@ const { ASIDE, columnsOf, stepOf, runScript, VERSION_TABLE } = await import("../
 const { load } = await import("../src/load.ts");
 const { errors, expireErrors } = await import("../src/errors.ts");
 const { network, state } = await import("../src/guard.ts");
+const { isCloudflare } = await import("../src/util.ts");
 
 const PW = "a-long-test-password", DAY = 86400_000;
 const guest = new Browser(), admin = new Browser(), anna = new Browser();
@@ -113,6 +114,21 @@ test("Crawlers: names, speed and overload", async () => {
   assert.equal((await visit("/login")).status, 200);
   assert.equal((await anna.get("/")).status, 200);
   state.overloaded = false;
+});
+
+test("Behind Cloudflare, the visitor counts and nobody can pretend to be another one", async () => {
+  const load = async (edge: string, visitor: (i: number) => string) => {
+    let last = 0;
+    for (let i = 0; i < 12; i++) last = (await visit("/", from(edge, { "cf-connecting-ip": visitor(i) }))).status;
+    return last;
+  };
+  assert.equal(await load("172.70.1.2", (i) => `203.0.113.${100 + i}`), 200); // twelve visitors through one address of Cloudflare
+  assert.equal(await load("172.70.1.3", () => "203.0.113.120"), 429); // one visitor
+  assert.equal(await load("2a06:98c0::1", () => "2001:db8:7::1"), 429);
+  assert.equal(await load("198.51.100.250", (i) => `203.0.113.${130 + i}`), 429); // not Cloudflare: the header is made up
+  assert.equal(await load("172.70.1.4", () => "nonsense"), 429);
+  for (const ip of ["104.16.0.0", "104.27.255.255", "::ffff:162.158.3.4", "2606:4700::1"]) assert.equal(isCloudflare(ip), true, ip);
+  for (const ip of ["104.28.0.1", "185.234.72.76", "10.0.0.1", "2001:db8::1", "?", ""]) assert.equal(isCloudflare(ip), false, ip);
 });
 
 test("Backups: made while running, complete, private, and only once a day", async () => {
