@@ -4,7 +4,7 @@ import { html, raw, type Raw } from "../html.ts";
 import { get, notFound, post, type Ctx } from "../http.ts";
 import { tr } from "../i18n.ts";
 import { ACCENTS, saveSettings, settings } from "../settings.ts";
-import { dressed, lookAsTheme, weakSpots } from "../style.ts";
+import { accentWith, dressed, lookAsTheme, weakSpots } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, reloadThemes, removeTheme, storeTheme, theme, themeErrors, themeFile, themes, type Theme } from "../themes.ts";
 import { adminPage } from "./admin.ts";
 
@@ -57,10 +57,9 @@ post("/admin/themes/:name", async (c) => {
     return c.redirect("/admin/themes", "Theme deleted.");
   }
   if (what !== "use") throw notFound();
-  const { variants } = theme(id), { accent } = settings();
+  const { variants } = theme(id);
   if (variant && !Object.hasOwn(variants, variant)) throw notFound();
-  // Colours chosen under Style stay, except when they are one of the theme's variants and the theme itself was chosen
-  saveSettings({ theme: id, accent: variant || (Object.hasOwn(variants, accent) ? "" : accent) }); c.setCookie("try", "", 0);
+  saveSettings({ theme: id, accent: variant || accentWith(theme(id)) }); c.setCookie("try", "", 0);
   logAction(me.id, "Theme changed", variant ? `${theme(id).name} (${variant})` : theme(id).name, "/admin/themes");
   return c.redirect("/admin/themes", "The forum has a new look.");
 });

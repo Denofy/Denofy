@@ -198,9 +198,11 @@ test("Private forums stay private in the catalogue", async () => {
 
 test("Entries of the first version get what they are missing", async () => {
   assert.equal(await E.setEnabled("plugin-page", false), "");
+  const before = count("SELECT COUNT(*) FROM shared_versions WHERE topic_id = ?", bar); assert.ok(before > 1);
   db.run("UPDATE shared_packages SET summary = '' WHERE topic_id = ?", bar); db.run("DELETE FROM shared_versions WHERE topic_id = ?", bar);
   assert.equal(await E.setEnabled("plugin-page", true), "");
-  for (let i = 0; i < 100 && !count("SELECT COUNT(*) FROM shared_versions WHERE topic_id = ?", bar); i++) await new Promise((ok) => setTimeout(ok, 20));
+  // The newest comes first and still waits for approval, so one alone isn't enough for the page
+  for (let i = 0; i < 250 && count("SELECT COUNT(*) FROM shared_versions WHERE topic_id = ?", bar) < before; i++) await new Promise((ok) => setTimeout(ok, 20));
   const page = (await guest.get(`/plugins/${bar}`)).text;
   assert.match(page, /Connects to other servers/); assert.match(page, /<p class="ad-lead">New text/);
   assert.equal((await anna.get(`/plugins/${bar}/version`)).location, `/plugins/new?for=${bar}`);
