@@ -42,6 +42,7 @@ test("The Minecraft theme comes with its extension, with all its files, and goes
 test("The Minecraft theme is easy to read in all its colours, and translated", async () => {
   assert.equal(await E.setEnabled("minecraft", true), "");
   const t = T.theme(ID);
+  assert.equal(t.name, "Pixel Meadow");
   assert.deepEqual(Object.keys(t.variants), ["red", "violet"]);
   assert.deepEqual(S.weakSpots(t), []);
   for (const v of ["", "red", "violet"]) for (const scheme of ["light", "dark"] as const) assert.ok(S.contrast("#ffffff", S.dressed(t, v)[scheme].bar!) >= 4.5, `header ${v} ${scheme}`);

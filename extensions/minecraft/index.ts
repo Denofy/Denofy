@@ -11,7 +11,7 @@ export default {
     // With the version in their address, browsers keep the files until the next version of the extension.
     const { version } = JSON.parse(file("extension.json"));
     const css = file("theme.css").replace(/url\("([\w.-]+)"\)/g, (_, name) => `url("/ext/minecraft/${name}?v=${version}")`);
-    api.theme("blocks", { ...JSON.parse(file("theme.json")), description: "Clear blocks and pixel letters, with grass along the header. Red is the Nether, violet the End.", version, css });
+    api.theme("blocks", { ...JSON.parse(file("theme.json")), description: "Clear blocks and pixel letters, with grass along the header. Light and dark, in green, red and violet.", version, css });
 
     api.settings([
       { name: "servers", label: "Your Minecraft servers, one per line", type: "long", max: 1000, hint: "Name and address with a vertical line between them, up to five. Example: Survival | play.example.org. Only the Java Edition. The forum asks them every minute. Servers in your own network also need PRIVATE_NETWORK=1." },
