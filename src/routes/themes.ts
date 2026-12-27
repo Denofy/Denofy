@@ -9,7 +9,7 @@ import { DEFAULT_THEME, hasTheme, reloadThemes, removeTheme, storeTheme, theme, 
 import { adminPage } from "./admin.ts";
 
 /** A small picture of a page. All colours were checked when the theme was read. */
-function sketch(t: Theme): Raw {
+export function sketch(t: Theme): Raw {
   const base = theme(DEFAULT_THEME), column = t.posts === "column";
   const half = (scheme: "light" | "dark", x: number) => {
     const c = { ...base[scheme], ...t[scheme] } as Record<string, string>, r = Math.min(6, t.corners / 3), side = t.layout === "side", left = side ? 34 : 10, wide = side ? 58 : 82;

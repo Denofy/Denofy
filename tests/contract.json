@@ -600,6 +600,7 @@
    "when": "there"
   },
   "events": {
+   "file.downloaded": "there",
    "post.created": "there",
    "post.edited": "there",
    "post.published": "there",

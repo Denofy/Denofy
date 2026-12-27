@@ -16,6 +16,8 @@ export interface Events {
   "topic.solved": { topicId: number; postId: number };
   "report.created": { postId: number };
   "user.registered": { userId: number };
+  /** A file of a version was downloaded. Counts once a day per person, and never for its author. */
+  "file.downloaded": { fileId: number; postId: number };
 }
 /** Places on pages where extensions can show something, with what they get to know about the page. */
 export interface Slots {

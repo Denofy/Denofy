@@ -11,7 +11,7 @@ import { adminPage } from "./admin.ts";
 const list = (c: Ctx, error = "") => {
   const all = listExtensions();
   return adminPage(c, "Extensions", html`${problem(error)}<p>Extensions add functions. They live in the folder <code>extensions</code> and have full access to the server, so only enable code from a source you trust.</p>
-    <h2 class="sr">Installed</h2>${all.length ? html`<ul class="shelf">${all.map((x) => html`<li class="panel"><h3>${tr(x.name)}${x.running && html` <span class="tag good">On</span>`}</h3><p>${tr(x.description)}</p>
+    <h2 class="sr">Installed</h2>${all.length ? html`<ul class="shelf">${all.map((x) => html`<li class="panel"><h3>${tr(x.name)}${x.running && html` <span class="tag good">On</span>`}${x.official && html` <span class="tag" title="Made by Denofy and updated together with it">Official</span>`}</h3><p>${tr(x.description)}</p>
       <p class="hint">${x.version && tr`Version ${x.version}`}${x.author && tr` by ${x.author}`}${x.homepage && html` · <a href="${x.homepage}" rel="noopener">Website</a>`}</p>${x.error && html`<p class="note bad">${tr(x.error)}</p>`}
       <form method="post" action="/admin/extensions/${x.id}" class="row"><button class="btn small${x.enabled ? " quiet" : ""}" name="on" value="${x.enabled ? 0 : 1}">${x.enabled ? tr("Switch off") : tr("Switch on")}<span class="sr">: ${tr(x.name)}</span></button>${x.enabled && !x.running && html`<button class="btn small" name="on" value="1">Try again</button>`}${x.settings && html`<a class="btn quiet small" href="/admin/extensions/${x.id}">Settings<span class="sr">: ${tr(x.name)}</span></a>`}</form></li>`)}</ul>`
     : html`<p class="empty panel">No extensions found.</p>`}

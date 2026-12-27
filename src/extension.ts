@@ -107,7 +107,7 @@ export interface Api {
 }
 export interface Extension { setup: (api: Api) => void | Promise<void> }
 export interface Manifest { name: string; description: string; version: string; author: string; homepage: string; denofy: number; needs: string[] }
-export interface Info extends Manifest { id: string; enabled: boolean; running: boolean; error?: string; settings: boolean }
+export interface Info extends Manifest { id: string; enabled: boolean; running: boolean; error?: string; settings: boolean; /** Made and tested by Denofy, and updated together with it. */ official: boolean }
 
 interface Running { undo: Undo[]; settings: Setting[] }
 const running = new Map<string, Running>();
@@ -118,6 +118,9 @@ const prefix = (id: string) => `ext.${id}.`;
 const stored = (id: string, key: string): string | undefined => db.value("SELECT value FROM settings WHERE key = ?", prefix(id) + key);
 
 const ids = () => foldersIn("extensions");
+/** Those that come with Denofy. One of your own under the same name takes its place and is not official. */
+const OFFICIAL = new Set(["copy-code", "info-box", "plugin-page", "word-filter"]);
+const isOfficial = (id: string) => OFFICIAL.has(id) && dir(id) === join(config.extensionsDir, id);
 const known = new Set<string>();
 export function manifest(id: string): Manifest {
   if (!known.has(id)) { known.add(id); learn(join(dir(id), "languages")); }
@@ -258,7 +261,7 @@ export async function loadExtensions() {
 export function listExtensions(): Info[] {
   const enabled = enabledIds();
   return ids().map((id) => {
-    const state = { id, enabled: enabled.includes(id), running: running.has(id), error: errors.get(id), settings: !!running.get(id)?.settings.length };
+    const state = { id, enabled: enabled.includes(id), running: running.has(id), error: errors.get(id), settings: !!running.get(id)?.settings.length, official: isOfficial(id) };
     try { return { ...manifest(id), ...state }; }
     catch (e) { return { name: id, description: "", version: "", author: "", homepage: "", denofy: 0, needs: [], ...state, error: `extension.json: ${(e as Error).message}` }; }
   });
