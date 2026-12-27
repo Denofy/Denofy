@@ -109,8 +109,8 @@ get("/bookmarks", (c) => {
   const from = `FROM bookmarks b JOIN posts p ON p.id = b.post_id JOIN topics t ON t.id = p.topic_id JOIN users a ON a.id = p.user_id WHERE b.user_id = ? AND p.deleted_at IS NULL AND ${F.visibleTopics(c.access)}`;
   const total: number = db.value(`SELECT COUNT(*) ${from}`, u.id);
   const list = db.all(`SELECT b.*, p.html, t.title, a.username ${from} ORDER BY b.created_at DESC LIMIT 30 OFFSET ?`, u.id, (c.page - 1) * 30);
-  return c.html(layout(c, { title: tr("Bookmarks"), body: html`<h1>Bookmarks</h1>${list.length ? html`<ul class="hits panel">${list.map((b) => html`<li><h2 class="h3"><a href="/post/${b.post_id}">${b.title}</a></h2>${b.note && html`<p><b>${b.note}</b></p>`}
-    <p>${b.username}: ${shorten(plain(b.html), 200)}</p><p class="hint">Saved ${when(b.created_at)}${b.remind_at && html`, reminder on ${fullDate(b.remind_at)}`}. <a href="/post/${b.post_id}/bookmark">Change<span class="sr"> (${b.title})</span></a></p></li>`)}</ul>`
+  return c.html(layout(c, { title: tr("Bookmarks"), body: html`<h1>Bookmarks</h1>${list.length ? html`<ul class="hits panel marks">${list.map((b) => html`<li><h2 class="h3"><a href="/post/${b.post_id}">${b.title}</a></h2>${b.note && html`<p><b>${b.note}</b></p>`}
+    <p>${b.username}: ${shorten(plain(b.html), 200)}</p><p class="hint">Saved ${when(b.created_at)}${b.remind_at && html`, reminder on ${fullDate(b.remind_at)}`}. <a href="/post/${b.post_id}/bookmark">Change<span class="sr"> (${b.title})</span></a></p><form method="post" action="/post/${b.post_id}/bookmark/delete" data-away="li"><button class="act" title="${tr("Delete")}" aria-label="${tr("Delete bookmark")}: ${b.title}">✕</button></form></li>`)}</ul>`
     : html`<p class="empty panel">No bookmarks yet. Choose “Bookmark” below a post to keep it here.</p>`}${pager(c, c.page, Math.ceil(total / 30))}` }));
 });
 

@@ -195,7 +195,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ${c.access.mustAgree && c.path !== "/rules" && html`<p class="note">Our rules have changed. <a href="/rules">Read them and agree</a> to keep writing.</p>`}
     ${c.access.paused && c.path !== "/account/2fa" && html`<p class="note bad">Your team rights are on hold until you set up two-factor login. <a href="/account/security">Set it up now</a></p>`}
     ${!p.admin && current(c.access, c.cookie("closed"), c.path).map((a) => html`<section class="note announce${a.tone && ` ${a.tone}`}" id="announce-${a.id}" aria-label="Announcement"><div class="prose">${raw(a.html)}</div><form method="post" action="/announcement/${a.id}/close" data-live="#announce-${a.id}" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="ico" title="${tr("Close")}" aria-label="${tr("Close")}">${icon("close")}</button></form></section>`)}
-    ${c.flash && html`<p class="note ok" role="status" data-flash>${c.flash}</p>`}
+    ${c.flash && html`<p class="note ok" role="status" data-flash${c.done && raw('="done"')}>${c.flash}</p>`}
     ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
   </main></div>
   ${!p.admin && foot(c, s, pages)}

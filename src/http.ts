@@ -39,6 +39,8 @@ export interface Res { status: number; headers: Record<string, string>; body: st
   /** Keeps the connection open and writes to it later. */
   stream?: (res: ServerResponse) => void }
 
+/** Messages that get a tick: what was asked for has happened. */
+const WORKED = /^(Saved|Done|Published|Bookmarked|Marked)\b|\b(saved|published|counted|changed|added)\.$/;
 export class Ctx {
   readonly req: IncomingMessage;
   readonly url: URL;
@@ -46,6 +48,8 @@ export class Ctx {
   readonly access: Access;
   params: Record<string, string> = {};
   flash = "";
+  /** The message says that something worked. The browser draws a tick beside it. */
+  done = false;
   language = "en";
   /** The pattern that matched, e.g. /reset/:token. Safe to log, unlike the address. */
   route = "";
@@ -81,7 +85,7 @@ export class Ctx {
     this.access = new Access(this.user);
     const flash = this.cookie("flash");
     if (flash) {
-      try { this.flash = decodeURIComponent(flash).slice(0, 300); } catch { /* ignore a broken cookie */ }
+      try { const said = decodeURIComponent(flash); this.done = said.startsWith("+"); this.flash = said.slice(Number(this.done)).slice(0, 300); } catch { /* ignore a broken cookie */ }
     }
   }
 
@@ -160,7 +164,7 @@ export class Ctx {
     return { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(data) };
   }
   redirect(to: string, flash = ""): Res {
-    if (flash) this.setCookie("flash", encodeURIComponent(tr(flash)), 60);
+    if (flash) this.setCookie("flash", encodeURIComponent((WORKED.test(flash) ? "+" : "") + tr(flash)), 60);
     return { status: 303, headers: { Location: to }, body: "" };
   }
 }
@@ -274,7 +278,7 @@ async function dispatch(c: Ctx): Promise<Res> {
 export async function inside(c: Ctx, address: string): Promise<string> {
   const url = new URL(address, "http://local"), own = (value: unknown) => ({ value, writable: true }), r = routes.find((x) => x.method === "GET" && x.re.test(url.pathname));
   if (!r) return "";
-  const m = r.re.exec(url.pathname)!, x: Ctx = Object.create(c, { url: own(url), bare: own(true), flash: own(""), route: own(r.pattern), params: own(Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]))) });
+  const m = r.re.exec(url.pathname)!, x: Ctx = Object.create(c, { url: own(url), bare: own(true), flash: own(""), done: own(false), route: own(r.pattern), params: own(Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]))) });
   const out = await r.fn(x);
   return out.status === 200 && typeof out.body === "string" ? out.body : "";
 }

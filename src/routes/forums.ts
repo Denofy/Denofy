@@ -690,7 +690,7 @@ post("/post/:id/solution", (c) => {
   const { p, t } = postOr404(c);
   if (!maySolve(c, t) || p.id === t.first_post_id || p.deleted_at) throw forbidden();
   F.setSolution(t, p, u.id);
-  return c.redirect(postUrl(c, p, t));
+  return c.redirect(postUrl(c, p, t), t.solution_id === p.id ? "" : "Marked as the solution.");
 });
 
 const reportPage = (c: Ctx, p: Row, error = "") => layout(c, { title: tr("Report post"), narrow: true, body: html`<h1>Report post</h1>

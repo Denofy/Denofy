@@ -109,6 +109,18 @@ test("Forms for something new are folded up, unless the list is empty or somethi
   assert.match((await admin.post("/admin/labels", { name: "", color: "1" })).text, /<details class="adder" open>/);
 });
 
+test("Messages about something that worked get a tick, others don't", async () => {
+  const t = F.createTopic(open, uid("Ben"), "Which glue?", "For oak") as any, id = Number(t.id ?? t);
+  await b.Anna.post(`/topic/${id}/reply`, { body: "Wood glue" });
+  const answer = db.value("SELECT MAX(id) FROM posts WHERE topic_id = ?", id) as number, page = async () => (await b.Ben.get(`/topic/${id}`)).text;
+  await b.Ben.post(`/post/${answer}/solution`); assert.match(await page(), /data-flash="done">Marked as the solution\.</);
+  assert.doesNotMatch(await page(), /data-flash/);
+  await b.Ben.post(`/post/${answer}/solution`); assert.doesNotMatch(await page(), /data-flash/);
+  await b.Ben.post(`/post/${answer}/bookmark`, {});
+  assert.match((await b.Ben.get("/bookmarks")).text, new RegExp(`action="/post/${answer}/bookmark/delete" data-away="li"`));
+  await b.Ben.post(`/post/${answer}/bookmark/delete`); assert.match(await page(), /data-flash>Bookmark deleted\.</);
+});
+
 test("Small forms name the part of the page they belong to, and it is there afterwards", async () => {
   const t = F.createTopic(open, uid("Ben"), "Bench", "Which wood?") as any, id = Number(t.id ?? t), post = db.value("SELECT id FROM posts WHERE topic_id = ?", id) as number, at = `/topic/${id}`;
   const page = async () => (await b.Anna.get(at)).text, before = await page();

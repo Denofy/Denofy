@@ -6,6 +6,47 @@ const store = {
   set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* storage blocked */ } },
 };
 
+/* Movement: everything below is decoration. Whoever asked the device for less of it gets the result at once. */
+const calm = matchMedia("(prefers-reduced-motion: reduce)"), EASE = "cubic-bezier(.2, .8, .2, 1)";
+const wait = (ms) => new Promise((ok) => setTimeout(ok, calm.matches ? 0 : ms));
+/** Folds a row away, and what is below moves up. */
+async function fold(el) {
+  if (!calm.matches && el.offsetHeight) {
+    const s = getComputedStyle(el), gap = parseFloat(getComputedStyle(el.parentElement).rowGap) || 0;
+    el.style.overflow = "hidden"; el.style.minHeight = "0"; el.style.transformOrigin = "top"; el.style.pointerEvents = "none";
+    await el.animate([
+      { height: `${el.offsetHeight}px`, paddingBlock: `${s.paddingTop} ${s.paddingBottom}`, marginBlock: `${s.marginTop} ${s.marginBottom}`, opacity: 1, transform: "perspective(700px) rotateX(0)" },
+      { height: 0, paddingBlock: 0, marginBlock: `0 ${-gap}px`, borderBlockWidth: 0, opacity: 0, transform: "perspective(700px) rotateX(-70deg)" }], { duration: 280, easing: EASE }).finished.catch(() => {});
+  }
+  el.remove();
+}
+/** Rolls every digit of a number to its new place. The text itself stays there for screen readers. */
+const rolling = new WeakMap();
+function roll(el, was) {
+  rolling.get(el)?.();
+  const text = el.textContent, plain = (s) => s.replace(/\D/g, ""), old = plain(was), now = plain(text), up = Number(now) > Number(old);
+  if (calm.matches || old === now || !now) return;
+  const make = (cls, ...inner) => { const x = document.createElement("span"); x.className = cls; x.append(...inner); return x; };
+  let place = now.length; const reels = [], view = make("digits");
+  view.setAttribute("aria-hidden", "true");
+  for (const ch of text) {
+    if (!/\d/.test(ch)) { view.append(ch); continue; }
+    const from = old.at(-place) && place <= old.length ? Number(old.at(-place)) : null, to = Number(ch), steps = [];
+    place--;
+    if (from === null) steps.push("", to); else for (let d = from; ; d = (d + (up ? 1 : 9)) % 10) { steps.push(d); if (d === to) break; }
+    if (!up) steps.reverse();
+    const reel = make("", ...steps.map((d) => make("", String(d)))); reels.push([reel, steps.length, place]);
+    view.append(make("digit", reel));
+  }
+  el.replaceChildren(make("sr", text), view);
+  const end = () => { if (rolling.get(el) === end) { rolling.delete(el); if (el.contains(view)) el.textContent = text; } };
+  rolling.set(el, end);
+  Promise.all(reels.map(([reel, n, i]) => {
+    const far = `translateY(${(-100 * (n - 1)) / n}%)`, near = "translateY(0)";
+    return reel.animate({ transform: up ? [near, far] : [far, near] }, { duration: 420, delay: i * 50, easing: EASE, fill: "both" }).finished;
+  })).then(end, end);
+}
+
 /* Drafts belong to one account. Several people may share this browser. */
 const me = document.body.dataset.user;
 const draftKey = (name) => `draft:${me}:${name}`;
@@ -18,18 +59,59 @@ document.addEventListener("submit", (e) => {
 /* Short messages at the bottom. They leave by themselves, longer ones later. */
 const toasts = document.body.appendChild(Object.assign(document.createElement("div"), { className: "toasts" }));
 toasts.setAttribute("role", "status");
-function toast(text) {
-  const el = document.createElement("button");
+/* Several of them lie on a pile, the newest on top. With the mouse, the keyboard or a tap the pile opens, and nothing leaves while somebody reads. */
+const pile = { all: [], open: false };
+function stack() {
+  const all = pile.all, front = all.at(-1)?.tall ?? 0;
+  let up = 0;
+  toasts.classList.toggle("many", all.length > 1); toasts.classList.toggle("open", pile.open);
+  [...all].reverse().forEach((t, i) => {
+    const s = t.el.style;
+    s.zIndex = String(100 - i); t.el.classList.toggle("back", i > 0 && !pile.open); s.height = pile.open || !i ? "" : `${front}px`;
+    s.translate = `0 ${pile.open ? -up : -10 * i}px`; s.scale = pile.open ? "1" : String(1 - 0.05 * i);
+    s.opacity = pile.open || i < 3 ? "1" : "0";
+    up += t.tall + 8;
+  });
+}
+function openPile(open) {
+  if (open === pile.open) return;
+  pile.open = open;
+  for (const t of pile.all) { clearTimeout(t.timer); if (!open) t.timer = setTimeout(t.leave, 2000); }
+  stack();
+}
+let closing; // the mouse may cross the gaps between them
+toasts.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { clearTimeout(closing); openPile(true); } });
+toasts.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") closing = setTimeout(openPile, 250, false); });
+toasts.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) openPile(true); });
+toasts.addEventListener("focusout", (e) => { if (!toasts.contains(e.relatedTarget)) openPile(false); });
+document.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse" && !toasts.contains(e.target)) openPile(false); });
+function toast(text, done = false) {
+  const el = document.createElement("button"), t = { el };
   el.type = "button"; el.textContent = text; el.title = tr("Close");
-  const leave = () => { el.classList.add("gone"); setTimeout(() => el.remove(), 180); };
-  let timer = setTimeout(leave, 3500 + text.length * 60);
-  el.addEventListener("pointerenter", () => clearTimeout(timer));
-  el.addEventListener("pointerleave", () => { timer = setTimeout(leave, 2000); });
-  el.addEventListener("click", leave);
-  toasts.append(el);
+  if (done) el.prepend(tick());
+  t.leave = () => {
+    clearTimeout(t.timer);
+    if (!pile.all.includes(t)) return;
+    pile.all.splice(pile.all.indexOf(t), 1); if (!pile.all.length) pile.open = false;
+    el.classList.add("gone"); setTimeout(() => el.remove(), 180); stack();
+  };
+  // A finger opens the pile first
+  el.addEventListener("click", (e) => { if (e.pointerType !== "mouse" && e.detail && !pile.open && pile.all.length > 1) openPile(true); else t.leave(); });
+  pile.all.push(t); toasts.append(el);
+  toasts.classList.toggle("many", pile.all.length > 1);
+  for (const x of pile.all) { x.el.style.height = ""; x.tall = x.el.offsetHeight; } // they all get the same width as soon as there are two
+  if (!pile.open) t.timer = setTimeout(t.leave, 3500 + text.length * 60);
+  stack();
+}
+/** A tick that draws itself: first the circle closes, then the tick. */
+function tick() {
+  const make = (name, attrs) => { const x = document.createElementNS("http://www.w3.org/2000/svg", name); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); return x; };
+  const svg = make("svg", { viewBox: "0 0 24 24", class: "icon tick", "aria-hidden": "true" });
+  svg.append(make("circle", { cx: 12, cy: 12, r: 10, pathLength: 1 }), make("path", { d: "m7.5 12.5 3 3 6-6.5", pathLength: 1 }));
+  return svg;
 }
 /* What the last page wanted to say. The empty place has to be there first, or screen readers miss it. */
-for (const el of $$("[data-flash]")) { el.remove(); setTimeout(() => toast(el.textContent), 60); }
+for (const el of $$("[data-flash]")) { el.remove(); setTimeout(() => toast(el.textContent, el.dataset.flash === "done"), 60); }
 
 /* Questions before something is done */
 const sure = new WeakSet();
@@ -52,10 +134,29 @@ document.addEventListener("submit", (e) => {
   ask(text, label || tr("Yes"), !by || by.matches(".danger, .bad")).then((yes) => { if (yes) { sure.add(form); form.requestSubmit(by); } else by?.focus(); });
 }, true);
 
+/** The numbers in a part of the page, by what they count. */
+const numbers = (el) => new Map($$("b", el).filter((b) => /^[\d.,\s\u00a0\u202f]+$/.test(b.textContent)).map((b) => [b.parentElement.textContent.replace(/[\d.,\s\u00a0\u202f]/g, "").replace(/s$/, ""), b]));
+/** The small counters in the header and in the quick menu. */
+function counters(count) {
+  for (const [key, name] of [["notices", "Notifications"], ["messages", "Messages"]]) for (const el of $$(`[data-count=${key}]`)) {
+    const n = count(key), was = el.hidden ? "0" : (rolling.get(el)?.(), el.textContent);
+    if (String(n) === was) continue;
+    el.textContent = n; el.hidden = !n;
+    if (n) roll(el, was);
+    if (el.closest(".me")) el.parentElement.setAttribute("aria-label", `${name}, ${n} unread`);
+  }
+}
+/** A row that was deleted: it folds away, the next one gets the focus, and an empty list says so. */
+async function takeOut(row, what, page, url) {
+  const all = $$(`main ${what}:has([data-away])`), at = all.indexOf(row), next = all[at + 1] ?? all[at - 1], had = row.contains(document.activeElement);
+  await fold(row);
+  if (page.querySelector("main .empty") || !next) { document.querySelector("main").replaceWith(page.querySelector("main")); for (const el of $$("main [data-flash]")) el.remove(); history.replaceState(null, "", url); }
+  else if (had) next.querySelector("[data-away] button").focus({ preventScroll: true });
+}
 /* Small things happen on the spot: the form is sent, and only the part it belongs to is replaced. data-live says which part that is. */
 document.addEventListener("submit", async (e) => {
-  const form = e.target, by = e.submitter, part = form.dataset.live;
-  if (!part || e.defaultPrevented) return;
+  const form = e.target, by = e.submitter, part = form.dataset.live, row = form.dataset.away && form.closest(form.dataset.away);
+  if ((!part && !row) || e.defaultPrevented) return;
   e.preventDefault();
   if (form.ariaBusy === "true") return;
   form.ariaBusy = "true";
@@ -63,17 +164,18 @@ document.addEventListener("submit", async (e) => {
   if (by?.name) body.set(by.name, by.value);
   try {
     const r = await fetch(form.action, { method: "POST", body, headers: { Accept: "text/html" } }), page = new DOMParser().parseFromString(await r.text(), "text/html");
+    const said = page.querySelector("[data-flash]"), tell = () => { if (said) toast(said.textContent, said.dataset.flash === "done"); };
+    if (!r.ok) { toast(page.querySelector("main p")?.textContent || tr("That didn't work")); form.ariaBusy = "false"; row?.dispatchEvent(new Event("back")); return; }
+    if (row) { if (r.url.includes("/login")) location.href = r.url; else { counters((key) => Number(page.querySelector(`[data-count="${key}"]`)?.textContent) || 0); tell(); await takeOut(row, form.dataset.away, page, r.url); } return; }
     const now = document.querySelector(part), next = page.querySelector(part);
-    if (!r.ok) { toast(page.querySelector("main p")?.textContent || tr("That didn't work")); form.ariaBusy = "false"; return; }
     if (!now || (!next && form.dataset.gone === undefined)) { location.href = r.url; return; }
     const again = by?.value;
-    if (!next) now.remove();
+    if (!next) await fold(now);
     else {
-      for (const el of $$(part)) { const fresh = page.querySelector(part).cloneNode(true); el.replaceWith(fresh); if (el === now) ($$("button[value]", fresh).find((b) => b.value === again && !b.closest("details:not([open])")) ?? fresh.querySelector("summary, button"))?.focus({ preventScroll: true }); }
+      for (const el of $$(part)) { const fresh = page.querySelector(part).cloneNode(true), before = numbers(el); el.replaceWith(fresh); for (const [key, b] of numbers(fresh)) roll(b, before.get(key)?.textContent ?? "0"); if (el === now) ($$("button[value]", fresh).find((b) => b.value === again && !b.closest("details:not([open])")) ?? fresh.querySelector("summary, button"))?.focus({ preventScroll: true }); }
     }
-    const said = page.querySelector("[data-flash]")?.textContent;
-    if (said) toast(said);
-  } catch { form.removeAttribute("data-live"); form.requestSubmit(by); } // offline or something odd: the browser takes over
+    tell();
+  } catch { form.removeAttribute("data-live"); form.removeAttribute("data-away"); if (form.dataset.confirm) sure.add(form); form.requestSubmit(by); } // offline or something odd: the browser takes over
 });
 
 /* Close menus on outside click or Escape */
@@ -259,6 +361,46 @@ async function drafts(area, status) {
   } catch { show(mine); }
 }
 
+/* Lists to sort with the mouse: the card is lifted, the others make room, and it settles where they left a gap. Everywhere the arrows do the same. */
+function liftable(li, done) {
+  li.classList.add("grab");
+  li.addEventListener("dragstart", (e) => e.preventDefault()); // links and pictures would be dragged by themselves
+  li.addEventListener("pointerdown", (e) => {
+    if (e.button || e.pointerType !== "mouse" || e.target.closest("input, textarea, select, button") || e.target.closest(".grab") !== li) return;
+    const list = li.parentElement, peers = [...list.children], from = peers.indexOf(li), x0 = e.clientX, y0 = e.clientY + scrollY;
+    if (peers.length < 2 || list.classList.contains("sorting")) return;
+    let on = false, to = from, y = e.clientY, box, frame;
+    const start = () => {
+      on = true; box = peers.map((p) => { const r = p.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, mid: (r.top + r.bottom) / 2 + scrollY }; });
+      li.setPointerCapture(e.pointerId); getSelection().removeAllRanges(); li.classList.add("lift"); list.classList.add("sorting"); list.closest(".tree")?.classList.add("moving");
+      frame = requestAnimationFrame(edge);
+    };
+    const edge = () => { const way = y < 70 ? -9 : y > innerHeight - 50 ? 9 : 0; if (way) { scrollBy(0, way); follow(); } frame = requestAnimationFrame(edge); }; // the page scrolls along
+    const follow = () => {
+      const by = y + scrollY - y0, top = box[from].top + by, bottom = box[from].bottom + by, size = from + 1 < box.length ? box[from + 1].top - box[from].top : box[from].bottom - box[from - 1].bottom;
+      to = from; li.style.translate = `0 ${by}px`;
+      peers.forEach((p, i) => { const way = i > from && bottom > box[i].mid ? -1 : i < from && top < box[i].mid ? 1 : 0; to -= way; if (i !== from) p.style.translate = way ? `0 ${way * size}px` : ""; });
+    };
+    const move = (m) => { y = m.clientY; if (!on) { if (Math.hypot(m.clientX - x0, y + scrollY - y0) < 5) return; start(); } follow(); };
+    const end = async (keep) => {
+      stop.abort(); cancelAnimationFrame(frame);
+      if (!on) return;
+      const no = (c) => { c.preventDefault(); c.stopPropagation(); }; // letting go is not a click
+      addEventListener("click", no, true); setTimeout(() => removeEventListener("click", no, true));
+      if (!keep) { to = from; for (const p of peers) if (p !== li) p.style.translate = ""; }
+      li.classList.replace("lift", "settle"); li.style.translate = `0 ${to > from ? box[to].bottom - box[from].bottom : box[to].top - box[from].top}px`;
+      await wait(200);
+      list.classList.remove("sorting"); li.classList.remove("settle"); list.closest(".tree")?.classList.remove("moving"); for (const p of peers) p.style.translate = "";
+      if (to === from) return;
+      if (to > from) peers[to].after(li); else peers[to].before(li);
+      done?.(to);
+    };
+    const stop = new AbortController(), at = { signal: stop.signal };
+    addEventListener("pointermove", move, at); addEventListener("pointerup", () => end(true), at); addEventListener("pointercancel", () => end(false), at);
+    addEventListener("keydown", (k) => { if (k.key === "Escape" && on) { k.preventDefault(); end(false); } }, at);
+  });
+}
+
 /* Albums and downloads: pictures and files with captions, in an order of one's own */
 async function smallCopy(file) {
   const side = 640, img = await createImageBitmap(file), scale = side / Math.max(img.width, img.height);
@@ -276,13 +418,9 @@ for (const box of $$("[data-attach]")) {
   const arm = (li) => {
     const row = Object.assign(document.createElement("div"), { className: "moves" });
     const move = (way) => (e) => { const to = way < 0 ? li.previousElementSibling : li.nextElementSibling; if (!to) return; if (way < 0) to.before(li); else to.after(li); e.currentTarget.focus(); };
-    row.append(button(tr("Move forward"), "↑", move(-1)), button(tr("Move back"), "↓", move(1)), button(tr("Take out"), "✕", () => { const next = li.nextElementSibling ?? li.previousElementSibling; li.remove(); (next?.querySelector("button") ?? drop?.querySelector("button"))?.focus(); }));
+    row.append(button(tr("Move forward"), "↑", move(-1)), button(tr("Move back"), "↓", move(1)), button(tr("Take out"), "✕", () => { const next = li.nextElementSibling ?? li.previousElementSibling; li.querySelector('[name="item"]')?.remove(); fold(li); (next?.querySelector("button") ?? drop?.querySelector("button"))?.focus(); }));
     li.querySelector(".check")?.remove(); li.append(row);
-    li.draggable = true;
-    li.addEventListener("dragstart", (e) => { if (e.target !== li) return; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); box.moving = li; li.classList.add("drag"); });
-    li.addEventListener("dragend", () => { box.moving = undefined; li.classList.remove("drag"); });
-    li.addEventListener("dragover", (e) => { const from = box.moving; if (!from || from === li) return; e.preventDefault(); if (from.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING) li.after(from); else li.before(from); });
-    for (const input of li.querySelectorAll("input")) { input.addEventListener("focus", () => { li.draggable = false; }); input.addEventListener("blur", () => { li.draggable = true; }); } // text can be selected with the mouse
+    liftable(li);
   };
   for (const li of list.children) arm(li);
   if (!drop || !limit) continue;
@@ -323,7 +461,7 @@ for (const box of $$("[data-attach]")) {
     const pick = Object.assign(document.createElement("input"), { type: "file", multiple: true, ...(pictures ? { accept: "image/*" } : {}) });
     pick.addEventListener("change", () => add(pick.files)); pick.click();
   });
-  box.addEventListener("dragover", (e) => { if (!box.moving && e.dataTransfer.types.includes("Files")) { e.preventDefault(); box.classList.add("over"); } });
+  box.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); box.classList.add("over"); } });
   for (const stop of ["dragleave", "drop"]) box.addEventListener(stop, () => box.classList.remove("over"));
   box.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); add([...e.dataTransfer.files]); } });
   box.closest("form").addEventListener("submit", (e) => { if (busy) { e.preventDefault(); status.textContent = tr("Files are still being uploaded. One moment, please."); status.scrollIntoView({ block: "center" }); } });
@@ -433,11 +571,18 @@ if (quoteButton) {
 
 /* Pictures in posts open large on top of the page. Without the script, the link leads to the picture. */
 let large, shots = [], shot = 0;
+/* The picture in the middle is sharp, its neighbours wait at the sides, smaller and out of focus */
 function showShot(i) {
-  shot = (i + shots.length) % shots.length;
-  const a = shots[shot], small = a.querySelector("img"), [img, text, original] = large.querySelectorAll("img, p, a");
-  img.src = a.href; img.alt = small.alt; text.textContent = small.alt; original.href = a.href;
-  for (const b of large.querySelectorAll("[data-step]")) b.hidden = shots.length < 2;
+  const n = shots.length, [text, original] = large.querySelectorAll(".caption > *");
+  shot = (i + n) % n;
+  [...large.firstElementChild.children].forEach((img, k) => {
+    const half = Math.floor((n - 1) / 2), at = ((k - shot + half + n) % n) - half, a = shots[k]; // the shorter way round
+    img.dataset.at = Math.abs(at) < 2 ? at : at < 0 ? "before" : "after";
+    if (Math.abs(at) < 2 && !img.src) img.src = a.href;
+    img.alt = at ? "" : a.querySelector("img").alt;
+  });
+  text.textContent = shots[shot].querySelector("img").alt; original.href = shots[shot].href;
+  for (const b of large.querySelectorAll("[data-step]")) b.hidden = n < 2;
 }
 function makeLarge() {
   large = Object.assign(document.createElement("dialog"), { className: "large" });
@@ -445,9 +590,10 @@ function makeLarge() {
   const button = (text, label, act) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, title: label, onclick: act }); b.setAttribute("aria-label", label); return b; };
   const back = button("‹", tr("Previous picture"), () => showShot(shot - 1)), next = button("›", tr("Next picture"), () => showShot(shot + 1));
   back.dataset.step = "-1"; next.dataset.step = "1";
-  const foot = document.createElement("div");
+  const foot = Object.assign(document.createElement("div"), { className: "caption" }), cards = Object.assign(document.createElement("div"), { className: "shots" });
+  cards.addEventListener("click", (e) => { if (e.target === cards) large.close(); const at = Number(e.target.dataset.at); if (at) showShot(shot + at); });
   foot.append(document.createElement("p"), Object.assign(document.createElement("a"), { textContent: tr("Open original"), target: "_blank", rel: "noopener" }));
-  large.append(document.createElement("img"), back, next, button("×", tr("Close"), () => large.close()), foot);
+  large.append(cards, back, next, button("×", tr("Close"), () => large.close()), foot);
   large.addEventListener("click", (e) => { if (e.target === large) large.close(); });
   large.addEventListener("keydown", (e) => { const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (step && shots.length > 1) { e.preventDefault(); showShot(shot + step); } });
   let x = null;
@@ -461,6 +607,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   if (!large) makeLarge();
   shots = $$("a.pic", a.closest(".prose")).filter((x) => x.querySelector("img"));
+  large.firstElementChild.replaceChildren(...shots.map(() => document.createElement("img"))); large.classList.toggle("several", shots.length > 1);
   showShot(shots.indexOf(a));
   large.showModal();
 });
@@ -609,12 +756,7 @@ if ("user" in document.body.dataset) {
       const r = await fetch("/api/status" + (topic && last ? `?topic=${topic}&after=${last}` : ""), { headers: { Accept: "application/json" } });
       if (!r.ok || r.redirected) return;
       const s = await r.json();
-      for (const [key, name] of [["notices", "Notifications"], ["messages", "Messages"]]) {
-        for (const el of $$(`[data-count=${key}]`)) {
-          el.textContent = s[key]; el.hidden = !s[key];
-          if (el.closest(".me")) el.parentElement.setAttribute("aria-label", `${name}, ${s[key]} unread`);
-        }
-      }
+      counters((key) => s[key]);
       if (live && last) {
         live.hidden = !s.fresh;
         live.firstElementChild.textContent = s.fresh === 1 ? tr("Show 1 new post") : tr("Show {0} new posts", s.fresh);
@@ -781,20 +923,88 @@ if (document.querySelector("[data-updating]")) {
 }
 
 // Forums in the administration can be dragged to another place among their neighbours. The arrows do the same without a mouse.
-for (const li of document.querySelectorAll(".tree li[data-node]")) {
-  li.draggable = true;
-  li.addEventListener("dragstart", (e) => { e.stopPropagation(); li.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", li.dataset.node); });
-  li.addEventListener("dragend", () => { li.classList.remove("drag"); for (const x of document.querySelectorAll(".tree .over")) x.classList.remove("over"); });
-  const moved = () => { const from = document.querySelector(".tree li.drag"); return from && from !== li && from.parentElement === li.parentElement ? from : null; };
-  li.addEventListener("dragover", (e) => { if (!moved()) return; e.preventDefault(); e.stopPropagation(); li.classList.add("over"); });
-  li.addEventListener("dragleave", () => li.classList.remove("over"));
-  li.addEventListener("drop", (e) => {
-    const from = moved(); if (!from) return;
-    e.preventDefault(); e.stopPropagation();
-    const form = document.createElement("form"), place = document.createElement("input");
-    form.method = "post"; form.action = `/admin/forums/${from.dataset.node}/move`; place.type = "hidden"; place.name = "place"; place.value = [...li.parentElement.children].indexOf(li);
-    form.append(place); document.body.append(form); form.submit();
+for (const li of $$(".tree li[data-node]")) liftable(li, (to) => {
+  const form = document.createElement("form");
+  form.method = "post"; form.action = `/admin/forums/${li.dataset.node}/move`;
+  form.append(Object.assign(document.createElement("input"), { type: "hidden", name: "place", value: to })); document.body.append(form); form.submit();
+});
+
+/* Rows that can be deleted are pushed aside with a finger: the action behind them grows with the gap. A long push does it at once. The button in the row does the same. */
+for (const li of $$("li:has(> [data-away])")) {
+  const form = li.querySelector("[data-away]"), under = Object.assign(document.createElement("button"), { type: "button", className: "behind", tabIndex: -1 }), label = document.createElement("span");
+  under.setAttribute("aria-hidden", "true"); label.textContent = form.querySelector("button").title; under.append(label);
+  li.classList.add("slide"); li.parentElement.classList.add("slides"); li.append(under);
+  let x = 0;
+  const put = (to, jump) => { x = to; li.classList.toggle("sliding", !!jump); li.style.translate = to ? `${to}px 0` : ""; under.style.width = `${-to}px`; under.classList.toggle("far", -to > li.offsetWidth * 0.5); };
+  const go = () => { put(-li.offsetWidth); form.requestSubmit(form.querySelector("button")); };
+  under.addEventListener("click", go);
+  li.addEventListener("back", () => put(0));
+  document.addEventListener("pointerdown", (e) => { if (x && !under.contains(e.target)) put(0); });
+  li.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" || under.contains(e.target) || form.ariaBusy === "true") return;
+    const x0 = e.clientX, y0 = e.clientY, base = x, stop = new AbortController(), at = { signal: stop.signal };
+    let on = false;
+    li.addEventListener("pointermove", (m) => {
+      const dx = m.clientX - x0;
+      if (!on) { if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(m.clientY - y0)) return; on = true; li.setPointerCapture(m.pointerId); }
+      put(Math.min(0, base + dx), true);
+    }, at);
+    li.addEventListener("pointerup", () => {
+      stop.abort();
+      if (!on) return;
+      const no = (c) => { c.preventDefault(); c.stopPropagation(); };
+      addEventListener("click", no, true); setTimeout(() => removeEventListener("click", no, true));
+      if (-x > li.offsetWidth * 0.5) go(); else put(-x > 48 ? -104 : 0);
+    }, at);
+    li.addEventListener("pointercancel", () => { stop.abort(); put(0); }, at);
   });
+}
+
+/* The faces of those who take part lie on top of each other and spread out under the mouse. On touch screens they stay side by side. */
+if (matchMedia("(hover: hover)").matches) for (const box of $$(".faces")) {
+  const place = () => { let top, i = 0; for (const a of box.children) { if (a.offsetTop !== top) { top = a.offsetTop; i = 0; } a.style.setProperty("--i", i++); } };
+  box.classList.add("fan"); new ResizeObserver(place).observe(box); place();
+}
+
+/* Light and dark: the new look spreads like ink from the button that was pressed */
+document.querySelector(".looks")?.addEventListener("submit", async (e) => {
+  const form = e.target, by = e.submitter, root = document.documentElement;
+  if (!by || form.dataset.plain) return;
+  e.preventDefault();
+  const body = new URLSearchParams({ look: by.value }), saved = fetch(form.action, { method: "POST", body, redirect: "manual" }).then((r) => r.type === "opaqueredirect" || r.ok, () => false);
+  const change = () => { root.dataset.theme = by.value; for (const b of $$("button", form)) b.setAttribute("aria-pressed", String(b === by)); };
+  const dark = () => getComputedStyle(root).colorScheme === "dark" || (getComputedStyle(root).colorScheme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const was = dark(), will = by.value === "dark" || (by.value === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  if (was === will || calm.matches || !document.startViewTransition) change();
+  else {
+    const r = by.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) * 1.2, seed = Math.random() * 7;
+    // The edge runs unevenly, and becomes round before it leaves the screen
+    const blot = (size, rough) => `polygon(${Array.from({ length: 180 }, (_, i) => { const a = (i / 180) * 2 * Math.PI, d = size * (1 + rough * (Math.sin(2 * a + seed) * 0.4 + Math.sin(5 * a - seed) * 0.4 + Math.sin(9 * a + 2 * seed) * 0.2)); return `${(x + Math.cos(a) * d).toFixed(1)}px ${(y + Math.sin(a) * d).toFixed(1)}px`; }).join()})`;
+    root.classList.add("ink");
+    const wipe = document.startViewTransition(change);
+    wipe.finished.finally(() => root.classList.remove("ink"));
+    wipe.ready.then(() => root.animate({ clipPath: [blot(0, 0), blot(far * 0.35, 0.16), blot(far, 0.08)] }, { duration: 650, easing: "cubic-bezier(.4, 0, .3, 1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+  }
+  if (!await saved) { form.dataset.plain = "1"; form.requestSubmit(by); }
+});
+
+/* The heading of the banner on the first page is deciphered once per visit. Its real letters hold the place, so that no line jumps. */
+{
+  const h = document.querySelector(".intro h2"), seen = () => { try { const x = sessionStorage.getItem("read"); sessionStorage.setItem("read", h.textContent); return x === h.textContent; } catch { return true; } };
+  if (h && !h.children.length && !calm.matches && !seen()) {
+    const text = h.textContent, WIDE = "ABDGHKNRUXabcdeghknopsuvxz023456789#&=+?", THIN = "ijlrtf1!/:;|", view = document.createElement("span"), read = Object.assign(document.createElement("span"), { className: "sr", textContent: text });
+    const cells = [...text].map((ch) => { const s = document.createElement("span"); s.textContent = ch; view.append(s); return s; }).filter((s) => s.textContent.trim());
+    view.setAttribute("aria-hidden", "true"); view.className = "decode"; h.replaceChildren(read, view);
+    const length = Math.min(1100, 400 + cells.length * 22), start = performance.now(), ends = cells.map((_, i) => (i / cells.length) * (length - 250) + Math.random() * 250);
+    let last = 0;
+    const step = (now) => {
+      const t = now - start;
+      if (t > length) { h.textContent = text; return; }
+      if (now - last > 45) { last = now; cells.forEach((s, i) => { if (t < ends[i]) { const signs = /[a-zA-Z]/.test(s.textContent) && !/[ijlrtfI]/.test(s.textContent) ? WIDE : THIN; s.dataset.c = signs[Math.floor(Math.random() * signs.length)]; } else delete s.dataset.c; }); }
+      requestAnimationFrame(step);
+    };
+    step(start);
+  }
 }
 
 /* Lists with a position: arrows instead of numbers. The numbers stay in the form and are written anew. */
