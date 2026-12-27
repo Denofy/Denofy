@@ -1,4 +1,3 @@
-import { plain, shorten } from "../seo.ts";
 import { byMember } from "../areas.ts";
 import { lineOf } from "../mails.ts";
 import { tr } from "../i18n.ts";
@@ -9,8 +8,8 @@ import { db, type Row } from "../db.ts";
 import { type Access, type Team, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
-import { Limiter, HOUR, fmt, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, layout, pager, problem, select, tally, topicRows, userLink, when } from "../views/layout.ts";
+import { Limiter, HOUR, MIN, fmt, plural, shortDate, url } from "../util.ts";
+import { avatar, editor, field, hue, icon, layout, pager, problem, select, tally, topicRows, userLink, when } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import { dropDraft } from "../drafts.ts";
@@ -24,6 +23,7 @@ import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import * as W from "../who.ts";
 import { formerly, reactionsOf, solutionsOf } from "./members.ts";
+import { plain, shorten } from "../seo.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
 const SORTS: Record<string, [label: string, sql: string]> = { "": ["Most posts", "u.post_count DESC, u.id"], new: ["Newest", "u.id DESC"], name: ["By name", "u.username_key"] };
@@ -46,10 +46,10 @@ get("/member/:id", (c) => {
   const u = db.get("SELECT u.*, g.name group_name, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   if (u.deleted_at) throw notFound("This account was deleted.");
-  const recent = !W.seesProfile(c.access, u) ? [] : db.all(
-    `SELECT p.id, p.html, p.created_at, t.title FROM posts p JOIN topics t ON t.id = p.topic_id
-     WHERE p.user_id = ? AND p.deleted_at IS NULL AND ${F.visibleTopics(c.access)} ORDER BY p.id DESC LIMIT 10`, u.id);
-  const all = W.seesProfile(c.access, u), online = W.seesOnline(c.access, u);
+  const all = W.seesProfile(c.access, u), online = W.seesOnline(c.access, u), mine = c.user?.id === u.id;
+  const recent = !all ? [] : db.all(
+    `SELECT p.id, p.html, p.created_at, t.title, t.forum_id, CASE WHEN t.first_post_id = p.id THEN 1 ELSE 0 END started, CASE WHEN t.solution_id = p.id THEN 1 ELSE 0 END solved, (SELECT COUNT(*) FROM reactions r WHERE r.post_id = p.id) liked
+     FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND p.deleted_at IS NULL AND ${F.visibleTopics(c.access)} ORDER BY p.id DESC LIMIT 10`, u.id);
   const banned = isBanned(u);
   const blocked = c.user ? !!db.get("SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", c.user.id, u.id) : false;
   const history = c.access.team("warn") ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
@@ -57,20 +57,29 @@ get("/member/:id", (c) => {
   const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = all ? C.groupsOf(u.id) : [];
   const blogs = [...c.access.nodes.values()].filter((n) => byMember(n.kind) && c.access.can("view", n.id) && db.get(`SELECT 1 FROM topics t WHERE t.forum_id = ? AND t.user_id = ? AND ${F.visibleTopics(c.access)} LIMIT 1`, n.id, u.id));
   const by = c.access.team("private") && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
+  const started: number = all ? db.value(`SELECT COUNT(*) FROM topics t INDEXED BY topics_own WHERE t.user_id = ? AND t.forum_id IN ${idList(c.access.forums())} AND ${F.visibleTopics(c.access)}`, u.id) : 0;
+  const words = (p: Row) => shorten(plain(p.html).replace(/ (?=[.,;:!?)])/g, ""), 220);
+  const beside = [
+    u.bio && all && html`<section class="panel box"><h2>About me</h2><div class="prose">${raw(F.render(u.bio).html)}</div></section>`,
+    values.length > 0 && html`<section class="panel box"><h2>Profile</h2><dl class="facts">${values.map((f) => html`<div><dt>${f.title}</dt><dd>${fieldValue(f)}</dd></div>`)}</dl></section>`,
+    all && badgeView(c, u),
+    mine && !u.is_staff && html`<section class="panel box"><h2>Your level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`,
+  ].filter(Boolean);
   return c.html(layout(c, { title: u.username, body: html`
-    ${u.cover_at && all && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
-      <p>${title}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
-      ${formerly(c, u)}<p class="hint">${all && u.location && `${u.location}. `}Joined ${shortDate(u.created_at)}${online && html`, last seen: ${when(u.last_seen_at)}`}${by && html`. Invited by ${userLink(by.id, by.username)}`}</p></div>
-      ${c.user && c.user.id !== u.id ? html`${c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}
-        ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}${watchMenu(c, "member", u.id, u.username)}` : ""}
-      ${blogs.map((n) => html`<a class="btn quiet" href="${url("forum", n.id, n.title)}?by=${u.id}">${symbol(n.icon || "book")}${n.title}</a>`)}
-      ${c.user?.id === u.id ? html`<a class="btn quiet" href="/account">Edit profile</a>` : ""}</div>
-    ${c.access.team("private") && c.user!.id !== u.id && (u.see_profile !== "all" || u.see_online !== "all") && html`<p class="note">You see more here than others because you're in the team. This member shows ${u.see_profile === "all" ? tr("the last visit") : u.see_online === "all" ? tr("the details") : tr("the details and the last visit")} only to some people.</p>`}
-    <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions received</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
-    ${!all && html`<p class="empty panel">${tr`${u.username} shows more only to some people.`}</p>`}${u.bio && all && html`<section><h2>About me</h2><div class="panel form prose">${raw(F.render(u.bio).html)}</div></section>`}
-    ${values.length > 0 && html`<section><h2>Profile</h2><dl class="panel facts">${values.map((f) => html`<div><dt>${f.title}</dt><dd>${fieldValue(f)}</dd></div>`)}</dl></section>`}${all && badgeView(c, u)}
-    ${all && html`<section><h2>Recent posts</h2>${recent.length ? html`<ul class="hits panel">${recent.map((p) => html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
-      <p>${shorten(plain(p.html), 200)}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>`}
+    <div class="profile panel">${u.cover_at && all ? html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">` : html`<div class="cover none"></div>`}
+      <div class="whois"><span class="face">${avatar(u as any, "xl")}${online && u.last_seen_at > Date.now() - 10 * MIN && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
+        <div><h1>${u.username}</h1><p>${title}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
+          <p class="byline">${all && u.location && html`<span>${symbol("map")}${u.location}</span>`}<span>${symbol("calendar")}<span>Joined ${shortDate(u.created_at)}</span></span>${online && html`<span>${icon("eye")}<span>Last seen: ${when(u.last_seen_at)}</span></span>`}${by && html`<span>${icon("people")}<span>Invited by ${userLink(by.id, by.username)}</span></span>`}</p>${formerly(c, u)}</div>
+        <div class="row">${c.user && !mine && html`${c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}${watchMenu(c, "member", u.id, u.username)}
+          ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}`}
+          ${blogs.map((n) => html`<a class="btn quiet" href="${url("forum", n.id, n.title)}?by=${u.id}">${symbol(n.icon || "book")}${n.title}</a>`)}
+          ${mine && html`<a class="btn quiet" href="/account">Edit profile</a>`}</div></div>
+      <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Topics</dt><dd>${fmt(started)}</dd></div><div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl></div>
+    ${c.access.team("private") && !mine && (u.see_profile !== "all" || u.see_online !== "all") && html`<p class="note">You see more here than others because you're in the team. This member shows ${u.see_profile === "all" ? tr("the last visit") : u.see_online === "all" ? tr("the details") : tr("the details and the last visit")} only to some people.</p>`}
+    <div class="member">${beside.length > 0 && html`<div class="infos">${beside}</div>`}<div class="flow">
+    ${!all && html`<p class="empty panel">${tr`${u.username} shows more only to some people.`}</p>`}
+    ${all && html`<section class="panel box"><div class="section"><h2>Recent posts</h2>${recent.length > 0 && html`<a href="/search?author=${encodeURIComponent(u.username)}&amp;sort=new">Show all<span class="sr"> ${tr("Posts")}</span></a>`}</div>${recent.length ? html`<ul class="hits">${recent.map((p) => { const n = c.access.nodes.get(p.forum_id)!, text = words(p); return html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
+      ${text && html`<p>${text}</p>`}<p class="byline"><a class="in ${hue(n.id)}" href="${url("forum", n.id, n.title)}">${symbol(n.icon || "chat")}${n.title}</a><span>${p.started ? html`<span>Started ${when(p.created_at)}</span>` : html`<span>Replied ${when(p.created_at)}</span>`}</span>${p.liked > 0 && html`<span>${icon("react")}${plural(p.liked, "reaction", "reactions")}</span>`}${!!p.solved && html`<span class="tag good">${icon("check")}Solution</span>`}</p></li>`; })}</ul>` : html`<p class="hint">No posts yet.</p>`}</section>`}
     ${(["warn", "ban", "spam", "notes"] as const).some(may) && html`<section><h2>Moderation</h2>
       ${may("warn") && html`<p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>`}
       ${may("warn") && history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
@@ -80,7 +89,7 @@ get("/member/:id", (c) => {
         <div class="field"><label for="f-days">Duration</label><select id="f-days" name="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">30 days</option><option value="0">Permanent</option></select></div>
         ${field({ label: tr("Reason"), name: "reason", hint: tr("Shown when they try to log in."), attrs: 'required maxlength="200"' })}<button class="btn danger">Ban</button></form>`}
       ${may("spam") && !banned && !u.is_staff && (M.looksNew(u) || c.access.isAdmin) && html`<form method="post" action="/member/${u.id}/spam" class="panel form" data-confirm="Remove all posts by ${u.username} and ban the account?"><p>A spammer? This removes all their posts, topics and unanswered messages and bans the account.</p><button class="btn danger">Remove as spam</button></form>`}${may("notes") && memberTools(c, u)}</section>`}
-    ${c.user?.id === u.id && !u.is_staff && html`<section><h2>Your level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`}${block("member.bottom", c, { member: u })}` }));
+    ${block("member.bottom", c, { member: u })}</div></div>` }));
 });
 
 /* ---------- Notifications ---------- */
