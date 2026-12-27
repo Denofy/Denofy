@@ -30,6 +30,13 @@ export const formerly = (c: Ctx, u: Row): Raw => {
   return list.length ? html`<p class="hint">Formerly ${list.map((o, i) => html`${i > 0 && ", "}${o.name} (until ${shortDate(o.changed_at)})`)}</p>` : html``;
 };
 
+/** The cover fades out into the panel below it, and a soft glow of its colours carries on behind the name. */
+export const coverView = (u: Row, all: boolean): Raw => {
+  if (!u.cover_at || !all) return html`<div class="cover none"></div>`;
+  const src = `/cover/${u.id}?v=${u.cover_at}`;
+  return html`<div class="glow" aria-hidden="true"><img src="${src}" alt=""></div><img class="cover" src="${src}" alt="" width="1200" height="300">`;
+};
+
 get("/member/:id/card", (c) => {
   const u = db.get("SELECT u.*, g.name group_name, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
   if (!u) throw notFound("This member doesn't exist.");
@@ -37,7 +44,7 @@ get("/member/:id/card", (c) => {
   if (c.req.headers["sec-fetch-mode"] === "navigate") return c.redirect(page); // only a piece of a page
   const mine = c.user?.id === u.id, all = W.seesProfile(c.access, u), now = c.user && !mine ? C.watching(c.user.id, "member", u.id) : 0;
   const title = u.title || C.rankFor(C.ranks(), u.post_count);
-  return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: html`<div class="who">${avatar(u as any, "l")}<div><p class="name"><b>${u.username}</b>${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${isBanned(u) && html` <span class="tag bad">Banned</span>`}</p>${title && html`<p>${title}</p>`}
+  return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: html`${coverView(u, all)}<div class="who">${avatar(u as any, "l")}<div><p class="name"><b>${u.username}</b>${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${isBanned(u) && html` <span class="tag bad">Banned</span>`}</p>${title && html`<p>${title}</p>`}
     ${formerly(c, u)}<p class="hint">Joined ${shortDate(u.created_at)}</p>${W.seesOnline(c.access, u) && html`<p class="hint">Last seen: ${when(u.last_seen_at)}</p>`}</div></div>
     <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
     <div class="row"><a class="btn small" href="${page}">Profile</a>${!mine && c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn quiet small" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}

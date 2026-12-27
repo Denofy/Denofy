@@ -22,7 +22,7 @@ import { memberTools, teamBox, workloadView } from "./tools.ts";
 import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import * as W from "../who.ts";
-import { formerly, reactionsOf, solutionsOf } from "./members.ts";
+import { coverView, formerly, reactionsOf, solutionsOf } from "./members.ts";
 import { plain, shorten } from "../seo.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
@@ -66,7 +66,7 @@ get("/member/:id", (c) => {
     mine && !u.is_staff && html`<section class="panel box"><h2>Your level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`,
   ].filter(Boolean);
   return c.html(layout(c, { title: u.username, body: html`
-    <div class="profile panel">${u.cover_at && all ? html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">` : html`<div class="cover none"></div>`}
+    <div class="profile panel">${coverView(u, all)}
       <div class="whois"><span class="face">${avatar(u as any, "xl")}${online && u.last_seen_at > Date.now() - 10 * MIN && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
         <div><h1>${u.username}</h1><p>${title}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
           <p class="byline">${all && u.location && html`<span>${symbol("map")}${u.location}</span>`}<span>${symbol("calendar")}<span>Joined ${shortDate(u.created_at)}</span></span>${online && html`<span>${icon("eye")}<span>Last seen: ${when(u.last_seen_at)}</span></span>`}${by && html`<span>${icon("people")}<span>Invited by ${userLink(by.id, by.username)}</span></span>`}</p>${formerly(c, u)}</div>
