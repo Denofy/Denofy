@@ -85,6 +85,22 @@ test("The administration has its own frame, with one part of the menu open", asy
   assert.equal((await b.Anna.get("/admin")).status, 403);
 });
 
+test("The overview shows what waits first, and the way of the numbers as decoration only", async () => {
+  F.createTopic(open, uid("Anna"), "Trend", "Something new today"); const home = (await admin.get("/admin")).text;
+  assert.ok(home.indexOf('class="panel box todo"') > 0 && home.indexOf('class="panel box todo"') < home.indexOf('class="doorway"'));
+  const cards = /<ul class="kpis">[\s\S]*?<\/ul>/.exec(home)![0]; assert.equal(cards.match(/<b data-roll>[\d.,]+<\/b>/g)?.length, 4);
+  const trends = cards.match(/<svg class="trend"[^>]*>/g) ?? []; assert.ok(trends.length > 0); for (const x of trends) assert.match(x, /aria-hidden="true"/);
+  assert.doesNotMatch(cards, /NaN|undefined|Infinity/); assert.doesNotMatch(home, /<[^>]+ style="/, "the security policy would block it");
+});
+
+test("Settings with a few short answers show them side by side, and the search still finds them", async () => {
+  const page = async () => (await admin.get("/admin/settings")).text, on = async (name: string) => new RegExp(`<input type="radio" name="${name}" value="([^"]*)" id="f-${name}" checked>`).exec(await page())?.[1];
+  assert.equal(await on("registration"), "1"); assert.match(await page(), /<label for="f-registration">Registration<\/label><span class="seg choice" role="radiogroup" aria-label="Registration">/);
+  assert.match(await page(), /<select id="f-staff2fa"/, "long answers stay a list");
+  const now = settings().signatures; saveSettings({ signatures: "0" }); assert.equal(await on("signatures"), "0"); saveSettings({ signatures: now });
+  assert.match((await admin.get("/admin/search?q=invitation")).text, /href="\/admin\/settings#f-registration"/, "by its answers, too");
+});
+
 test("Forms for something new are folded up, unless the list is empty or something was wrong", async () => {
   const adder = async () => /<details class="adder"([^>]*)>/.exec((await admin.get("/admin/labels")).text)![1].trim();
   db.run("DELETE FROM labels"); assert.equal(await adder(), "open");

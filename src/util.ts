@@ -66,6 +66,13 @@ export function ago(t: number, now = Date.now()): string {
   return shortDate(t);
 }
 
+export type Day = "today" | "yesterday" | "week" | "earlier";
+/** For lists that are sorted by day. */
+export function dayOf(t: number, now = Date.now()): Day {
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  return t >= midnight ? "today" : t >= midnight - DAY ? "yesterday" : t >= midnight - 6 * DAY ? "week" : "earlier";
+}
+
 /** One IPv6 connection owns a whole /64 network, so that is what counts. */
 export function network(ip: string): string {
   const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);

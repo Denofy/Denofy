@@ -3,7 +3,7 @@ import { tr } from "../i18n.ts";
 import { forbidden, get, HttpError, notFound, post, Redirect, type Ctx } from "../http.ts";
 import { html } from "../html.ts";
 import { db, type Row } from "../db.ts";
-import { countFile } from "../attached.ts";
+import { countFile, counts } from "../attached.ts";
 import * as D from "../drafts.ts";
 import * as files from "../files.ts";
 import { checkBody, logAction, similar } from "../forum.ts";
@@ -88,7 +88,7 @@ get("/file/:name", async (c) => {
   }
   const body = await files.read(f);
   if (!body) throw notFound("This file is missing on the server.");
-  if (c.req.method === "GET" && c.user?.id !== f.user_id) countFile(f, String(c.user?.id ?? c.ip));
+  if (c.req.method === "GET" && counts(c, f.user_id)) countFile(f, String(c.user?.id ?? c.ip));
   return { status: 200, headers: files.isVideo(f) ? { ...headers, "Accept-Ranges": "bytes" } : headers, body };
 });
 post("/file/:key/delete", (c) => {
