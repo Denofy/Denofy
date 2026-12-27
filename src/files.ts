@@ -13,10 +13,12 @@ import { db, type Row } from "./db.ts";
 import { readImage, type Image } from "./images.ts";
 import { showsMessage } from "./reports.ts";
 import { settings } from "./settings.ts";
-import { DAY, fmt1 } from "./util.ts";
+import { DAY, fmt1, HOUR, Limiter } from "./util.ts";
 import { readVideo } from "./videos.ts";
 
 export const MB = 1024 * 1024;
+/** Per member, however the files arrive. */
+export const uploads = new Limiter(100, HOUR);
 /** Unused files disappear after this time, deleted ones stay in the trash as long as there are backups that need them. */
 const UNUSED = 7 * DAY, TRASH = 35 * DAY;
 const MAX_PIXELS = 60_000_000;
@@ -42,8 +44,8 @@ export const size = (n: number) => n < MB / 10 ? `${Math.max(1, Math.round(n / 1
 export const byKey = (key: string) => db.get("SELECT * FROM files WHERE key = ?", key);
 export const usedBy = (userId: number): number => db.value("SELECT COALESCE(SUM(size), 0) FROM files WHERE user_id = ?", userId);
 
-/** Stores a file. Returns an error message or the new file. `unlimited` ignores the size limits, for imports. */
-export function store(a: Access, rawName: string, data: Buffer, unlimited = false, big?: Row): string | Row {
+/** Stores a file. Returns an error message or the new file. `unlimited` ignores the size limits, for imports. `also` are types that are fine here besides those in the settings. */
+export function store(a: Access, rawName: string, data: Buffer, unlimited = false, big?: Row, also: string[] = []): string | Row {
   if (!unlimited && !(a.fileMb && a.fineSomewhere("attach"))) return "Your group can't upload files.";
   if (!data.length) return "The file is empty.";
   const name = basename(rawName.normalize("NFC").replaceAll("\\", "/")).replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, "").trim().slice(-120) || "file";
@@ -56,7 +58,7 @@ export function store(a: Access, rawName: string, data: Buffer, unlimited = fals
     if (big && !(image.width <= SMALL && image.height <= SMALL && data.length <= 300_000 && Math.abs(image.width / image.height - big.width / big.height) * big.height / big.width < 0.05)) return "This is not a small copy of the picture.";
   } else if (IMAGE_TYPES.includes(ext)) return "This is not a valid image.";
   else if (["heic", "heif", "avif", "tif", "tiff", "bmp"].includes(ext)) return "This image format isn't supported. Save it as JPEG or PNG first.";
-  else if (!fileTypes().includes(ext)) return tr`Files of this type aren't allowed. Allowed are images${fileTypes().length ? `, ${fileTypes().join(", ")}` : ""}.`;
+  else if (!fileTypes().includes(ext) && !cleanTypes(also.join()).includes(ext)) return tr`Files of this type aren't allowed. Allowed are images${fileTypes().length ? `, ${fileTypes().join(", ")}` : ""}.`;
   const video = !image && VIDEO_TYPES.includes(ext) ? readVideo(data) : null;
   if (video) { ext = video.ext; data = video.data; } else if (VIDEO_TYPES.includes(ext)) return "This is not a video that browsers can play. Save it as MP4 or WebM.";
   if (!unlimited && data.length > a.fileMb * MB) return tr`The file is too large. The limit is ${a.fileMb} MB.`;

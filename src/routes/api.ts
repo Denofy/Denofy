@@ -5,7 +5,6 @@ import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
 import * as X from "../attached.ts";
 import * as files from "../files.ts";
-import { uploads } from "./writing.ts";
 import { fieldsOf, needsFiles, readValues, valuesOf, type Values } from "../areas.ts";
 import * as F from "../forum.ts";
 import { forumJson, iso, memberJson, postJson, topicJson } from "../json.ts";
@@ -229,8 +228,8 @@ call({ method: "POST", path: "/topics/:id/versions", scope: "write", about: "Pub
 call({ method: "POST", path: "/files", scope: "write", about: "Upload a file. Send its content as the body, not as JSON. It is deleted after a week if nothing uses it", query: { name: ["string", "Name of the file with its ending"] }, gives: "key, name, url, and text to put into a post",
   fn: async (c) => {
     const u = c.needConfirmed(), data = await c.raw(c.access.fileMb * files.MB);
-    if (uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
-    uploads.hit(String(u.id));
+    if (files.uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
+    files.uploads.hit(String(u.id));
     const r = files.store(c.access, c.q("name"), data);
     if (typeof r === "string") throw new HttpError(422, r);
     return { key: r.key, name: r.name, url: absolute(files.href(r)), text: files.markdown(r) };

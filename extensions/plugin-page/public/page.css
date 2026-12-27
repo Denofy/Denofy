@@ -1,0 +1,3 @@
+/* The box above a topic about a plugin or theme, and the words above the text field, which screen readers get from its label. */
+.shared > details { margin: 16px 0 0; } .shared > p:last-child, .shared details > :last-child { margin-bottom: 0; }
+.shared-label { margin: 0 0 6px; font-weight: 600; }

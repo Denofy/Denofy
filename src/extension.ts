@@ -6,15 +6,19 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { versionsOf, itemsOf, type Attached } from "./attached.ts";
 import { alert } from "./community.ts";
 import { config } from "./config.ts";
-import { db } from "./db.ts";
+import { db, type Row } from "./db.ts";
 import { logError } from "./errors.ts";
+import * as files from "./files.ts";
+import * as F from "./forum.ts";
 import { addBlock, addCheck, addFilter, every, navLinks, on, put, scripts, styles, type Slots, type Undo } from "./hooks.ts";
 import { learn, tr } from "./i18n.ts";
-import { get, HttpError, post, type Ctx } from "./http.ts";
+import { forbidden, get, HttpError, lines, notFound, oneLine, post, type Ctx } from "./http.ts";
 import type { Raw } from "./html.ts";
 import { saveSettings, settings } from "./settings.ts";
+import * as P from "./posting.ts";
 import { folderOf, foldersIn, linkSource } from "./own-folder.ts";
 import { addTheme } from "./themes.ts";
 import { layout } from "./views/layout.ts";
@@ -26,6 +30,8 @@ export { tr } from "./i18n.ts";
 export { avatar, editor, field, icon, problem, select, userLink, when } from "./views/layout.ts";
 export { render } from "./forum.ts";
 export { HttpError } from "./http.ts";
+export { plain } from "./seo.ts";
+export { parseTheme, themeFile } from "./themes.ts";
 export type { Ctx } from "./http.ts";
 export type { Events, Slots } from "./hooks.ts";
 
@@ -37,6 +43,18 @@ export interface Setting {
   name: string; label: string; type?: "text" | "long" | "number" | "yesno" | "choice" | "forum";
   value?: string; hint?: string; choices?: [value: string, label: string][]; min?: number; max?: number;
 }
+/** A file somebody sent, or one to store. */
+export interface Upload { name: string; data: Buffer }
+/** A form with files. `file` is the first one that was chosen. */
+export interface Sent { text: (name: string) => string; file?: Upload }
+/** What to write in the name of the member who is here. With `version`, the files are a version to download, whose downloads are counted. */
+export interface Writing { text: string; files?: Upload[]; version?: string;
+  /** Endings that are fine although the settings don't name them, because the extension checked the files itself. */
+  types?: string[] }
+/** `pending` means that a moderator has to approve it first. */
+export interface Written { topicId: number; postId: number; pending: boolean }
+export interface Release { postId: number; version: string; at: number; downloads: number; files: { name: string; href: string }[] }
+
 export interface Api {
   /** React to events, e.g. "post.created". */
   on: typeof on;
@@ -49,6 +67,14 @@ export interface Api {
   /** Your own pages. POST requests are protected against CSRF; checking permissions is up to you (c.need(), c.needAdmin()). */
   get: typeof get;
   post: typeof post;
+  /** Reads a form with enctype="multipart/form-data". Only for members, and up to the size their group may upload. */
+  upload: (c: Ctx) => Promise<Sent>;
+  /** Starts a topic as the member who is here. All rules of the forum apply; what is wrong is thrown as an HttpError. */
+  topic: (c: Ctx, w: Writing & { forum: number; title: string }) => Written;
+  /** Replies in the same way. Versions only come from the author of the topic, or from moderators. */
+  reply: (c: Ctx, topicId: number, w: Writing) => Written;
+  /** The versions of a topic, newest first. Who may see the topic is not checked here. */
+  versions: (topicId: number) => Release[];
   /** Render content inside the forum layout. Below /admin/, the menu of the administration stands beside it. */
   page: (c: Ctx, title: string, body: Raw) => ReturnType<Ctx["html"]>;
   /** Entry in the main menu. */
@@ -96,6 +122,57 @@ export function manifest(id: string): Manifest {
   return { name: s(m.name) || id, description: s(m.description), version: s(m.version), author: s(m.author), homepage: /^https:\/\//.test(s(m.homepage)) ? m.homepage : "", denofy: Number(m.denofy) || 0, needs: Array.isArray(m.needs) ? m.needs.map(String) : [] };
 }
 
+async function upload(c: Ctx): Promise<Sent> {
+  c.needConfirmed();
+  const data = await c.raw(c.access.fileMb * files.MB + 200_000);
+  let form: FormData;
+  try { form = await new Response(new Uint8Array(data), { headers: { "Content-Type": String(c.req.headers["content-type"] ?? "") } }).formData(); } catch { throw new HttpError(400, "The form didn't arrive completely. Try again."); }
+  const file = [...form.values()].find((x) => typeof x !== "string" && !!x.name) as File | undefined;
+  return { text: (name) => { const x = form.get(name); return typeof x === "string" ? lines(x) : ""; }, ...(file ? { file: { name: file.name, data: Buffer.from(await file.arrayBuffer()) } } : {}) };
+}
+/** Stores the files, then writes. If something is wrong, nothing stays behind. */
+function write(c: Ctx, w: Writing, go: (x?: Attached) => Written): Written {
+  const stored: Row[] = [], me = String(c.user!.id);
+  try {
+    for (const f of w.files ?? []) {
+      if (files.uploads.blocked(me)) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
+      files.uploads.hit(me);
+      const r = files.store(c.access, f.name, f.data, false, undefined, w.types);
+      if (typeof r === "string") throw new HttpError(422, r);
+      stored.push(r);
+    }
+    const version = w.version === undefined ? {} : { version: { name: oneLine(w.version), link: "" } };
+    return go(stored.length || w.version !== undefined ? { items: stored.map((f) => ({ key: f.key, note: "" })), ...version } : undefined);
+  } catch (e) { for (const f of stored) files.remove(f, true); throw e; }
+}
+const check = (error: string) => { if (error) throw new HttpError(422, error); };
+function writeTopic(c: Ctx, w: Writing & { forum: number; title: string }): Written {
+  const u = c.needConfirmed(), a = c.access, kind = a.nodes.get(w.forum)?.kind, title = oneLine(w.title), text = lines(w.text);
+  if (!a.can("topic", w.forum)) throw forbidden("You can't start topics in this forum.");
+  if (kind === "gallery" || kind === "data") throw new HttpError(422, "This area needs more than a text. Choose another forum.");
+  return write(c, w, (attached) => {
+    // Questions of the forum are for people who write there themselves
+    const v: P.NewTopic = { forum: w.forum, title, body: text, labels: [], answers: [], question: "", options: [], attached };
+    check(P.topicProblem(a, v, text, []) || (attached ? P.attachedProblem(a, w.forum, attached.version ? "downloads" : "", attached) : ""));
+    P.throttle(a);
+    const pending = F.needsApproval(a, w.forum, P.allText(v, text)), topicId = F.createTopic(w.forum, u.id, title, text, { pending, attached });
+    return { topicId, postId: db.value("SELECT first_post_id FROM topics WHERE id = ?", topicId), pending };
+  });
+}
+function writeReply(c: Ctx, topicId: number, w: Writing): Written {
+  const u = c.needConfirmed(), a = c.access, t = db.get("SELECT * FROM topics WHERE id = ?", topicId), text = lines(w.text);
+  if (!t || t.deleted_at || !a.sees(t)) throw notFound("This topic doesn't exist, or you're not allowed to see it.");
+  if (!P.mayReply(a, t)) throw forbidden(P.whyNoReply(a, t));
+  if (w.version !== undefined && t.user_id !== u.id && !a.can("editall", t.forum_id)) throw forbidden("You can't publish versions here.");
+  return write(c, w, (attached) => {
+    check(P.replyProblem(a, t, text) || (attached?.version ? P.versionProblem(a, t, text, attached) : attached ? P.attachedProblem(a, t.forum_id, "", attached) : ""));
+    P.throttle(a);
+    const pending = F.needsApproval(a, t.forum_id, `${text} ${attached?.version?.name ?? ""}`);
+    return { topicId, postId: F.createReply(t, u.id, text, pending, attached), pending };
+  });
+}
+const releases = (topicId: number): Release[] => versionsOf(topicId).map((v) => ({ postId: v.post_id, version: v.name, at: v.created_at, downloads: Number(v.downloads), files: itemsOf(v.post_id).map((f) => ({ name: f.name, href: files.href(f) })) }));
+
 function apiFor(id: string, r: Running): Api {
   const keep = <A extends unknown[]>(fn: (...a: A) => Undo) => (...a: A) => { const u = fn(...a); r.undo.push(u); return u; };
   const file = (list: string[]) => (name: string) => {
@@ -104,6 +181,7 @@ function apiFor(id: string, r: Running): Api {
   };
   const api: Api = {
     on: keep(on) as typeof on, filterText: keep(addFilter), check: keep(addCheck), block: keep(addBlock) as Api["block"], get: keep(get), post: keep(post), db,
+    upload, topic: writeTopic, reply: writeReply, versions: releases,
     page: (c, title, body) => c.html(c.path.startsWith("/admin/") ? adminPage(c, title, body, false) : layout(c, { title, body })), admin: keep(addAdminPage),
     nav: keep((href, label) => put(navLinks, { href, label })),
     settings: (list) => { r.settings = list; },

@@ -8,13 +8,11 @@ import * as D from "../drafts.ts";
 import * as files from "../files.ts";
 import { checkBody, logAction, similar } from "../forum.ts";
 import { filesRefused } from "../posting.ts";
-import { HOUR, Limiter, MIN, fmt, fullDate, plural, url } from "../util.ts";
+import { Limiter, MIN, fmt, fullDate, plural, url } from "../util.ts";
 import { editor, layout, problem, when } from "../views/layout.ts";
 import { inTime, NOT_THEN, readTime, timeField, topicForm } from "./forums.ts";
 
 /* ---------- Files ---------- */
-
-export const uploads = new Limiter(100, HOUR);
 
 /** The one file of a form that was sent without JavaScript. */
 export function fileOf(body: Buffer, type: string): { name: string; data: Buffer } | undefined {
@@ -52,11 +50,11 @@ post("/files", async (c) => {
   const script = !!c.req.headers.accept?.includes("application/json");
   const type = String(c.req.headers["content-type"] ?? "");
   const data = await c.raw(c.access.fileMb * files.MB + 20_000);
-  if (uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
+  if (files.uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
   // A small copy of a picture that was just uploaded, for lists. It belongs to the big one
   const big = script && c.q("small") ? files.byKey(c.q("small")) : undefined;
   if (script && c.q("small") && (!big || big.user_id !== u.id || big.big_id || !files.isImage(big) || db.get("SELECT 1 FROM files WHERE big_id = ?", big.id))) throw new HttpError(422, "There is no picture that needs this copy.");
-  if (!big) uploads.hit(String(u.id));
+  if (!big) files.uploads.hit(String(u.id));
   const file = script ? { name: c.q("name"), data } : fileOf(data, type);
   const r = file ? files.store(c.access, file.name, file.data, false, big) : "Choose a file.";
   if (typeof r === "string") { if (script) throw new HttpError(422, r); return c.html(filesPage(c, r), 422); }
