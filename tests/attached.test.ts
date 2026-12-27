@@ -175,17 +175,20 @@ test("A download has versions with files or a link", async () => {
   saveSettings({ editMinutes: "0" });
 });
 
-test("Downloads are counted once a day per person, and not for the author", async () => {
+test("Downloads are counted once a day per person, not for the author and not for programs", async () => {
+  const person = new Browser(), get = (path: string, agent: string) => guest.send("GET", path, undefined, { "user-agent": agent }); person.get = (path) => get(path, "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0");
   const zip = await file("Anna", "count.zip"), t = await offer("Anna", "Counter", { item: zip.key, link: "https://a.example/more" }), total = () => X.versionsOf(t.id)[0].downloads;
-  for (const who of [guest, guest, b.Ben, b.Ben, b.Anna]) await who.get(zip.href);
+  for (const agent of ["Googlebot/2.1", "curl/8.7.1", ""]) for (const path of [zip.href, `/download/${t.first_post_id}`]) assert.ok((await get(path, agent)).status < 400);
+  assert.equal(total(), 0);
+  for (const who of [person, person, b.Ben, b.Ben, b.Anna]) await who.get(zip.href);
   assert.equal(total(), 2); await b.Cleo.send("HEAD", zip.href); assert.equal(total(), 2);
-  for (const who of [guest, guest, b.Ben, b.Anna]) await who.get(`/download/${t.first_post_id}`);
-  assert.equal(total(), 4); ahead += DAY + 1; await guest.get(zip.href); assert.equal(total(), 5);
+  for (const who of [person, person, b.Ben, b.Anna]) await who.get(`/download/${t.first_post_id}`);
+  assert.equal(total(), 4); ahead += DAY + 1; await person.get(zip.href); assert.equal(total(), 5);
   // A corrected file doesn't start from zero
   const better = await file("Anna", "better.zip"), edit = (key: string) => b.Anna.post(`/post/${t.first_post_id}/edit`, { title: t.title, body: "What it does", attached: "1", version: "1.0", link: "https://a.example/more", item: key });
   await edit(zip.key); assert.equal(total(), 5); await edit(better.key); assert.equal(total(), 5);
-  await guest.get(better.href); assert.equal(total(), 6); await b.Anna.post(`/file/${better.key}/delete`); assert.equal(total(), 6);
-  const picture = await file("Ben", "p.png"), a = await album("Ben", "Not counted", [picture]); await guest.get(picture.href); assert.equal(X.itemsOf(a.first_post_id)[0].downloads, 0);
+  await person.get(better.href); assert.equal(total(), 6); await b.Anna.post(`/file/${better.key}/delete`); assert.equal(total(), 6);
+  const picture = await file("Ben", "p.png"), a = await album("Ben", "Not counted", [picture]); await person.get(picture.href); assert.equal(X.itemsOf(a.first_post_id)[0].downloads, 0);
 });
 
 test("An area can keep its files for members, or for some groups", async () => {

@@ -166,7 +166,7 @@ get("/download/:id", (c) => {
   const { p, t } = postOr404(c), v = X.versionOf(p.id);
   if (!v?.link) throw notFound("This download doesn't exist any more.");
   refuseLoad(c, t);
-  if (c.user?.id !== p.user_id) X.countLink(p.id, String(c.user?.id ?? c.ip));
+  if (X.counts(c, p.user_id)) X.countLink(p.id, String(c.user?.id ?? c.ip));
   return { status: 302, headers: { Location: new URL(v.link).href, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" }, body: "" };
 });
 /** Says why, and leads guests to the login. */
