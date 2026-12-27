@@ -47,6 +47,8 @@ const defaults = {
   registration: "1",
   /** Visitors can write a reply first and sign up afterwards. */
   guestWriting: "1",
+  /** Tell every browser once that the forum only uses necessary cookies. */
+  cookieNotice: "1",
   /** What new members hear about from the start, see notices.ts: kinds that are off, as here:… mail:… push:… */
   noticesOff: "push:decision",
   /** How many approved posts a member needs before new ones appear right away. 0 = off. */

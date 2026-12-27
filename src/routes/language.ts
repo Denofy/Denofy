@@ -1,4 +1,4 @@
-/** Choosing a language or light and dark, and the words for the script in the browser. */
+/** Choosing a language or light and dark, closing the notice about cookies, and the words for the script in the browser. */
 import { readFileSync } from "node:fs";
 import { get, notFound, post, safePath } from "../http.ts";
 import { db } from "../db.ts";
@@ -22,6 +22,12 @@ post("/look", async (c) => {
     else c.setCookie("look", look, look === "auto" ? 0 : 365 * 86400);
   }
   return c.redirect(safePath(f.str("back", 1000)));
+});
+/** The notice about cookies was read. There is nothing to choose, because all of them are necessary. */
+post("/cookies", async (c) => {
+  const back = safePath((await c.form()).str("back", 1000));
+  c.setCookie("cookies", "1", 365 * 86400);
+  return c.redirect(back);
 });
 post("/language", async (c) => {
   const f = await c.form(), code = f.str("language", 10);
