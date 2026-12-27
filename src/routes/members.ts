@@ -12,7 +12,7 @@ import { canChoose, KINDS, offAtStart, wants, type Way } from "../notices.ts";
 import { checkReserved } from "../rules.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { accountHead, avatar, field, layout, problem, select, userLink, when } from "../views/layout.ts";
+import { accountHead, avatar, field, layout, problem, select, userLink, when, teamTag } from "../views/layout.ts";
 import * as W from "../who.ts";
 import { mustMayChange } from "../admin-rights.ts";
 import { adminPage } from "./admin.ts";
@@ -44,7 +44,7 @@ get("/member/:id/card", (c) => {
   if (c.req.headers["sec-fetch-mode"] === "navigate") return c.redirect(page); // only a piece of a page
   const mine = c.user?.id === u.id, all = W.seesProfile(c.access, u), now = c.user && !mine ? C.watching(c.user.id, "member", u.id) : 0;
   const title = u.title || C.rankFor(C.ranks(), u.post_count);
-  return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: html`${coverView(u, all)}<div class="who">${avatar(u as any, "l")}<div><p class="name"><b>${u.username}</b>${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${isBanned(u) && html` <span class="tag bad">Banned</span>`}</p>${title && html`<p>${title}</p>`}
+  return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: html`${coverView(u, all)}<div class="who">${avatar(u as any, "l")}<div><p class="name"><b>${u.username}</b>${u.is_staff ? html` ${teamTag(u.group_id, u.group_name)}` : ""}${isBanned(u) && html` <span class="tag bad">Banned</span>`}</p>${title && html`<p>${title}</p>`}
     ${formerly(c, u)}<p class="hint">Joined ${shortDate(u.created_at)}</p>${W.seesOnline(c.access, u) && html`<p class="hint">Last seen: ${when(u.last_seen_at)}</p>`}</div></div>
     <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
     <div class="row"><a class="btn small" href="${page}">Profile</a>${!mine && c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn quiet small" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}

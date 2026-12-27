@@ -11,7 +11,7 @@ import { disable } from "../twofactor.ts";
 import { config, mailEnabled } from "../config.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
-import { avatar, chosenSymbol, field, forumSign, icon, when, layout, pager, problem, select, symbolPicker, userLink } from "../views/layout.ts";
+import { avatar, chosenSymbol, field, forumSign, icon, when, layout, pager, problem, select, symbolPicker, userLink, groupSign, signPicker, teamTag } from "../views/layout.ts";
 import { forgetTitles, labels, logAction } from "../forum.ts";
 import { onlyTexts, questionsOf } from "../questions.ts";
 import * as AR from "../admin-rights.ts";
@@ -21,6 +21,9 @@ import { areasFor, menu, permissionsAt } from "../admin-menu.ts";
 import { hasMore, mayChangeMember, mustMayChange, mustMayGive } from "../admin-rights.ts";
 import { chosenValue } from "../views/rights.ts";
 import { adder, adminPage, saveBar } from "../views/admin.ts";
+import { asset } from "../style.ts";
+import { ownSign, saveSign } from "./own-sign.ts";
+import { TEAM_SIGNS } from "../icons.ts";
 
 export { adminPage };
 
@@ -57,6 +60,7 @@ get("/admin/settings", (c) => {
       ${field({ label: tr("Accepted answers"), name: "signupAnswer", value: s.signupAnswer, hint: tr("Separate several with commas. Upper and lower case don't matter."), attrs: 'maxlength="200"' })}
       <h2 id="s-posts">Posts</h2>
       ${select(tr("Members can change and delete their own posts"), "editMinutes", [["0", tr("Always")], ["15", tr("For 15 minutes")], ["60", tr("For an hour")], ["1440", tr("For a day")], ["10080", tr("For a week")], ["43200", tr("For 30 days")]], s.editMinutes)}
+      ${select(tr("Signatures below posts"), "signatures", [["1", tr("Yes, short ones without pictures")], ["0", tr("No")]], s.signatures)}
       ${field({ label: tr("Files members can upload, besides images"), name: "fileTypes", value: s.fileTypes, hint: tr("Endings, separated by commas. Types that can contain programs, such as html or exe, are never accepted. Size limits are set per group."), attrs: 'maxlength="200"' })}
       ${select(tr("Show title and summary of linked pages"), "linkPreviews", [["1", tr("Yes, the server fetches them once for public posts")], ["0", tr("No")]], s.linkPreviews)}
       ${select(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
@@ -92,6 +96,7 @@ post("/admin", async (c) => {
     ...(f.has("indexing") ? { indexing: f.str("indexing") === "0" ? "0" : "1", blockAi: f.str("blockAi") === "0" ? "0" : "1" } : {}),
     ...(f.has("blockedAgents") ? { blockedAgents: f.text("blockedAgents").slice(0, 2000).split("\n").map((l) => l.trim()).filter((l) => l.length > 3).join("\n") } : {}),
     ...(f.has("editMinutes") ? { editMinutes: String(Math.min(Math.max(0, f.int("editMinutes")), 525600)), linkPreviews: f.str("linkPreviews") === "0" ? "0" : "1", fileTypes: cleanTypes(f.str("fileTypes")).join(", ") } : {}),
+    ...(f.has("signatures") ? { signatures: f.str("signatures") === "0" ? "0" : "1" } : {}),
     ...(f.has("hideReports") ? { hideReports: String(Math.min(Math.max(0, f.int("hideReports")), 100)), spamDb: ["hold", "refuse"].includes(f.str("spamDb")) ? f.str("spamDb") : "0" } : {}),
     ...(f.has("binDays") ? { binDays: String(Math.min(Math.max(0, f.int("binDays")), 3650)) } : {}),
     approval: String(Math.min(Math.max(0, f.int("approval")), 100)),
@@ -254,7 +259,7 @@ function memberPage(c: Ctx, error = "") {
         ${field({ label: tr("Password"), name: "password", type: "password", attrs: 'required minlength="10" autocomplete="new-password"', hint: tr("At least 10 characters. They can change it after logging in.") })}<button class="btn">Create the account</button></form></div></details></div>
     ${list.length ? html`<form method="post" action="/admin/members/bulk"><div class="panel scroll"><table class="rows"><thead><tr><th class="pick"><span class="sr">Choose</span></th><th>Name</th><th>Group</th><th class="end">Posts</th><th class="less">Joined</th><th>Last seen</th><th class="less">Two-factor</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((u) => html`<tr>
       <td class="pick">${u.id !== c.user!.id && mayChangeMember(c.access, u) && html`<input type="checkbox" name="member" value="${u.id}" aria-label="Choose ${u.username}">`}</td>
-      <td><span class="who-cell">${avatar(u as any, "s")}<span><a href="/admin/members/${u.id}"><b>${u.username}</b></a>${stateTags(u)}<small>${u.email}</small></span></span></td><td>${u.is_staff ? html`<span class="tag team">${tr(u.group_name)}</span>` : tr(u.group_name)}</td>
+      <td><span class="who-cell">${avatar(u as any, "s")}<span><a href="/admin/members/${u.id}"><b>${u.username}</b></a>${stateTags(u)}<small>${u.email}</small></span></span></td><td>${u.is_staff ? teamTag(u.group_id, u.group_name) : tr(u.group_name)}</td>
       <td class="end">${fmt(u.post_count)}</td><td class="still less">${shortDate(u.created_at)}</td><td class="still">${u.last_seen_at ? when(u.last_seen_at) : "–"}</td><td class="less">${u.totp_at ? tr("On") : tr("Off")}</td>
       <td class="end"><a class="btn quiet small" href="/admin/members/${u.id}">Manage<span class="sr"> ${u.username}</span></a></td></tr>`)}</tbody></table></div>
       <div class="panel form bulk"><b>With the chosen members</b><select name="do" aria-label="What to do">${given.map((g) => html`<option value="group-${g.id}">${tr`Move to “${tr(g.name)}”`}</option>`)}${c.access.team("ban") && html`<option value="ban">Ban for good</option><option value="unban">Lift the ban</option>`}</select>
@@ -272,7 +277,7 @@ function memberSheet(c: Ctx, u: Row, link = ""): Raw {
     [tr("Posts"), fmt(u.post_count)], [tr("Warnings"), fmt(warnings)], ...(inviter ? [[tr("Invited by"), userLink(inviter.id, inviter.username)] as [string, unknown]] : []), ...(more.length ? [[tr("Further groups"), more.map((x) => tr(x.name)).join(", ")] as [string, unknown]] : [])];
   return adminPage(c, u.username, html`<p class="up-link"><a href="/admin/members">All members</a></p>
     ${link && html`<div class="note ok"><p><b>Password reset link</b>, valid for 24 hours. It is only shown this once.</p><p><code>${link}</code></p></div>`}
-    <section class="panel sheet-head">${avatar(u as any, "l")}<div><h2>${u.username} ${g.is_staff ? html`<span class="tag team">${tr(g.name)}</span>` : html`<span class="tag">${tr(g.name)}</span>`}${stateTags(u)}</h2>
+    <section class="panel sheet-head">${avatar(u as any, "l")}<div><h2>${u.username} ${g.is_staff ? html`${teamTag(g.id, g.name)}` : html`<span class="tag">${tr(g.name)}</span>`}${stateTags(u)}</h2>
       <dl class="known">${facts.map(([l, v]) => html`<div><dt>${l}</dt><dd>${v as Raw}</dd></div>`)}</dl></div>
       <p class="row"><a class="btn quiet" href="${profile}">Profile</a><a class="btn quiet" href="/search?author=${encodeURIComponent(u.username)}">Posts</a></p></section>
     ${!may && html`<p class="note">You can look at this account, but not change it, because it has more rights than yours.</p>`}
@@ -373,16 +378,17 @@ post("/admin/members/:id/2fa", (c) => {
 
 /* ---------- Groups ---------- */
 
+const isTeam = (g: Row) => g.is_staff || g.areas !== "";
 const GROUP_COLORS = ["None", "Red", "Orange", "Green", "Teal", "Blue", "Violet"];
 const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${problem(error)}${adder(tr("New group"), error && c.req.method === "POST" && c.path === "/admin/groups", html`<form method="post" class="panel form">${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="40"' })}
     <label class="check"><input type="checkbox" name="staff"> Staff: can ban members and moderates every forum that isn't set up differently</label>
     <button class="btn">Create group</button></form>`)}<div class="panel scroll"><table class="rows"><thead><tr><th>Group</th><th class="end">Members</th><th>Team</th><th>Uploads</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
   ${db.all("SELECT g.*, (SELECT COUNT(*) FROM users WHERE group_id = g.id AND deleted_at IS NULL) + (SELECT COUNT(*) FROM user_groups WHERE group_id = g.id) n FROM groups g ORDER BY id").map((g) => html`<tr>
-    <td><b class="${g.color ? `gc-${g.color}` : ""}">${g.builtin ? tr(g.name) : g.name}</b>${g.areas && html` <span class="tag">Limited administrators</span>`}</td>
+    <td>${isTeam(g) && groupSign(g.id)}<b class="${g.color ? `gc-${g.color}` : ""}">${g.builtin ? tr(g.name) : g.name}</b>${g.areas && html` <span class="tag">Limited administrators</span>`}</td>
     <td class="end">${g.id === GUEST ? "–" : html`<a href="/admin/members?group=${g.id}">${fmt(g.n)}</a>`}</td><td>${g.is_staff ? tr("Yes") : tr("No")}</td>
     <td>${g.id === GUEST ? "–" : g.file_mb ? tr`${g.file_mb} MB per file, ${fmt(g.quota_mb)} MB in total` : tr("None")}</td>
     <td class="end"><span class="row-acts">${!g.builtin && html`<a class="act" href="/admin/groups/${g.id}">Members and joining<span class="sr"> of ${g.name}</span></a>`}
-      ${g.id !== GUEST && html`<a class="act" href="/admin/groups/${g.id}/limits">Colour and uploads<span class="sr"> of ${tr(g.name)}</span></a>`}
+      ${g.id !== GUEST && html`<a class="act" href="/admin/groups/${g.id}/limits">Look and uploads<span class="sr"> of ${tr(g.name)}</span></a>`}
       ${g.id === GUEST ? "" : g.is_admin ? html`<span class="hint">All permissions</span>` : html`<a class="act" href="${permissionsAt(0, g.id)}">Permissions<span class="sr"> of ${tr(g.name)}</span></a>`}
       ${!g.builtin && html`<form method="post" action="/admin/groups/${g.id}/delete" data-confirm="Delete group “${g.name}”?"><button class="act bad">Delete<span class="sr"> ${g.name}</span></button></form>`}</span></td></tr>`)}</tbody></table></div>
   <p class="hint">What a group can do in a forum is set on that forum's page, and everything else under “Permissions”. Open a group to add members or to let people join. Members can be in several groups and have the rights of all of them.</p>`);
@@ -390,10 +396,13 @@ get("/admin/groups/:id/limits", (c) => {
   c.needAdmin();
   const g = db.get("SELECT * FROM groups WHERE id = ?", c.id);
   if (!g || g.id === GUEST) throw notFound();
-  return c.html(adminPage(c, tr`Colour and uploads of “${tr(g.name)}”`, html`<p class="up-link"><a href="/admin/groups">All groups</a></p><form method="post" action="/admin/groups/${g.id}/limits" class="panel form">
+  const own = asset(`group-${g.id}`);
+  return c.html(adminPage(c, tr`Look and uploads of “${tr(g.name)}”`, html`<p class="up-link"><a href="/admin/groups">All groups</a></p><form method="post" action="/admin/groups/${g.id}/limits" class="panel form">
     ${select(tr("Name colour"), "color", GROUP_COLORS.map((x, i): [number, string] => [i, tr(x)]), g.color)}
+    ${isTeam(g) && signPicker(g.sign, !!g.is_admin)}
     ${field({ label: tr("MB per file"), name: "file", type: "number", value: g.file_mb, attrs: 'min="0" max="500"', hint: tr("0 means that members of this group can't upload anything.") })}
-    ${field({ label: tr("MB in total"), name: "quota", type: "number", value: g.quota_mb, attrs: 'min="0" max="1000000"', hint: tr("For everything one member has uploaded.") })}<button class="btn">Save</button></form>`));
+    ${field({ label: tr("MB in total"), name: "quota", type: "number", value: g.quota_mb, attrs: 'min="0" max="1000000"', hint: tr("For everything one member has uploaded.") })}<button class="btn">Save</button></form>
+    ${isTeam(g) && ownSign(`/admin/groups/${g.id}/sign`, own)}`));
 });
 get("/admin/groups", (c) => { c.needAdmin(); return c.html(groupPage(c)); });
 post("/admin/groups", async (c) => {
@@ -422,9 +431,23 @@ post("/admin/groups/:id/limits", async (c) => {
   mustMayGive(c.access, g);
   if (!c.access.isAdmin && (f.int("file") > c.access.fileMb || f.int("quota") > c.access.quotaMb)) throw forbidden("You can't give a group more space than you have yourself.");
   const at = (n: string, max: number) => Math.min(Math.max(0, f.int(n)), max);
-  db.run("UPDATE groups SET file_mb = ?, quota_mb = ?, color = ? WHERE id = ?", at("file", 500), at("quota", 1e6), f.has("color") ? at("color", GROUP_COLORS.length - 1) : g.color, g.id);
+  const wish = f.str("sign"), sign = isTeam(g) && f.has("sign") && (wish === "" || wish === "none" || Object.hasOwn(TEAM_SIGNS, wish)) ? wish : g.sign;
+  db.run("UPDATE groups SET file_mb = ?, quota_mb = ?, color = ?, sign = ? WHERE id = ?", at("file", 500), at("quota", 1e6), f.has("color") ? at("color", GROUP_COLORS.length - 1) : g.color, sign, g.id);
   logAction(me.id, "Upload limits changed", `${g.name}: ${at("file", 500)} MB per file, ${at("quota", 1e6)} MB in total`, "/admin/groups");
   return c.redirect("/admin/groups", "Limits saved.");
+});
+const signGroup = (c: Ctx) => { c.needAdmin(); const g = db.get("SELECT * FROM groups WHERE id = ?", c.id); if (!g || !isTeam(g)) throw notFound(); mustMayGive(c.access, g); return g; };
+post("/admin/groups/:id/sign", async (c) => {
+  const g = signGroup(c);
+  if (!await saveSign(c, `group-${g.id}`)) return c.json({ error: tr("This type of file doesn't work here.") }, 422);
+  logAction(c.user!.id, "Group icon changed", g.name, "/admin/groups");
+  return c.json({ ok: true });
+});
+post("/admin/groups/:id/sign/remove", (c) => {
+  const g = signGroup(c);
+  db.run("DELETE FROM assets WHERE name = ?", `group-${g.id}`);
+  logAction(c.user!.id, "Group icon changed", g.name, "/admin/groups");
+  return c.redirect(`/admin/groups/${g.id}/limits`, "Removed.");
 });
 post("/admin/groups/:id/delete", (c) => {
   const me = c.needAdmin();
@@ -433,7 +456,7 @@ post("/admin/groups/:id/delete", (c) => {
   mustMayGive(c.access, g);
   AR.mustMayLift(c.access, g);
   if (db.get("SELECT 1 FROM users WHERE group_id = ? LIMIT 1", g.id)) return c.html(groupPage(c, "This group still has members."), 422);
-  db.run("DELETE FROM groups WHERE id = ?", g.id);
+  db.run("DELETE FROM groups WHERE id = ?", g.id); db.run("DELETE FROM assets WHERE name = ?", `group-${g.id}`);
   logAction(me.id, "Group deleted", g.name);
   return c.redirect("/admin/groups", tr`Group “${g.name}” deleted.`);
 });

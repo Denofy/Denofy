@@ -531,4 +531,15 @@ export const migrations: Migration[] = [
     postgres: "CREATE INDEX post_search_titles ON post_search USING GIN (ts_filter(words, '{a}'));",
     mysql: "",
   },
+  /* 4: signs for the team, signatures, badges with shape and colour */ `
+  ALTER TABLE groups ADD COLUMN sign VARCHAR(20) NOT NULL DEFAULT ''; -- '' = crown or shield, none, or one of TEAM_SIGNS in icons.ts. An uploaded picture comes first, see assets
+  ALTER TABLE users ADD COLUMN signature TEXT NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN show_signatures INTEGER NOT NULL DEFAULT 1; -- those of others
+  ALTER TABLE badges ADD COLUMN shape VARCHAR(20) NOT NULL DEFAULT 'round'; -- see BADGE_SHAPES in icons.ts
+  ALTER TABLE badges ADD COLUMN color INTEGER NOT NULL DEFAULT 0; -- see BADGE_COLORS
+  UPDATE badges SET shape = CASE rule WHEN 'solutions' THEN 'shield' WHEN 'reactions' THEN 'seal' WHEN 'days' THEN 'ribbon' WHEN 'topics' THEN 'hexagon' ELSE 'round' END,
+    color = CASE icon WHEN 'chat' THEN 1 WHEN 'wrench' THEN 4 WHEN 'study' THEN 2 WHEN 'starred' THEN 5 WHEN 'calendar' THEN 3 WHEN 'heart' THEN 3 WHEN 'medal' THEN 5 WHEN 'trophy' THEN 5 ELSE 0 END;
+  UPDATE badges SET icon = CASE icon WHEN 'plant' THEN 'd-sprout' WHEN 'chat' THEN 'd-talk' WHEN 'wrench' THEN 'd-tool' WHEN 'study' THEN 'd-cap' WHEN 'starred' THEN 'd-star' WHEN 'heart' THEN 'd-heart' WHEN 'trophy' THEN 'd-cup' ELSE icon END;
+  UPDATE badges SET icon = 'd-cake' WHERE icon = 'calendar' AND rule = 'days';
+  `,
 ];

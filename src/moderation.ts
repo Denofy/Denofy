@@ -169,7 +169,7 @@ export function removeSpammer(u: Row, byId: number) {
     for (const { id } of lonely) eraseConversation(id);
     db.run("DELETE FROM notifications WHERE actor_id = ?", u.id);
     db.run("DELETE FROM events WHERE user_id = ?", u.id);
-    db.run("UPDATE users SET bio = '', title = '', location = '' WHERE id = ?", u.id);
+    db.run("UPDATE users SET bio = '', title = '', location = '', signature = '' WHERE id = ?", u.id);
     ban(u, byId, 0, reason);
   });
 }

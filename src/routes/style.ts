@@ -5,7 +5,7 @@ import { html, raw } from "../html.ts";
 import { db } from "../db.ts";
 import { logAction } from "../forum.ts";
 import { saveSettings, settings } from "../settings.ts";
-import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, styleSheet, themeCss, WIDTHS, type Look } from "../style.ts";
+import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, saveAsset, styleSheet, themeCss, WIDTHS, type Look } from "../style.ts";
 import { cssProblem, hasTheme, theme } from "../themes.ts";
 import { fmt } from "../util.ts";
 import { SYMBOLS, symbol } from "../icons.ts";
@@ -80,12 +80,13 @@ post("/admin/style/:name", async (c) => {
   if (!rule) throw notFound();
   const data = await c.raw(rule.max), mime = kindOf(data);
   if (!rule.types.includes(mime)) return c.json({ error: tr("This type of file doesn't work here.") }, 422);
-  db.run("INSERT INTO assets VALUES (?1, ?2, ?3, ?4) ON CONFLICT (name) DO UPDATE SET mime = ?2, data = ?3, updated_at = ?4", c.params.name, mime, data, Date.now());
+  saveAsset(c.params.name, mime, data);
   logAction(me.id, "Style changed", c.params.name, "/admin/style");
   return c.json({ ok: true });
 });
 post("/admin/style/:name/remove", (c) => {
   const me = c.needAdmin(), s = settings();
+  if (!Object.hasOwn(ASSETS, c.params.name)) throw notFound();
   db.run("DELETE FROM assets WHERE name = ?", c.params.name);
   if (c.params.name === "font") saveSettings({ font: s.font === "own" ? "" : s.font, fontHeads: s.fontHeads === "own" ? "" : s.fontHeads });
   logAction(me.id, "Style changed", c.params.name, "/admin/style");
@@ -101,8 +102,8 @@ const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) =>
     <form method="post"><section class="panel form"><h2>First page</h2>
       ${field({ label: tr("Heading"), name: "tagline", value: v.tagline, attrs: 'maxlength="120"' })}
       ${field({ label: tr("Text below"), name: "bannerText", value: v.bannerText, attrs: 'maxlength="200"' })}
-      ${select(tr("Show news from this forum as tiles"), "newsForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [string, string] => [String(n.id), n.title])], v.newsForum)}
-      <p class="hint">The five latest topics, with the first picture of each. Only for those who can see the forum.</p><p class="hint">What stands beside the forums is under <a href="/admin/widgets">Widgets</a>.</p></section>
+      ${select(tr("Show the latest news from this forum"), "newsForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [string, string] => [String(n.id), n.title])], v.newsForum)}
+      <p class="hint">The newest topic with its first picture, and a link to all of them. Only for those who can see the forum.</p><p class="hint">What stands beside the forums is under <a href="/admin/widgets">Widgets</a>.</p></section>
     <section class="panel form"><h2>Menu</h2>
       ${lines(tr("More entries for the menu"), "menuLinks", tr("One per line: name, address and, if you like, a symbol, with vertical lines between them. Example: Play | https://play.example.org | game"))}
       <details><summary>Names of the symbols</summary><p class="hint names">${Object.keys(SYMBOLS).map((k) => html`<span>${symbol(k)}<code>${k}</code></span> `)}</p></details></section>

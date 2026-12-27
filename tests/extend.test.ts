@@ -265,17 +265,28 @@ test("First page: picture, news, own menu entries, colours of groups", async () 
   assert.equal((await save({ menuLinks: "Play <b> | https://play.example | game\nRules | /rules", footerText: "Made <by> us", footerLinks: "Wiki | https://wiki.example", socialLinks: "https://discord.gg/abc\nhttps://social.example/@us" })).status, 303);
   await anna.post("/new-topic", { forum: "1", title: "With <picture>", body: "![A view](https://pics.example/a.png?x=1&y=2)" });
   const home = (await guest.get("/")).text;
-  assert.match(home, /<a href="https:\/\/play\.example">Play &lt;b&gt;<\/a>[^]*<a href="https:\/\/play\.example"><svg class="icon"[^]*?<\/svg>Play &lt;b&gt;/); assert.match(home, /Made &lt;by&gt; us[^]*href="https:\/\/discord\.gg\/abc" rel="me noopener" aria-label="Discord"[^]*aria-label="social\.example"[^]*href="https:\/\/wiki\.example">Wiki</); assert.equal((await save({ socialLinks: "javascript:alert(1)" })).status, 422); assert.match(home, /class="tiles"><li><img src="https:\/\/pics\.example\/a\.png\?x=1&amp;y=2" alt="" loading="lazy"><div><h3><a [^>]*>With &lt;picture&gt;/); assert.match(home, /Come in/); assert.doesNotMatch(home, /class="intro hero"/);
+  assert.match(home, /<a href="https:\/\/play\.example">Play &lt;b&gt;<\/a>[^]*<a href="https:\/\/play\.example"><svg class="icon"[^]*?<\/svg>Play &lt;b&gt;/); assert.match(home, /Made &lt;by&gt; us[^]*href="https:\/\/discord\.gg\/abc" rel="me noopener" aria-label="Discord"[^]*aria-label="social\.example"[^]*href="https:\/\/wiki\.example">Wiki</); assert.equal((await save({ socialLinks: "javascript:alert(1)" })).status, 422); assert.match(home, /class="panel latest"><img src="https:\/\/pics\.example\/a\.png\?x=1&amp;y=2" alt="" loading="lazy"><div><h3><a [^>]*>With &lt;picture&gt;/); assert.match(home, /Come in/); assert.doesNotMatch(home, /class="intro hero"/);
   await anna.post("/new-topic", { forum: "1", title: "Secret ending", body: "Look:\n\n:::spoiler End\n![x](https://pics.example/spoiler.png)\n:::" }); assert.doesNotMatch((await guest.get("/")).text, /spoiler\.png/);
+  const one = (await guest.get("/")).text.match(/<section class="news">[^]*?<\/section>/)![0]; assert.match(one, /Secret ending/); assert.doesNotMatch(one, /With &lt;picture/, "only the latest one"); assert.match(one, /href="\/forum\/1[^"]*">Show all</);
   const secret = (await admin.post("/admin/forums/new", { type: "forum", title: "Hidden" })).status; assert.equal(secret, 303);
   const id = db.value("SELECT id FROM nodes WHERE title = 'Hidden'"); await admin.post("/new-topic", { forum: String(id), title: "Only for us", body: "Text" });
-  await save({ newsForum: String(id) }); assert.doesNotMatch((await guest.get("/")).text, /Only for us|class="tiles"/); assert.match((await admin.get("/")).text, /class="tiles"/);
+  await save({ newsForum: String(id) }); assert.doesNotMatch((await guest.get("/")).text, /Only for us|class="panel latest"/); assert.match((await admin.get("/")).text, /class="panel latest"/);
   const png = Buffer.from("89504e470d0a1a0a0000", "hex");
   assert.equal((await anna.send("POST", "/admin/style/banner", png)).status, 403);
   assert.equal((await admin.send("POST", "/admin/style/banner", png, { accept: "application/json" })).status, 200); assert.match((await guest.get("/")).text, /class="intro hero"><img src="\/asset\/banner\?v=\d+" alt="">/);
   assert.equal((await admin.post("/admin/style/banner/remove")).location, "/admin/home");
   const group = db.value("SELECT group_id FROM users WHERE id = ?", uid("Boss")); await admin.post(`/admin/groups/${group}/limits`, { file: "8", quota: "200", color: "5" });
   assert.match((await guest.get("/")).text, /class="user gc-5"[^>]*>Boss/); await admin.post(`/admin/groups/${group}/limits`, { file: "8", quota: "200", color: "99" }); assert.equal(db.value("SELECT color FROM groups WHERE id = ?", group), 6);
+});
+
+test("The team has a sign: drawn, chosen, none or a picture of its own", async () => {
+  const group = db.value("SELECT group_id FROM users WHERE id = ?", uid("Boss")), save = (sign: string) => admin.post(`/admin/groups/${group}/limits`, { file: "8", quota: "200", color: "0", sign }), tag = async () => (await guest.get(`/member/${uid("Boss")}`)).text.match(/<span class="tag team">[^]*?<\/span>/)![0];
+  const crown = await tag(); assert.match(crown, /<svg class="icon solid"/);
+  await save("heart"); assert.notEqual(await tag(), crown); await save("nosuch"); assert.equal(db.value("SELECT sign FROM groups WHERE id = ?", group), "heart"); await save("none"); assert.doesNotMatch(await tag(), /<svg/);
+  const ico = Buffer.concat([Buffer.from("00000100", "hex"), Buffer.alloc(40)]), to = `/admin/groups/${group}/sign`;
+  assert.equal((await anna.send("POST", to, ico)).status, 403); assert.equal((await admin.send("POST", to, Buffer.from("<html>"), { accept: "application/json" })).status, 422); assert.equal((await admin.send("POST", "/admin/groups/2/sign", ico)).status, 404, "only for the team");
+  assert.equal((await admin.send("POST", to, ico, { accept: "application/json" })).status, 200); assert.match(await tag(), new RegExp(`<img class="own-sign" src="/asset/group-${group}\\?v=\\d+" alt="">`));
+  assert.equal((await guest.get(`/asset/group-${group}`)).status, 200); await admin.post(to + "/remove"); assert.doesNotMatch(await tag(), /<img/); await save(""); assert.equal(await tag(), crown);
 });
 
 test("Safe mode starts without extensions, themes and own CSS", () => {

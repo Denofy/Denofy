@@ -1,5 +1,5 @@
 import { mayView } from "../calendar.ts";
-import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
+import { SYMBOLS, TEAM_SIGNS, icon, isSymbol, site, symbol, teamSign } from "../icons.ts";
 import { asset, barColor, fileLink, layoutOf, postsOf, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, wordsOf, languages, tr } from "../i18n.ts";
@@ -36,6 +36,16 @@ export const symbolPicker = (now: string) => html`<fieldset class="symbols"><leg
 export const chosenSymbol = (value: string, before = ""): string => isSymbol(value) || value === before ? value : "";
 /** A group can give its members' names a colour. */
 export const userLink = (id: number, name: string) => { const color = db.value("SELECT g.color FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", id); return html`<a class="user${color ? ` gc-${color}` : ""}" href="${url("member", id, name)}">${name}</a>`; };
+
+/** The sign of a team group: its own picture, the one that was chosen, or a crown for administrators and a shield for everybody else. */
+export function groupSign(id: number): Raw {
+  const g = db.get("SELECT sign, is_admin FROM groups WHERE id = ?", id), own = asset(`group-${id}`);
+  if (own) return html`<img class="own-sign" src="${own}" alt="">`;
+  return !g || g.sign === "none" ? html`` : teamSign(Object.hasOwn(TEAM_SIGNS, g.sign) ? g.sign : g.is_admin ? "crown" : "shield");
+}
+export const teamTag = (id: number, name: string) => html`<span class="tag team">${groupSign(id)}${tr(name)}</span>`;
+export const signPicker = (now: string, admin: boolean) => html`<fieldset class="symbols signs"><legend>Icon beside the name of the group</legend><div>${[["", tr("Automatic"), teamSign(admin ? "crown" : "shield")], ...Object.entries(TEAM_SIGNS).map(([k, x]) => [k, tr(x.label), teamSign(k)]), ["none", tr("No icon"), "–"]].filter(([k]) => k !== (admin ? "crown" : "shield") || k === now).map(([k, l, sign]) =>
+  html`<label title="${l}"><input type="radio" name="sign" value="${k}"${k === now && raw(" checked")}><span class="sr">${l}</span>${typeof sign === "string" ? html`<span aria-hidden="true">${sign}</span>` : sign}</label>`)}</div></fieldset>`;
 
 /** How much is new to this member. */
 export const tally = (n: number): Raw => n ? html`<span class="tally" title="${plural(n, "new post", "new posts")}"><span aria-hidden="true">${n > 99 ? "99+" : n}</span><span class="sr">${plural(n, "new post", "new posts")}</span></span>` : html``;

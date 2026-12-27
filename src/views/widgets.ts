@@ -14,9 +14,9 @@ import { theme } from "../themes.ts";
 import { MIN, fmt, plural, shortDate, url } from "../util.ts";
 import { seesOnlineSql } from "../who.ts";
 import * as W from "../widgets.ts";
-import { avatar, ownLinks, themeOf, userLink, when } from "./layout.ts";
+import { avatar, groupSign, ownLinks, themeOf, userLink, when } from "./layout.ts";
 
-const people = (staff: boolean, c: Ctx) => db.all(`SELECT u.id, u.username, u.avatar_at, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.last_seen_at > ? AND g.is_staff = ? AND ${seesOnlineSql(c.access)} ORDER BY u.last_seen_at DESC LIMIT 40`, Date.now() - 10 * MIN, staff ? 1 : 0);
+const people = (staff: boolean, c: Ctx) => db.all(`SELECT u.id, u.username, u.avatar_at, u.group_id, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.last_seen_at > ? AND g.is_staff = ? AND ${seesOnlineSql(c.access)} ORDER BY u.last_seen_at DESC LIMIT 40`, Date.now() - 10 * MIN, staff ? 1 : 0);
 /** Those the forum welcomes: nobody who is held, banned or gone. */
 const newest = (count: number) => db.all("SELECT id, username, avatar_at, created_at FROM users WHERE deleted_at IS NULL AND banned_at IS NULL AND held = 0 ORDER BY id DESC LIMIT ?", count);
 
@@ -55,7 +55,7 @@ const own: Record<string, WidgetType> = {
     show: (c, option, _, topic) => topic && brief(F.similarTo(c.access, topic, Number(option("count"))).map(similarLine)) },
   events: { label: "Next events", description: "From the calendar, if it is on.", more: "/calendar", settings: [count("4")], show: (c, option) => nextEvents(c, Number(option("count"))) },
   community: { label: "Our community", description: "How many members, topics and posts there are.", settings: [], show: community },
-  team: { label: "Team online", description: "Who of the team is here.", settings: [], show: (c) => brief(people(true, c).map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span class="rank">${tr(u.group_name)}</span></p></li>`)) },
+  team: { label: "Team online", description: "Who of the team is here.", settings: [], show: (c) => brief(people(true, c).map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span class="rank">${groupSign(u.group_id)}${tr(u.group_name)}</span></p></li>`)) },
   online: { label: "Online now", description: "Who is here. Without the team if “Team online” is on the same page.", settings: [], show: (c, _, others) => {
     const online = people(false, c), staff = people(true, c), apart = others.includes("team"), shown = [...(apart ? [] : staff), ...online];
     return html`<p class="online">${shown.length ? shown.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr(apart && staff.length ? "Nobody else is logged in" : "Nobody is logged in")}</p>`;

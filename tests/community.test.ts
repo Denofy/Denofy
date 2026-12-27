@@ -183,6 +183,32 @@ test("Bookmarks and reminders", async () => {
   assert.doesNotMatch((await b.Ben.get("/bookmarks")).text, /Worth keeping/);
 });
 
+test("Signatures: short, without pictures, once per page, and everyone can hide them", async () => {
+  const save = (signature: string, more = {}) => b.Anna.post("/account", { signature, ...more }), anna = uid("Anna");
+  for (const bad of ["x".repeat(301), "a\n\nb\n\nc\n\nd\n\ne", "![x](https://pics.example/a.png)", "# Big"]) assert.equal((await save(bad)).status, 422, bad.slice(0, 20));
+  assert.equal((await save("Built with **care**, see [my shop](https://shop.example)")).status, 303);
+  const t = F.createTopic(open, anna, "Signed topic", "One"); F.createReply(db.get("SELECT * FROM topics WHERE id = ?", t)!, anna, "Two");
+  const page = async (x = guest) => (await x.get(`/topic/${t}`)).text, posts = db.value("SELECT post_count FROM users WHERE id = ?", anna);
+  db.run("UPDATE users SET post_count = 50 WHERE id = ?", anna);
+  const seen = await page(); assert.equal(seen.split('class="signature"').length, 2, "once per page"); assert.match(seen, /class="signature"><p>Built with <strong>care<\/strong>, see <a href="https:\/\/shop\.example"/);
+  db.run("UPDATE users SET post_count = 1 WHERE id = ?", anna); assert.doesNotMatch(await page(), /shop\.example/, "no links of new members"); db.run("UPDATE users SET post_count = ? WHERE id = ?", posts, anna);
+  await b.Ben.post("/account", { signature: "", show_signatures: "0" }); assert.doesNotMatch(await page(b.Ben), /class="signature"/); await b.Ben.post("/account", { signature: "", show_signatures: "1" });
+  saveSettings({ signatures: "0" }); assert.doesNotMatch(await page(), /class="signature"/); saveSettings({ signatures: "1" });
+  assert.equal((await b.Ben.post(`/member/${anna}/signature/remove`)).status, 403); assert.equal((await b.Mod.post(`/member/${anna}/signature/remove`)).status, 303);
+  assert.equal(db.value("SELECT signature FROM users WHERE id = ?", anna), "");
+});
+
+test("The look of a badge: sign, shape, colour or a picture of its own", async () => {
+  await admin.post("/admin/badges", { title: "Helper", icon: "d-flame", shape: "seal", color: "2", rule: "" });
+  const x = db.get("SELECT * FROM badges WHERE title = 'Helper'")!, list = async () => (await admin.get("/admin/badges")).text; assert.deepEqual([x.icon, x.shape, x.color], ["d-flame", "seal", 2]);
+  assert.match(await list(), /<svg class="emblem ec-2"/);
+  await admin.post("/admin/badges", { id: String(x.id), title: "Helper", icon: "<b>", shape: "nosuch", color: "99", rule: "" }); const y = db.get("SELECT * FROM badges WHERE id = ?", x.id)!; assert.deepEqual([y.icon, y.shape, y.color], ["d-flame", "seal", 7]);
+  const to = `/admin/badges/${x.id}/sign`, png = Buffer.from("89504e470d0a1a0a0000", "hex");
+  assert.equal((await b.Anna.send("POST", to, png)).status, 403); assert.equal((await admin.send("POST", to, Buffer.from("nothing"), { accept: "application/json" })).status, 422);
+  assert.equal((await admin.send("POST", to, png, { accept: "application/json" })).status, 200); assert.match(await list(), new RegExp(`<img class="emblem" src="/asset/badge-${x.id}\\?v=`));
+  await admin.post(`/admin/badges/${x.id}/delete`); assert.equal(db.value("SELECT COUNT(*) FROM assets WHERE name = ?", `badge-${x.id}`), 0);
+});
+
 test("Badges, ranks and profile fields", async () => {
   C.awardBadges(); C.awardBadges();
   assert.deepEqual(C.badgesOf(uid("Anna")).map((x) => x.title), ["First words"]);

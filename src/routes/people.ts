@@ -9,7 +9,7 @@ import { type Access, type Team, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
 import { Limiter, HOUR, MIN, fmt, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, hue, icon, layout, pager, problem, select, tally, topicRows, userLink, when } from "../views/layout.ts";
+import { avatar, editor, field, hue, icon, layout, pager, problem, select, tally, topicRows, userLink, when, teamTag } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import { dropDraft } from "../drafts.ts";
@@ -37,7 +37,7 @@ get("/members", (c) => {
      WHERE u.deleted_at IS NULL AND username_key LIKE ? ESCAPE '\\' ORDER BY ${SORTS[sort][1]} LIMIT 30 OFFSET ?`, like, (c.page - 1) * 30);
   return c.html(layout(c, { title: tr("Members"), body: html`<h1>Members</h1>${peopleTabs(c)}
     <form class="panel form inline">${field({ label: tr("Name"), name: "name", type: "search", value: q })}${select(tr("Order"), "sort", Object.entries(SORTS).map(([k, [label]]): [string, string] => [k, tr(label)]), sort)}<button class="btn">Search</button></form>
-    ${list.length ? html`<ul class="people panel">${list.map((u) => html`<li>${avatar(u as any)}<p>${userLink(u.id, u.username)}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}
+    ${list.length ? html`<ul class="people panel">${list.map((u) => html`<li>${avatar(u as any)}<p>${userLink(u.id, u.username)}${u.is_staff ? html` ${teamTag(u.group_id, u.group_name)}` : ""}
       <span>${plural(u.post_count, "post", "posts")}, joined ${shortDate(u.created_at)}</span></p></li>`)}</ul>` : html`<p class="empty panel">Nobody found.</p>`}
     ${pager(c, c.page, Math.ceil(total / 30))}` }));
 });
@@ -68,7 +68,7 @@ get("/member/:id", (c) => {
   return c.html(layout(c, { title: u.username, body: html`
     <div class="profile panel">${coverView(u, all)}
       <div class="whois"><span class="face">${avatar(u as any, "xl")}${online && u.last_seen_at > Date.now() - 10 * MIN && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
-        <div><h1>${u.username}</h1><p>${title}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
+        <div><h1>${u.username}</h1><p>${title}${u.is_staff ? html` ${teamTag(u.group_id, u.group_name)}` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
           <p class="byline">${all && u.location && html`<span>${symbol("map")}${u.location}</span>`}<span>${symbol("calendar")}<span>Joined ${shortDate(u.created_at)}</span></span>${online && html`<span>${icon("eye")}<span>Last seen: ${when(u.last_seen_at)}</span></span>`}${by && html`<span>${icon("people")}<span>Invited by ${userLink(by.id, by.username)}</span></span>`}</p>${formerly(c, u)}</div>
         <div class="row">${c.user && !mine && html`${c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}${watchMenu(c, "member", u.id, u.username)}
           ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}`}

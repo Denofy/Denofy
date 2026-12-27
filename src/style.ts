@@ -61,10 +61,14 @@ export const ASSETS: Record<string, { max: number; types: string[] }> = {
   banner: { max: 2_000_000, types: ["image/jpeg", "image/png", "image/webp"] },
   font: { max: 1_000_000, types: ["font/woff2"] },
 };
+/** The small picture of a team group or a badge. The favicon of a website will do. */
+export const SMALL_SIGN = { max: 200_000, types: ["image/png", "image/x-icon", "image/svg+xml", "image/webp", "image/jpeg"] };
+export const saveAsset = (name: string, mime: string, data: Buffer) => db.put("assets", ["name"], { name, mime, data, updated_at: Date.now() });
 export function kindOf(b: Buffer): string {
   if (b.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "image/png";
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+  if (b.length > 22 && b.readUInt32BE(0) === 0x00000100) return "image/x-icon";
   if (b.toString("latin1", 0, 4) === "wOF2") return "font/woff2";
   if (/^\uFEFF?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE svg[^>]*>\s*)*<svg[\s>]/i.test(b.toString("utf8", 0, 4000))) return "image/svg+xml";
   return "";

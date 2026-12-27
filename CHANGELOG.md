@@ -16,6 +16,10 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Movement that explains:** changing between light and dark spreads from the button, counters roll to their new number, several short messages lie on a pile that opens, and what worked gets a tick. Rows in the administration and in albums are lifted when they are dragged, deleted rows fold away, large pictures show their neighbours at the sides, and the heading of a banner is deciphered once per visit. Devices set to reduced motion get none of it
 - **Notifications** can be removed one by one, bookmarks right in their list. With a finger, push the row aside
 - **Your settings** are one place with tabs: profile, security, notifications, privacy, name and API keys
+- **News on the first page** take less room: only the latest one is shown, with a link to all of them. Own pages can still show tiles
+- **Icons for the team**, drawn for Denofy: a crown for administrators and a shield for moderators. Every team group can have another one, none, or a small picture of your own such as a favicon: **Admin → Groups → Look and uploads**
+- **Signatures:** members can write a few words that appear below their posts, once per page. Up to four lines with text and links, without pictures. Everyone can hide those of others, moderators can remove one, and **Admin → Settings → Posts** turns them off
+- **Badges** with icons drawn for Denofy, each on a plate. **Admin → Badges** changes icon, shape and colour with a preview, or takes a small picture of your own such as a favicon. Badges you already have get a matching look
 - **Who wrote a post** stands in a column beside the text, or above it: **Admin → Style**. Themes can say so with `posts`
 - **Profiles** in one piece: cover, picture, name and numbers at the top, below it about me, own fields and badges beside the latest posts, which now show the forum, reactions and solutions. Extensions and CSS of your own: the class `profile` now holds the cover, too
 - **Covers** fade out softly into the profile, with a glow of their colours behind the name, and the card that opens at a name shows them, too
