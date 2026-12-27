@@ -1,7 +1,10 @@
 /** What new members agree to, and what everybody agrees to again after a change. The same boxes in both places. */
 import type { Form } from "../http.ts";
 import { html, type Raw } from "../html.ts";
+import { db } from "../db.ts";
+import { tr } from "../i18n.ts";
 import { toAgree } from "../pages.ts";
+import { settings } from "../settings.ts";
 
 /** Terms and rules are agreed to. The privacy policy only informs, so members confirm that they have read it. */
 export function agreeBoxes(pages = toAgree()): Raw {
@@ -17,3 +20,11 @@ export function notAgreed(f: Form, pages = toAgree()): string {
   return (pages.includes("terms") || pages.includes("rules")) && !f.has("rules") ? "Please agree to the terms and rules to continue."
     : pages.includes("privacy") && !f.has("privacy") ? "Please confirm that you have read the privacy policy." : "";
 }
+
+/* ---------- Minimum age, only at sign-up ---------- */
+
+const minAge = () => Number(settings().minAge) || 0;
+export const ageBox = () => minAge() > 0 && html`<label class="check"><input type="checkbox" name="age" value="${minAge()}" required> <span>I am at least ${minAge()} years old</span></label>`;
+/** Returns an error message or an empty string. The number in the form is the one they have read. */
+export const tooYoung = (f: Form): string => minAge() && f.int("age") < minAge() ? tr`You have to be at least ${minAge()} years old to sign up here.` : "";
+export const confirmAge = (userId: number) => { if (minAge()) db.run("UPDATE users SET age_confirmed = ? WHERE id = ?", minAge(), userId); };

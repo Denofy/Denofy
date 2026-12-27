@@ -17,7 +17,7 @@ try {
   const { kept, left } = await restore(existsSync(name) ? name : join(config.backupDir, name), { fresh, keep });
   for (const [t, n] of Object.entries(left)) console.log(`Left out because it didn't fit: ${n} from ${t}`);
   console.log(`Restored ${name}. Start the forum again.${kept ? `\nThe previous database is kept as ${kept}` : ""}`);
-  if (!fresh) console.log("Accounts and posts that were deleted after this backup are back. Delete them again if people asked for it.");
+  if (!fresh) console.log("Accounts that were deleted after this backup are deleted again at the start, as far as the list beside the backups knows them. Single posts are back. Delete them again if people asked for it.");
 } catch (e) {
   console.error(`Not restored, nothing was changed: ${e instanceof Error ? e.message : e}`);
   process.exit(1);

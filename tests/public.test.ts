@@ -12,6 +12,7 @@ const { db } = await import("../src/db.ts");
 const { flush } = await import("../src/mail.ts");
 const { cleanUp, postAt } = await import("../src/cases.ts");
 const { PAGES, page, savePage } = await import("../src/pages.ts");
+const { starter } = await import("../src/starters.ts");
 const { saveSettings } = await import("../src/settings.ts");
 
 const PW = "a-long-test-password";
@@ -49,7 +50,7 @@ test("Pages: only administrators publish, never with gaps, and the footer follow
   assert.equal((await guest.get("/imprint")).status, 404);
   assert.doesNotMatch((await guest.get("/")).text, /href="\/imprint"/);
   for (const slug of Object.keys(PAGES)) assert.equal((await admin.get(`/admin/pages/${slug}`)).status, 200);
-  const r = await admin.post("/admin/pages/imprint", { body: PAGES.imprint.starter });
+  const r = await admin.post("/admin/pages/imprint", { body: starter("imprint") });
   assert.equal(r.status, 422);
   assert.match(r.text, /double brackets/);
   assert.equal((await admin.post("/admin/pages/imprint", { body: "## Provider\n\nJane <b>Doe</b>" })).status, 303);

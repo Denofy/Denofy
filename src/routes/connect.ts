@@ -11,7 +11,7 @@ import { emit } from "../hooks.ts";
 import { sendConfirmation, sendNewLogin } from "../mails.ts";
 import * as O from "../oidc.ts";
 import { agree, toAgree } from "../pages.ts";
-import { agreeBoxes, notAgreed } from "../views/agree.ts";
+import { ageBox, agreeBoxes, confirmAge, notAgreed, tooYoung } from "../views/agree.ts";
 import * as K from "../passkeys.ts";
 import { checkSignup } from "../rules.ts";
 import { settings } from "../settings.ts";
@@ -114,7 +114,7 @@ const newcomer = (c: Ctx) => { const w = waiting.get(c.cookie("visitor")); retur
 const finishPage = (c: Ctx, v: O.Visitor, s: Row, x: { username: string; email: string }, error = "") => layout(c, { title: tr("Almost done"), narrow: true, body: html`<h1>Almost done</h1><p>You're logged in with ${s.name}. Choose how others see you here.</p>${problem(error)}
   <form method="post" action="/login/with/finish" class="panel form">${field({ label: tr("Name"), name: "username", value: x.username, hint: "3 to 24 characters.", attrs: 'required maxlength="24" autocomplete="username"' })}
     ${field({ label: tr("Email"), name: "email", type: "email", value: x.email, hint: tr("Only administrators can see this."), attrs: 'required autocomplete="email"' })}
-    ${agreeBoxes()}${newsBox()}<button class="btn">Create account</button></form>
+    ${ageBox()}${agreeBoxes()}${newsBox()}<button class="btn">Create account</button></form>
   <p>Already a member here? <a href="/login">Log in with your password</a>, then connect ${s.name} under Settings, Security.</p>` });
 get("/login/with/:id/done", async (c) => {
   const s = serviceOr404(c), state = c.cookie("trip");
@@ -151,7 +151,7 @@ post("/login/with/finish", async (c) => {
   if (settings().registration !== "1" || !s.signup) return info(c, "No account yet", "New accounts can't be created this way right now.", 403);
   const f = await c.form(), x = { username: f.str("username", 60), email: f.str("email") };
   const again = (error: string, status = 422) => c.html(finishPage(c, v, s, x, error), status);
-  const open = notAgreed(f);
+  const open = tooYoung(f) || notAgreed(f);
   if (open) return again(open);
   if (signups.blocked(c.net)) return again("There were many sign-ups from your connection just now. Try again in an hour.", 429);
   const problemHere = checkSignup(x.username, x.email, c.ip) || checkAccount(x.username, x.email);
@@ -169,6 +169,7 @@ post("/login/with/finish", async (c) => {
   waiting.delete(c.cookie("visitor"));
   c.setCookie("visitor", "", 0);
   signups.hit(c.net);
+  confirmAge(id);
   if (toAgree().length) agree(id);
   emit("user.registered", { userId: id });
   if (!known) sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);

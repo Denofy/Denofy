@@ -13,12 +13,13 @@ import { emit } from "../hooks.ts";
 import { MB } from "../files.ts";
 import { readImage, type Image } from "../images.ts";
 import { hasTheme, themes } from "../themes.ts";
-import { deleteUser, exportUser, isLastAdmin } from "../privacy.ts";
+import { deleteAccount } from "../deletions.ts";
+import { exportUser, isLastAdmin } from "../privacy.ts";
 import { mailEnabled } from "../config.ts";
 import { sendConfirmation, sendPasswordChanged } from "../mails.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { NEW_FORUM, saveSettings, settings } from "../settings.ts";
 import { agree, toAgree } from "../pages.ts";
-import { agreeBoxes, notAgreed } from "../views/agree.ts";
+import { ageBox, agreeBoxes, confirmAge, notAgreed, tooYoung } from "../views/agree.ts";
 import { keyCard, keyField, keyRules } from "../views/key-card.ts";
 import * as C from "../community.ts";
 import { seesProfile } from "../who.ts";
@@ -86,7 +87,7 @@ const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => layout(c, { title:
     fields: html`${i && html`<input type="hidden" name="invite" value="${i.token}">`}${accountFields(v)}`, rules: keyRules(),
     rest: html`${settings().signupQuestion && field({ label: settings().signupQuestion, name: "answer", hint: tr("This keeps out automated sign-ups."), attrs: 'required autocomplete="off"' })}
       <div class="trap" aria-hidden="true"><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
-      ${agreeBoxes()}
+      ${ageBox()}${agreeBoxes()}
       ${newsBox(!!(v as Row).news)}`, button: html`Create account` })}
   <p>Already a member? <a href="/login">Log in</a></p>` });
 
@@ -113,7 +114,7 @@ post("/register", async (c) => {
   if (f.str("website")) return c.html(registerPage(c, v, "That didn't work. Try again."), 422);
   const answers = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
   if (settings().signupQuestion && !answers.includes(f.str("answer").toLowerCase())) return c.html(registerPage(c, v, "The answer to the question isn't right."), 422);
-  const open = notAgreed(f);
+  const open = tooYoung(f) || notAgreed(f);
   if (open) return c.html(registerPage(c, v, open, i), 422);
   if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour."), 429);
   const refused = checkSignup(v.username, v.email, c.ip);
@@ -132,6 +133,7 @@ post("/register", async (c) => {
   if (suspect) db.run("UPDATE users SET held = 1 WHERE id = ?", id);
   if (v.news && offersNews()) setNews(id, true);
   signups.hit(c.net);
+  confirmAge(id);
   if (toAgree().length) agree(id);
   emit("user.registered", { userId: id });
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
@@ -152,7 +154,7 @@ post("/setup", async (c) => {
   if (!id) return c.html(setupPage(c, v, error), 422);
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
   confirmAdmin(signIn(c, id));
-  saveSettings({ guide: "open" });
+  saveSettings(NEW_FORUM);
   return c.redirect("/admin/start", "Welcome! Your forum is running.");
 });
 
@@ -225,8 +227,9 @@ const accountPage = (c: Ctx, error = "") => {
   <section class="panel form"><h2>Your data</h2><p>Download everything the forum has stored about you as a JSON file.</p>
     <a class="btn quiet" href="/account/data" download>Download data</a></section>
   <form method="post" action="/account/delete" class="panel form" data-confirm="Delete your account permanently?"><h2>Delete account</h2>
-    <p>Your name, email, profile and avatar are removed immediately and permanently. Your posts stay without your name. Text remains where others quoted or mentioned you, and in private messages you sent.</p>
+    <p>Your name, email, profile and avatar are removed immediately and permanently. Your posts and private messages stay without your name, unless you remove their text here. Titles stay, and so does text where others quoted or mentioned you.</p>
     <label class="check"><input type="checkbox" name="posts"> Also remove the text of my posts</label>
+    <label class="check"><input type="checkbox" name="messages"> Also remove the text of private messages I sent</label>
     ${reauthFields(u, "delete", "confirm")}
     <button class="btn danger">Delete account</button></form>` });
 };
@@ -274,7 +277,7 @@ post("/account/delete", async (c) => {
   if (isLastAdmin(u)) return c.html(accountPage(c, "You are the only administrator. Appoint someone else first."), 422);
   const error = await reauth(u, f, "confirm");
   if (error) return c.html(accountPage(c, `${tr(error)} ${tr("Your account was not deleted.")}`), 422);
-  await deleteUser(u, f.has("posts"));
+  await deleteAccount(u, { posts: f.has("posts"), messages: f.has("messages") });
   c.setCookie("sid", "", 0);
   return c.redirect("/", "Your account has been deleted.");
 });

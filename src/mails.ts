@@ -71,6 +71,11 @@ export const sendPasswordChanged = (u: Row) => inLanguage(languageOf(u), () => {
   });
 });
 
+/** Before an account nobody uses is deleted, see unused.ts. */
+export const sendUnused = (u: Row, until: number) => inLanguage(languageOf(u), () => alert(u, tr`Do you still need your account at ${settings().name}?`,
+  tr`you haven't been here for a long time. We don't keep accounts nobody uses, so yours will be deleted on ${shortDate(until)}.`, tr`To keep it, log in once before then:\n${link("/login")}`,
+  tr("If you don't need it any more, there is nothing to do. Your posts stay without your name. If you want to download your data or remove the text of your posts, log in and open your settings.")));
+
 /** Mails about the account's safety. Only ever sent to a confirmed address. */
 function alert(u: Row, subject: string, ...parts: string[]) {
   if (u.email_verified_at && !u.deleted_at) enqueue(u.id, { to: u.email, subject, text: letter(u, ...parts) });

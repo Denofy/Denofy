@@ -548,4 +548,10 @@ export const migrations: Migration[] = [
   ALTER TABLE email_tokens ADD COLUMN refused INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE users ADD COLUMN mail_answer TEXT NOT NULL DEFAULT ''; -- what the mail server said
   `,
+  /* 6: what stays for how long, see unused.ts and privacy.ts */ `
+  ALTER TABLE users ADD COLUMN unused_mail_at INTEGER; -- reminded that the account is about to be deleted
+  ALTER TABLE users ADD COLUMN age_confirmed INTEGER NOT NULL DEFAULT 0; -- "at least so many years old", never a date of birth
+  ALTER TABLE messages ADD COLUMN erase INTEGER NOT NULL DEFAULT 0; -- the text goes as soon as no report about it is open
+  UPDATE mod_log SET target = 'Deleted member' WHERE action = 'Account deleted';
+  `,
 ];

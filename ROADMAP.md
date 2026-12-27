@@ -164,9 +164,9 @@ What the comparison of December 2026 showed to be missing, the most useful first
 
 **Data and duties**
 - [ ] Copy backups to another place, encrypted and together with the uploaded files. Today only the database is saved, on the same machine
-- [ ] Accounts nobody uses: a reminder by email, then deletion after a time you choose. Off at first
-- [ ] A minimum age that is confirmed at sign-up. The forum keeps the yes, not a date of birth
-- [ ] A guide for operators about their duties: reports, reasons, risks, minors, stored data. No legal advice, but a list of what to clarify
+- [x] Accounts nobody uses: a reminder by email, then deletion after a time you choose. Off at first
+- [x] A minimum age that is confirmed at sign-up. The forum keeps the yes, not a date of birth
+- [x] A guide for operators about their duties: reports, reasons, risks, minors, stored data. No legal advice, but a list of what to clarify
 
 **For members**
 - [ ] Search in your own private messages

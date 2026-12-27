@@ -102,6 +102,8 @@ export async function flush(now = () => Date.now()): Promise<void> {
         // The answer of a mail server can contain the address, which is no business of the error log.
         const answer = String(e instanceof Error ? e.message : e).replace(/[^\s<>]+@[^\s<>]+/g, "(address)");
         if (drop && q.user_id && e instanceof SmtpError && e.address) refused(q.user_id, q.recipient, answer.replace("Recipient: ", ""), now());
+        // Our own fault. If it was the reminder of unused.ts, the member has to get another one before the account goes
+        else if (drop && q.user_id) db.run("UPDATE users SET unused_mail_at = NULL WHERE id = ?", q.user_id);
         logError(`Email${drop ? ", gave up" : ", will retry"}`, answer);
       }
     }
