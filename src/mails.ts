@@ -21,12 +21,21 @@ export const sendConfirmation = (u: Row, email: string = u.email) => inLanguage(
     db.run("DELETE FROM email_tokens WHERE user_id = ? OR expires_at < ?", u.id, Date.now());
     db.run("INSERT INTO email_tokens (token_hash, user_id, email, expires_at) VALUES (?, ?, ?, ?)", sha256(token), u.id, email, Date.now() + 2 * DAY);
   });
-  enqueue(u.id, {
-    to: email, asked: true, subject: tr`Confirm your email address for ${settings().name}`,
-    text: letter(u, tr("please confirm that this is your email address:"), link(`/confirm/${token}`),
-      tr("The link is valid for 48 hours. If you didn't sign up or change your address, you can ignore this email.")),
-  });
+  enqueue(u.id, { to: email, asked: true, ...confirmLetter(u, token) });
 });
+const confirmLetter = (u: Row, token: string) => ({
+  subject: tr`Confirm your email address for ${settings().name}`,
+  text: letter(u, tr("please confirm that this is your email address:"), link(`/confirm/${token}`),
+    tr("The link is valid for 48 hours. If you didn't sign up or change your address, you can ignore this email.")),
+});
+const mailChoices = (stop: string) => tr`Choose which emails you get: ${link("/account/notifications")}\nTurn them all off: ${stop}`;
+/** Two typical emails for the preview of the design. Their links lead nowhere. */
+export function sampleLetter(u: Row, kind: string): { subject: string; text: string } {
+  if (kind !== "news") return confirmLetter(u, "example");
+  const topic = tr("A topic as an example");
+  return { subject: `${plural(3, "new notification", "new notifications")} on ${settings().name}`, text: letter(u,
+    ...["reply", "mention", "reaction"].map((k) => `${LINE[k]("Anna", topic)}\n${link("/post/0")}`), mailChoices(link("/unsubscribe/example"))) };
+}
 export const confirmation = (token: string) =>
   db.get("SELECT t.email new_email, u.* FROM email_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.expires_at > ? AND u.deleted_at IS NULL", sha256(token), Date.now());
 
@@ -162,7 +171,7 @@ export function queueDigests(now = Date.now()) {
       to: u.email, unsubscribe,
       subject: items.length === 1 ? items[0][0] : `${plural(items.length, "new notification", "new notifications")} on ${settings().name}`,
       text: letter(u, ...items.slice(0, 20).map((i) => i.join("\n")), ...(items.length > 20 ? [tr`and ${items.length - 20} more: ${link("/notifications")}`] : []),
-        tr`Choose which emails you get: ${link("/account/notifications")}\nTurn them all off: ${unsubscribe}`),
+        mailChoices(unsubscribe)),
     });
   }));
 }
@@ -177,7 +186,7 @@ export function queueWeekly(now = Date.now()) {
     inLanguage(languageOf(u), () => enqueue(u.id, {
       to: u.email, unsubscribe, subject: tr`This week on ${settings().name}`,
       text: letter(u, tr("these topics moved people this week:"), ...list.map((t) => `${t.title}\n${t.forum_title}, ${plural(t.reply_count, "reply", "replies")}\n${link(`/topic/${t.id}`)}`),
-        tr`Choose which emails you get: ${link("/account/notifications")}\nTurn them all off: ${unsubscribe}`),
+        mailChoices(unsubscribe)),
     }));
   }
 }

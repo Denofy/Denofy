@@ -1,7 +1,7 @@
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { TLSSocket } from "node:tls";
 
-export interface Received { from: string; to: string; subject: string; text: string; raw: string; login: string; encrypted: boolean }
+export interface Received { from: string; to: string; subject: string; text: string; /** Empty if it came without a design. */ html: string; raw: string; login: string; encrypted: boolean }
 
 /** A mail server for tests. It collects mails instead of delivering them. */
 export class FakeSmtp {
@@ -33,9 +33,11 @@ export class FakeSmtp {
           const raw = buf.slice(0, end).replace(/^\.\./gm, ".");
           buf = buf.slice(end + 5);
           data = false;
-          const [head, body] = raw.split("\r\n\r\n");
+          const [head, ...rest] = raw.split("\r\n\r\n"), between = /boundary="(.*?)"/.exec(head)?.[1];
+          const parts = between ? rest.join("\r\n\r\n").split(`--${between}`).slice(1, -1).map((p) => p.split("\r\n\r\n")[1]) : rest;
+          const [text, page = ""] = parts.map((p) => Buffer.from(p, "base64").toString());
           const subject = /^Subject: ((?:.|\r\n )*)$/m.exec(head)![1].replace(/\r\n /g, "").replace(/=\?UTF-8\?B\?(.*?)\?=/g, (_, b) => Buffer.from(b, "base64").toString());
-          this.inbox.push({ from, to, subject, text: Buffer.from(body, "base64").toString(), raw, login, encrypted });
+          this.inbox.push({ from, to, subject, text, html: page, raw, login, encrypted });
           say("250 ok");
         }
         const nl = buf.indexOf("\r\n");

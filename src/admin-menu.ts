@@ -42,6 +42,7 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/widgets", label: "Widgets" },
     { href: "/admin/themes", label: "Themes" },
     { href: "/admin/style", label: "Style" },
+    { href: "/admin/mail/design", label: "Email design" },
     { href: "/admin/pages", label: "Pages", find: ["/admin/pages/own/new"] },
     { href: "/admin/texts", label: "Texts of the interface", area: FULL, silent: true },
   ] },

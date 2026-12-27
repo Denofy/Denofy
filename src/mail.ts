@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { config, mailEnabled } from "./config.ts";
 import { db } from "./db.ts";
 import { logError } from "./errors.ts";
-import { settings } from "./settings.ts";
+import { inLanguage } from "./i18n.ts";
+import { letterHtml, letterText } from "./letter.ts";
+import { languageOf, settings } from "./settings.ts";
 import { SmtpError, smtpSend } from "./smtp.ts";
 import { HOUR, MIN } from "./util.ts";
 
@@ -26,6 +28,15 @@ export const reachable = (u: string) => `${u}.mail_refused < ${REFUSALS}`;
 /** For every change of the address: the new one starts afresh. */
 export const FRESH = "mail_refused = 0, mail_refused_at = NULL, mail_answer = ''";
 
+const part = (type: string, text: string) => [`Content-Type: ${type}; charset=utf-8`, "Content-Transfer-Encoding: base64", "", Buffer.from(text).toString("base64").replace(/.{76}(?=.)/g, "$&\r\n")];
+/** The text, and below it the same with a design. Mail programs show the last part they understand. */
+function body(m: Mail): string[] {
+  const text = part("text/plain", letterText(m.text));
+  if (settings().mailFormat === "text") return text;
+  const between = `=_${randomUUID()}`;
+  return [`Content-Type: multipart/alternative;\r\n boundary="${between}"`, "", `--${between}`, ...text, `--${between}`, ...part("text/html", letterHtml(m.subject, m.text)), `--${between}--`, ""];
+}
+
 export function format(m: Mail, from = config.mailFrom): string {
   const clean = (s: string) => s.replace(/[\r\n]+/g, " ");
   return [
@@ -37,10 +48,7 @@ export function format(m: Mail, from = config.mailFrom): string {
     "Auto-Submitted: auto-generated",
     ...(m.unsubscribe ? [`List-Unsubscribe: <${m.unsubscribe}>`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click"] : []),
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    Buffer.from(m.text).toString("base64").replace(/.{76}(?=.)/g, "$&\r\n"),
+    ...body(m),
   ].join("\r\n");
 }
 
@@ -84,7 +92,8 @@ export async function flush(now = () => Date.now()): Promise<void> {
       // Reschedule before sending, so a crash can't cause a rapid resend loop.
       db.run("UPDATE mail_queue SET attempts = attempts + 1, next_at = ? WHERE id = ?", now() + (wait ?? HOUR), q.id);
       try {
-        await deliver({ to: q.recipient, subject: q.subject, text: q.body, unsubscribe: q.unsubscribe || undefined });
+        const reader = q.user_id ? db.get("SELECT language FROM users WHERE id = ?", q.user_id) : undefined;
+        await inLanguage(languageOf(reader), () => deliver({ to: q.recipient, subject: q.subject, text: q.body, unsubscribe: q.unsubscribe || undefined }));
         db.run("DELETE FROM mail_queue WHERE id = ?", q.id);
         if (q.user_id) db.run(`UPDATE users SET ${FRESH} WHERE id = ? AND email = ? AND mail_refused > 0`, q.user_id, q.recipient);
       } catch (e) {
