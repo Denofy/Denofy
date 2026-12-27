@@ -65,7 +65,16 @@ test("Resetting a password yourself", async () => {
 
   assert.equal(m.to, "anna@mail.example");
   const path = pathIn(m.text, "reset");
-  assert.equal((await guest.post(path, { password: "a-brand-new-password" })).status, 303);
+  const page = (await guest.get(path)).text;
+  assert.match(page, /name="password"[\s\S]*name="again"[\s\S]*id="key-rules"/);
+  for (const [body, why] of [[{ password: "a-brand-new-password", again: "a-brand-new-passwort" }, /not the same/], [{ password: "short", again: "short" }, /at least 10/], [{ password: "Password123!", again: "Password123!" }, /others would try/]] as const) {
+    const r = await guest.post(path, body);
+    assert.equal(r.status, 422); assert.match(r.text, why);
+  }
+  // The card in the browser asks where to go, and gets the same cookies
+  const done = await guest.post(path, { password: "a-brand-new-password", again: "a-brand-new-password" }, { "x-card": "1" });
+  assert.deepEqual([done.status, JSON.parse(done.text)], [200, { to: "/login" }]);
+  assert.match(String(done.headers["set-cookie"]), /flash=/);
   assert.equal((await guest.get(path)).status, 404);
   assert.match((await mails())[0].subject, /was changed/);
   assert.equal((await anna.get("/account")).status, 303);

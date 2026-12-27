@@ -985,6 +985,9 @@ if (document.querySelector("[data-updating]")) {
   follow();
 }
 
+/* Forgotten passwords: what is typed gets an answer at once, and the button tells how far things are */
+for (const form of $$("[data-keycard]")) import("/static/password.js").then((m) => m.start(form, tr)).catch(() => { /* the form works without it */ });
+
 /* A card with details at the names and pictures of members */
 {
   const first = (e) => {

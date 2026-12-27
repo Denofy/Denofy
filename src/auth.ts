@@ -3,7 +3,7 @@ import { db, type Row } from "./db.ts";
 import { ADMIN, MEMBER } from "./access.ts";
 import { sendNewDevice } from "./mails.ts";
 import { count, midnight } from "./stats.ts";
-import { isCommon } from "./common-passwords.ts";
+import { isCommon } from "../public/common-passwords.js";
 import { isOld } from "./old-passwords.ts";
 import { startNotices } from "./notices.ts";
 import { settings } from "./settings.ts";

@@ -169,6 +169,8 @@ export class Ctx {
   }
   redirect(to: string, flash = ""): Res {
     if (flash) this.setCookie("flash", encodeURIComponent((WORKED.test(flash) ? "+" : "") + tr(flash)), 60);
+    // The cards for logging in (public/password.js) finish their movement first and go there themselves
+    if (this.req.headers["x-card"]) return this.json({ to });
     return { status: 303, headers: { Location: to }, body: "" };
   }
 }
