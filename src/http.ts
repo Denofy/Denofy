@@ -1,6 +1,7 @@
 import { countView } from "./stats.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
+import { isIP } from "node:net";
 import { extname } from "node:path";
 import { config } from "./config.ts";
 import { Raw } from "./html.ts";
@@ -12,7 +13,7 @@ import { keyUser } from "./keys.ts";
 import { logError } from "./errors.ts";
 import { guard } from "./guard.ts";
 import { newPlace } from "./old-links.ts";
-import { network } from "./util.ts";
+import { isCloudflare, network } from "./util.ts";
 import { fromBrowser, inLanguage, languages, tr } from "./i18n.ts";
 import { imageSources, throughUs } from "./pictures.ts";
 import { settings } from "./settings.ts";
@@ -93,6 +94,9 @@ export class Ctx {
   get id() { return Number(this.params.id); }
   get ip() {
     const fwd = config.trustProxy ? String(this.req.headers["x-forwarded-for"] ?? "").split(",").pop()?.trim() : "";
+    // Our proxy saw Cloudflare, which names the visitor in a header of its own. From anyone else, that header is worth nothing.
+    const visitor = fwd && isCloudflare(fwd) ? String(this.req.headers["cf-connecting-ip"] ?? "").trim() : "";
+    if (isIP(visitor)) return visitor;
     return fwd || this.req.socket.remoteAddress || "?";
   }
   q(name: string) { return (this.url.searchParams.get(name) ?? "").trim(); }
