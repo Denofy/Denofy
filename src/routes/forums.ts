@@ -450,7 +450,7 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page, give
       : t.locked ? html`<p class="empty panel">This topic is locked. New replies are not possible.</p>`
       : !c.user && G.mayWriteFirst(t) ? guestForm(t, kind, draft, error)
       : !c.user ? html`<p class="empty panel">${kind ? html`<a href="/login?next=${encodeURIComponent(here)}">Log in</a> to comment.` : html`<a href="/login?next=${encodeURIComponent(here)}">Log in</a> to reply.`}</p>`
-      : html`<p class="empty panel">${kind ? tr("You can't comment here.") : tr("You can't reply in this forum.")}</p>`}${block("topic.bottom", c, { topic: t })}${open && feedLink(`/topic/${t.id}/feed`, kind ? tr("Feed of new comments") : tr("Feed of new replies"))}</div></div>`, !!kind) });
+      : html`<p class="empty panel">${kind ? tr("You can't comment here.") : tr("You can't reply in this forum.")}</p>`}${block("topic.bottom", c, { topic: t })}${open && feedLink(`/topic/${t.id}/feed`, kind ? tr("Feed of new comments") : tr("Feed of new replies"))}</div></div>`, !!kind, t) });
 }
 
 get("/topic/:id", (c) => {

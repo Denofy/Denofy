@@ -78,7 +78,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 
 - An editor that shows the finished text, stored as Markdown. Mentions, quotes, tables, spoilers, coloured code, emoji
 - Polls, solutions, votes for answers, several labels, scheduled topics, drafts on all devices, edit history
-- Similar topics while typing a title, hints and questions per forum
+- Similar topics below a topic and while typing a title, hints and questions per forum
 - Files by dragging, pasting or choosing. Only people who can read a post can open its files
 - New replies appear without reloading. Continue where you stopped on another device
 - Search across every forum a person may see, unanswered topics, highlights, filters

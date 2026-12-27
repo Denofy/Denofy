@@ -29,6 +29,7 @@ function community(c: Ctx): Raw {
 const line = (who: Row, href: string, title: string, at: number) => html`<li>${avatar(who as any, "s")}<p><a href="${href}">${title}</a><span>${who.username}, ${when(at)}</span></p></li>`;
 const latestLine = (t: Row) => line({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, `/post/${t.last_post_id}`, t.title, t.last_post_at);
 const topicLine = (t: Row) => line({ id: t.user_id, username: t.username, avatar_at: t.avatar_at }, url("topic", t.id, t.title), t.title, t.created_at);
+const similarLine = (t: Row) => html`<li>${avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at } as any, "s")}<p><a href="${url("topic", t.id, t.title)}">${t.title}</a><span>${!!t.solution_id && html`<span class="tag good">Solved</span> `}${plural(t.reply_count, "reply", "replies")}, ${when(t.last_post_at)}</span></p></li>`;
 const brief = (lines: Raw[]): Raw | false => lines.length > 0 && html`<ul class="brief">${lines}</ul>`;
 /** One forum, or everything this visitor wants to see. A forum they may not see shows nothing. */
 const inForum = (c: Ctx, forum: string) => `${F.wantedTopics(c.access)}${Number(forum) ? ` AND t.forum_id = ${Math.trunc(Number(forum))}` : ""}`;
@@ -50,6 +51,8 @@ const own: Record<string, WidgetType> = {
       .map((t) => html`<li>${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at } as any, "s")}<p><a href="${url("topic", t.id, t.title)}">${t.title}</a><span>${plural(t.people, "person", "people")}, ${when(t.last_post_at)}</span></p></li>`)) },
   highlights: { label: "Highlights", description: "What moved most people lately.", more: "/highlights", settings: [count("5"), { name: "days", label: "Of the last days", type: "number", value: "30", min: 1, max: 365 }],
     show: (c, option) => brief(F.highlights(c.access, Number(option("days")), Number(option("count"))).map(topicLine)) },
+  similar: { label: "Similar topics", description: "Topics whose titles are about the same as the one being read.", pages: ["topics"], place: "below", settings: [count("5")],
+    show: (c, option, _, topic) => topic && brief(F.similarTo(c.access, topic, Number(option("count"))).map(similarLine)) },
   events: { label: "Next events", description: "From the calendar, if it is on.", more: "/calendar", settings: [count("4")], show: (c, option) => nextEvents(c, Number(option("count"))) },
   community: { label: "Our community", description: "How many members, topics and posts there are.", settings: [], show: community },
   team: { label: "Team online", description: "Who of the team is here.", settings: [], show: (c) => brief(people(true, c).map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span class="rank">${tr(u.group_name)}</span></p></li>`)) },
@@ -70,17 +73,17 @@ export const optionOf = (t: WidgetType, values: Record<string, string>) => (name
 /** What stands above a widget without a heading of its own. Empty for texts. */
 export const headingOf = (t: WidgetType, values: Record<string, string>): string => tr(t.heading?.(optionOf(t, values)) ?? t.label);
 
-function draw(c: Ctx, w: W.Widget, t: WidgetType, others: string[]): Raw {
+function draw(c: Ctx, w: W.Widget, t: WidgetType, others: string[], topic?: Row): Raw {
   try {
-    const body = t.show(c, optionOf(t, w.values), others), title = w.title || headingOf(t, w.values);
+    const body = t.show(c, optionOf(t, w.values), others, topic), title = w.title || headingOf(t, w.values);
     if (!body || !body.s.trim()) return html``;
     return html`<section class="panel box widget">${title && (t.more ? html`<div class="section"><h2>${title}</h2><a href="${t.more}">Show all</a></div>` : html`<h2>${title}</h2>`)}${body}</section>`;
   } catch (e) { logError(`Widget ${w.type}`, e); return html``; }
 }
 /** Puts the widgets beside and below the content of a page. Without any, the content takes the whole width. `alone` = the page has a column of its own already, so all of them go below. */
-export function around(c: Ctx, page: W.PageKind, body: Raw, alone = false): Raw {
+export function around(c: Ctx, page: W.PageKind, body: Raw, alone = false, topic?: Row): Raw {
   const known = types(), list = W.all().filter((w) => w.on && w.pages.includes(page) && known.has(w.type) && W.sees(c.access, w)), names = list.map((w) => w.type);
-  const at = (below: boolean) => html`${list.filter((w) => (alone || w.place === "below") === below).map((w) => draw(c, w, known.get(w.type)!, names))}`;
+  const at = (below: boolean) => html`${list.filter((w) => (alone || w.place === "below") === below).map((w) => draw(c, w, known.get(w.type)!, names, topic))}`;
   const extensions = page === "home" ? html`${block("home.aside", c, {})}${layoutOf(theme(themeOf(c))) === "top" && block("side", c, {})}` : html``;
   const side = html`${at(false)}${extensions}`, below = at(true), more = tr("More from the forum");
   return html`${side.s.trim() ? html`<div class="split"><div>${body}</div><aside aria-label="${more}">${side}</aside></div>` : body}${below.s.trim() && html`<aside class="widgets" aria-label="${side.s.trim() ? tr("Below the content") : more}">${below}</aside>`}`;

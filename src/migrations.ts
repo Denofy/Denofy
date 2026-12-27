@@ -527,4 +527,8 @@ export const migrations: Migration[] = [
     FULLTEXT post_search_title (title_words), FULLTEXT post_search_body (body_words), FULLTEXT post_search_all (title_words, body_words));
   `,
   },
+  /* 3: titles have an index of their own, as in MySQL. Without it, PostgreSQL reads every post with one of the words */ {
+    postgres: "CREATE INDEX post_search_titles ON post_search USING GIN (ts_filter(words, '{a}'));",
+    mysql: "",
+  },
 ];

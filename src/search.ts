@@ -47,10 +47,12 @@ const my = (t: Term) => t.start ? `${padded(t.words[0])}*` : `"${t.words.map(pad
 
 /** Conditions and order for a query with the table post_search as `s`. */
 export function sqlFor(m: Match): { where: string; score: string; whereValues: string[]; scoreValues: string[] } {
-  if (db.kind === "postgres") return { where: "s.words @@ CAST(? AS TSQUERY)", score: "ts_rank('{0.17, 0.17, 0.17, 1}', s.words, CAST(? AS TSQUERY), 1)", whereValues: [pg(m)], scoreValues: [pg({ ...m, not: [] })] };
-  const words = m.all.map(my).join(" ");
-  return { where: `MATCH (${m.titles ? "s.title_words" : "s.title_words, s.body_words"}) AGAINST (? IN BOOLEAN MODE)`, score: "(6 * MATCH (s.title_words) AGAINST (? IN BOOLEAN MODE) + MATCH (s.body_words) AGAINST (? IN BOOLEAN MODE))",
-    whereValues: [[...m.all.map((t) => (m.any ? "" : "+") + my(t)), ...m.not.map((t) => `-${my(t)}`)].join(" ")], scoreValues: [words, words] };
+  if (db.kind === "postgres") return { where: `${m.titles ? "ts_filter(s.words, '{a}')" : "s.words"} @@ CAST(? AS TSQUERY)`, score: "ts_rank('{0.17, 0.17, 0.17, 1}', s.words, CAST(? AS TSQUERY), 1)", whereValues: [pg(m)], scoreValues: [pg({ ...m, not: [] })] };
+  const words = m.all.map(my).join(" "), wanted = [...m.all.map((t) => (m.any ? "" : "+") + my(t)), ...m.not.map((t) => `-${my(t)}`)].join(" ");
+  // Going through the texts as well takes far too long in large forums, and for titles they don't matter
+  if (m.titles) return { where: "MATCH (s.title_words) AGAINST (? IN BOOLEAN MODE)", score: "MATCH (s.title_words) AGAINST (? IN BOOLEAN MODE)", whereValues: [wanted], scoreValues: [words] };
+  return { where: "MATCH (s.title_words, s.body_words) AGAINST (? IN BOOLEAN MODE)", score: "(6 * MATCH (s.title_words) AGAINST (? IN BOOLEAN MODE) + MATCH (s.body_words) AGAINST (? IN BOOLEAN MODE))",
+    whereValues: [wanted], scoreValues: [words, words] };
 }
 
 /** The part of a text around the first match, with matches between \x01 and \x02. */
