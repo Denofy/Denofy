@@ -119,7 +119,7 @@ const stored = (id: string, key: string): string | undefined => db.value("SELECT
 
 const ids = () => foldersIn("extensions");
 /** Those that come with Denofy. One of your own under the same name takes its place and is not official. */
-const OFFICIAL = new Set(["copy-code", "info-box", "plugin-page", "word-filter"]);
+const OFFICIAL = new Set(["copy-code", "info-box", "minecraft", "plugin-page", "word-filter"]);
 const isOfficial = (id: string) => OFFICIAL.has(id) && dir(id) === join(config.extensionsDir, id);
 const known = new Set<string>();
 export function manifest(id: string): Manifest {

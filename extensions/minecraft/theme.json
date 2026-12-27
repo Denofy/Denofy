@@ -1,0 +1,21 @@
+{
+  "denofy": 1,
+  "name": "Minecraft",
+  "author": "Denofy",
+  "layout": "top",
+  "header": "color",
+  "posts": "flow",
+  "corners": 4,
+  "light": { "bg": "#f2f3ef", "panel": "#ffffff", "sunk": "#f3f4f1", "ink": "#1b1c1a", "soft": "#5a5e57", "line": "#dcdfd8", "accent": "#2c6e1a", "wash": "#e6f3df", "btn": "#38801f", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#2c6e1a", "bad": "#b3202c", "badwash": "#fdeef0", "bar": "#1d201b" },
+  "dark": { "bg": "#131412", "panel": "#1e201d", "sunk": "#272a25", "ink": "#eff1ec", "soft": "#a6aca0", "line": "#31352e", "accent": "#8edb6a", "wash": "#243a1a", "btn": "#38801f", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#8edb6a", "bad": "#ff9aa2", "badwash": "#371b20", "bar": "#191b17" },
+  "variants": {
+    "red": {
+      "light": { "bg": "#f6f1ef", "sunk": "#f7f2f0", "ink": "#211817", "soft": "#6a5653", "line": "#e7dad6", "accent": "#a82a16", "wash": "#fce8e2", "btn": "#b83218", "tally": "#a82a16", "bar": "#2a1414" },
+      "dark": { "bg": "#160f0f", "panel": "#231919", "sunk": "#2d2120", "ink": "#f5eeec", "soft": "#b5a29e", "line": "#3b2b29", "accent": "#ff9d6b", "wash": "#47210f", "btn": "#b83218", "tally": "#ff9d6b", "bar": "#211010" }
+    },
+    "violet": {
+      "light": { "bg": "#f3f1f7", "sunk": "#f5f3f9", "ink": "#1c1824", "soft": "#5f586d", "line": "#dfd9e9", "accent": "#7033a6", "wash": "#f1e7fa", "btn": "#7d3dba", "tally": "#7033a6", "bar": "#1d142b" },
+      "dark": { "bg": "#110e17", "panel": "#1c1825", "sunk": "#262031", "ink": "#f0edf5", "soft": "#a9a1b8", "line": "#332b41", "accent": "#d2a4ff", "wash": "#36204d", "btn": "#7d3dba", "tally": "#d2a4ff", "bar": "#181024" }
+    }
+  }
+}

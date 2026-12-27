@@ -1,0 +1,46 @@
+/* Pictures and font come from public/, index.ts writes their full addresses. Both pictures are only shapes, so they fit every colour. */
+@font-face { font-family: "Denofy Pixel"; src: url("pixel.woff2") format("woff2"); font-display: swap; }
+:root { --heads: "Denofy Pixel", ui-monospace, Menlo, Consolas, monospace; --turf: #58a637; --tips: #7ccb56; }
+[data-accent="red"] { --turf: #c43a1c; --tips: #ff8a3c; } [data-accent="violet"] { --turf: #8a4fc0; --tips: #c793f5; }
+
+/* A plain header with grass growing along its lower edge */
+.top { border-bottom: 0; }
+.top::after { content: ""; position: absolute; inset: auto 0 0; height: 12px; background: linear-gradient(var(--tips) 8px, var(--turf) 8px); -webkit-mask: url("turf.png") 0 0 / 128px 12px repeat-x; mask: url("turf.png") 0 0 / 128px 12px repeat-x; pointer-events: none; }
+.top .wrap { padding-bottom: 8px; }
+.brand { font-size: 1.25rem; font-weight: 400; letter-spacing: 0; }
+.strip a, .rest > summary { min-height: 32px; font-weight: 600; }
+.strip a[aria-current], .rest > .on { background: #ffffff1f; }
+.find input { border-radius: var(--radius); }
+
+/* The administration keeps its own look, only the header and the colours reach it */
+body:not([data-area="admin"]) {
+  /* Boxes are blocks: a clear lower edge instead of a soft shadow */
+  --shadow: 0 3px 0 var(--line);
+  /* Large pixels that thin out below the header */
+  .frame { background: url("fade.png") 0 0 / 384px 120px repeat-x; }
+
+  /* The pixel font only where it is large. It has one weight, and whole pixels at 20 and 30 */
+  h1, .hero h2, .plainhero h2 { font-size: 1.875rem; font-weight: 400; letter-spacing: 0; line-height: 1.2; }
+  h2, h3, .cap { font-family: var(--font); }
+  .cap, .side h2 { font-weight: 700; }
+
+  /* Signs and pictures of members are small blocks, too */
+  .av, .sign-f, .ico, .pill, .new, .tally, .here, .chips a, .writers a, .looks, .looks button, .lost-sign, .ico b { border-radius: var(--radius); }
+  .av:not(img) { font-family: var(--heads); font-weight: 400; }
+  .here { border-radius: 2px; }
+  .av:not(img), .sign-f { box-shadow: inset 0 -3px 0 #0003; } .side .sign-f { box-shadow: none; }
+  .forums > li:hover, .topics > li:hover { box-shadow: inset 3px 0 0 var(--accent); }
+
+  /* Buttons go down when they are pressed */
+  .btn { min-height: 40px; padding: 7px 16px 10px; font-weight: 600; box-shadow: inset 0 -3px 0 #0000003d, inset 0 1px 0 #ffffff38; }
+  .btn.small { min-height: 34px; padding: 3px 12px 6px; }
+  .btn.quiet, .btn.danger { box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--ink) 11%, transparent); }
+  .btn:active { padding-block: 9px 8px; box-shadow: inset 0 2px 0 #0003; } .btn.small:active { padding-block: 5px 4px; }
+
+  /* Experience for votes */
+  .poll progress { height: 12px; border-radius: 2px; }
+  .poll ::-webkit-progress-value { background: repeating-linear-gradient(90deg, var(--btn) 0 14px, transparent 14px 16px); }
+  .poll ::-moz-progress-bar { background: repeating-linear-gradient(90deg, var(--btn) 0 14px, transparent 14px 16px); }
+}
+@media (max-width: 700px) { body:not([data-area="admin"]) :is(h1, .hero h2, .plainhero h2) { font-size: 1.25rem; line-height: 1.35; } }
+@media print { body:not([data-area="admin"]) .frame { background: none; } }
