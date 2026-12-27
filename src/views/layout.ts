@@ -140,7 +140,7 @@ export function layout(c: Ctx, p: Page): Raw {
   const n = u ? unreadNotices(c.access) : 0;
   const m = u ? unreadConversations(u.id) : 0;
   const cases = u && c.access.moderatesAny ? openCases(c.access) + lonely(c.access).length : 0;
-  const pages = published(), look = styleLink(skin, c.path !== "/admin/style"), logo = asset("logo"), icon512 = asset("icon");
+  const pages = published(), look = styleLink(skin, c.path !== "/admin/style", trying), logo = asset("logo"), icon512 = asset("icon");
   const first = front(c.access), place = Number(/^\/forum\/(\d+)/.exec(c.path)?.[1] ?? /^\/forum\/(\d+)/.exec(p.crumbs?.at(-1)?.[0] ?? "")?.[1]), areas = [...c.access.nodes.values()].filter((n) => n.menu && n.type === "forum" && c.access.can("view", n.id));
   const items: Item[] = [
     ...(first ? [{ href: "/", label: tr("Home"), sign: first.icon || "house", icon: "dot", on: c.path === "/" }] : []),
@@ -172,7 +172,7 @@ export function layout(c: Ctx, p: Page): Raw {
   <title>${p.title === s.name ? p.title : `${p.title} – ${s.name}`}</title>
   ${head(p.title, c.path, c.page, p.meta)}
   ${icon512 ? html`<link rel="icon" href="${icon512}" type="image/png">` : html`<link rel="icon" href="/static/icon.svg" type="image/svg+xml">`}<link rel="apple-touch-icon" href="${icon512 || "/static/icon-192.png"}">
-  <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin)}">
+  <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin, trying)}">
   <link rel="stylesheet" href="${fileLink("style.css")}">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
   ${wordsOf(language()) && html`<script src="/words/${language()}.js" defer></script>`}<script src="${fileLink("app.js")}" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>

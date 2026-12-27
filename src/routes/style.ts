@@ -14,7 +14,7 @@ import { adminPage, saveBar } from "../views/admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
 
-get("/style.css", (c) => ({ status: 200, headers: { ...CSS, "Cache-Control": c.q("v") ? "public, max-age=31536000, immutable" : "no-cache" }, body: styleSheet(hasTheme(c.q("theme")) ? c.q("theme") : undefined, c.q("plain") !== "1") }));
+get("/style.css", (c) => ({ status: 200, headers: { ...CSS, "Cache-Control": c.q("v") ? "public, max-age=31536000, immutable" : "no-cache" }, body: styleSheet(hasTheme(c.q("theme")) ? c.q("theme") : undefined, c.q("plain") !== "1", c.q("try") === "1") }));
 get("/asset/:name", (c) => {
   const a = db.get("SELECT * FROM assets WHERE name = ?", c.params.name);
   if (!a) throw notFound();

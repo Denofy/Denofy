@@ -86,6 +86,10 @@ export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font"
 const SEEDS: Record<string, [bar: string, accent: string]> = { green: ["#174a38", "#17634a"], blue: ["#1d3a66", "#23539c"], red: ["#6b1f33", "#8f2743"], slate: ["#2c3440", "#3a4a60"], violet: ["#3d2a6b", "#6442b8"], orange: ["#6e3210", "#a8480c"] };
 /** The theme in the colours that were chosen, if it brings them along. */
 export const dressed = (t: Theme, accent = settings().accent): Theme => { const v = Object.hasOwn(t.variants, accent) && t.variants[accent]; return v ? { ...t, light: { ...t.light, ...v.light }, dark: { ...t.dark, ...v.dark } } : t; };
+/** The colours after a theme was chosen: those from Style stay, unless they are one of its variants, because then the theme itself is meant. */
+export const accentWith = (t: Theme, accent = settings().accent): string => Object.hasOwn(t.variants, accent) ? "" : accent;
+/** The settings for a theme, or as they will be if the one being tried out is used. */
+const lookFor = (t: Theme, trying: boolean): Settings => trying ? { ...settings(), accent: accentWith(t) } : settings();
 const paletteFor = (s: Look, t: Theme) => {
   if (Object.hasOwn(t.variants, s.accent)) return;
   const seed = s.accent === "own" ? [isColor(s.colorBar) ? s.colorBar : "#174a38", isColor(s.colorAccent) ? s.colorAccent : "#17634a"] : SEEDS[s.accent];
@@ -137,22 +141,22 @@ export function lookCss(s: Look, t: Theme): string {
   return css;
 }
 /** Without `own`, the administrators' CSS is left out, so that they can repair it. */
-export function styleSheet(id = settings().theme, own = true): string {
+export function styleSheet(id = settings().theme, own = true, trying = false): string {
   if (config.safeMode) return "";
-  const s = settings(), t = theme(id);
+  const t = theme(id), s = lookFor(t, trying);
   return [themeCss(t), lookCss(s, t), own ? s.css : ""].filter(Boolean).join("\n");
 }
 const versions = new Map<string, string>();
-export function styleLink(id: string, own = true): string {
-  const css = styleSheet(id, own);
+export function styleLink(id: string, own = true, trying = false): string {
+  const css = styleSheet(id, own, trying);
   if (!css) return "";
   let v = versions.get(css);
   if (!v) { if (versions.size > 50) versions.clear(); versions.set(css, v = versionOf(css)); }
-  return `/style.css?theme=${id}${own ? "" : "&plain=1"}&v=${v}`;
+  return `/style.css?theme=${id}${own ? "" : "&plain=1"}${trying ? "&try=1" : ""}&v=${v}`;
 }
 /** Colour of the header, for the frame around the app on phones. */
-export function barColor(id = settings().theme) {
-  const s = settings(), t = dressed(theme(id));
+export function barColor(id = settings().theme, trying = false) {
+  const s = lookFor(theme(id), trying), t = dressed(theme(id), s.accent);
   return headerOf(s, t) === "color" ? paletteFor(s, t)?.bar ?? t.light.bar ?? t.dark.bar ?? "#174a38" : t.scheme === "dark" ? t.dark.panel ?? DARK.panel : t.light.panel ?? LIGHT.panel;
 }
 /** Text on this theme that is hard to read. For whoever makes or uploads one. */

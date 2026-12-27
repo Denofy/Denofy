@@ -177,6 +177,18 @@ test("The colours a theme brings along are chosen with one click", async () => {
   assert.throws(() => T.parseTheme({ denofy: 1, name: "X", variants: { green: { light: { bg: "red;}" } } } })); assert.deepEqual(T.parseTheme({ denofy: 1, name: "X", variants: { nothing: {}, green: 1 } }).variants, {});
 });
 
+test("Trying a theme out shows the colours it will have", async () => {
+  const last = (n: string, s: string) => [...s.matchAll(new RegExp(`--${n}: ([^;]+);`, "g"))].at(-1)![1], colors = (s: string) => ["bg", "btn", "bar", "accent"].map((n) => last(n, s)), bar = async (b: Browser) => /name="theme-color" content="([^"]+)"/.exec((await b.get("/")).text)![1];
+  for (const accent of ["green", "red", ""]) {
+    saveSettings({ theme: "modern", accent }); const before = await css(guest);
+    await admin.post("/admin/themes/classic", { do: "try" }); const tried = colors(await css(admin)), top = await bar(admin);
+    if (accent !== "red") assert.equal(tried[1], `light-dark(${T.theme("classic").light.btn}, ${T.theme("classic").dark.btn})`, "the theme itself, not its variant");
+    assert.equal(await css(guest), before, "nobody else sees it"); assert.equal(settings().accent, accent);
+    await admin.post("/admin/themes/classic", { do: "use" }); assert.deepEqual([colors(await css(guest)), await bar(guest)], [tried, top], accent);
+  }
+  saveSettings({ theme: "modern", accent: "" });
+});
+
 test("A forum whose theme is gone gets the standard one", async () => {
   saveSettings({ theme: "arcade" });
   assert.match((await guest.get("/")).text, /style\.css\?theme=modern[\s\S]*data-layout="top"/); assert.match((await admin.get("/admin/themes")).text, /<h3[^>]*>Standard <span class="tag good">/);
