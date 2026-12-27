@@ -12,6 +12,7 @@
   "Cancelled.": "Abgebrochen.",
   "Our email to <1>{0}</1> could not be delivered, so your address stays the same. Check the new one for typing errors.": "Unsere E-Mail an <1>{0}</1> konnte nicht zugestellt werden, deshalb bleibt deine Adresse, wie sie ist. Prüfe die neue auf Tippfehler.",
   "Email doesn't arrive": "E-Mails kommen nicht an",
+  "Unreachable": "Unerreichbar",
   "Last refused email": "Letzte abgewiesene E-Mail",
   "Only gets what they ask for, such as a new password.": "Bekommt nur noch, was selbst angefordert wird, etwa ein neues Passwort.",
   "{0} whose address refuses our email": "{0}, deren Adresse unsere E-Mails abweist",
