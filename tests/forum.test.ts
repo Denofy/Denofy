@@ -66,6 +66,27 @@ test("Hidden forums don't leak anywhere", async () => {
   assert.equal((await anna.post("/new-topic", { forum: String(secret), title: "Let me in", body: "x" })).status, 403);
 });
 
+test("Notifications: filters, reactions as one entry, and the window at the bell", async () => {
+  const t = await newTopic(anna, open, "Notice board", "My first words"), first = db.value("SELECT first_post_id FROM topics WHERE id = ?", t);
+  await anna.post("/notifications/read");
+  await reply(ben, t, "Look here @Anna <b>x</b>");
+  for (const [who, at] of [["Ben", 1000], ["Moni", 0]] as const) db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at) VALUES (?, ?, 'reaction', ?, ?)", uid("Anna"), uid(who), first, Date.now() - at);
+  const page = async (q = "") => (await anna.get("/notifications" + q)).text.split('id="inbox"')[1];
+  assert.match(await page(), /Today[\s\S]*Moni and Ben reacted to your post in <b>Notice board/); assert.match(await page(), /Look here @Anna/);
+  assert.match(await page("?show=mentions"), /Ben mentioned you/); assert.doesNotMatch(await page("?show=mentions"), /reacted/);
+  assert.match(await page("?show=nonsense"), /reacted/);
+  const small = JSON.parse((await anna.get("/api/inbox")).text).html;
+  assert.match(small, /Moni and Ben reacted/); assert.match(small, /href="\/notifications"/); assert.equal((await guest.get("/api/inbox")).status === 200, false);
+  // Removing the entry removes all its reactions, and leads back to the same filter
+  const id = db.value("SELECT MAX(id) FROM notifications WHERE type = 'reaction' AND post_id = ?", first);
+  await ben.post(`/notification/${id}/remove`); assert.match(await page(), /reacted/);
+  assert.equal((await anna.post(`/notification/${id}/remove`, { show: "unread" })).location, "/notifications?show=unread"); assert.doesNotMatch(await page(), /reacted/);
+  assert.equal((await anna.post("/notifications/read", { show: "//evil" })).location, "/notifications");
+  assert.match(await page("?show=unread"), /You have read everything/); assert.match(await page(), /Ben mentioned you/);
+  // What was deleted meanwhile isn't quoted any more
+  db.run("UPDATE posts SET deleted_at = ? WHERE topic_id = ? AND id <> ?", Date.now(), t, first); assert.doesNotMatch(await page(), /Look here/);
+});
+
 test("Replying, mentioning, unread state and following", async () => {
   const t = await newTopic(anna, open, "First question", "Hello <script>alert(1)</script>");
   assert.doesNotMatch((await guest.get(`/topic/${t}`)).text, /<script>alert/);

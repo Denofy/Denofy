@@ -140,7 +140,7 @@ get("/admin/notices", (c) => {
   const off = offAtStart();
   return c.html(adminPage(c, tr("Notifications"), html`<p>What new members hear about from the start. Everybody can change it for themselves in the settings, and nothing changes for members who are already here.</p>
     <form method="post" class="panel form"><div class="scroll"><table class="rights notices"><thead><tr><th>What</th>${WAYS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
-      ${KINDS.map((k) => html`<tr><th scope="row">${tr(k.label)}</th>${WAYS.map(([w, l]) => canChoose(k, w) ? html`<td><input type="checkbox" name="${w}:${k.key}" aria-label="${tr(k.label)}: ${tr(l)}"${!off.has(`${w}:${k.key}`) && raw(" checked")}></td>` : html`<td><span class="hint">${tr("Always")}</span></td>`)}</tr>`)}</tbody></table></div>
+      ${KINDS.map((k) => html`<tr><th scope="row">${tr(k.label)}</th>${WAYS.map(([w, l]) => canChoose(k, w) ? html`<td><input type="checkbox" class="switch" name="${w}:${k.key}" aria-label="${tr(k.label)}: ${tr(l)}"${!off.has(`${w}:${k.key}`) && raw(" checked")}></td>` : html`<td><span class="hint">${tr("Always")}</span></td>`)}</tr>`)}</tbody></table></div>
       ${!mailEnabled && html`<p class="hint">No mail server is set up, so nothing is sent.</p>`}<p class="hint">The weekly letter and news by email stay off until somebody asks for them.</p><button class="btn">Save</button></form>`));
 });
 post("/admin/notices", async (c) => {
@@ -153,7 +153,7 @@ post("/admin/notices", async (c) => {
 
 get("/account/notifications", (c) => {
   const u = c.need();
-  const box = (name: string, on: unknown, label: string) => html`<td><input type="checkbox" name="${name}" aria-label="${label}"${on && raw(" checked")}></td>`;
+  const box = (name: string, on: unknown, label: string) => html`<td><input type="checkbox" class="switch" name="${name}" aria-label="${label}"${on && raw(" checked")}></td>`;
   const always = html`<td><span class="hint">${tr("Always")}</span></td>`, never = html`<td><span aria-hidden="true">–</span><span class="sr">${tr("Not possible")}</span></td>`;
   return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`${accountHead(c)}<h2>What you hear about</h2>
     <form method="post" action="/account/notifications" class="panel form"><input type="hidden" name="all" value="1">
