@@ -725,7 +725,7 @@ label.check:has(> input) { position: relative; padding-left: 30px; } label.check
 }
 /* Lists leave out what matters least before anything gets squeezed */
 .admin-body :is(.scroll, .tree) { container-type: inline-size; } .admin-body .who-cell small { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 701px) { @container (max-width: 800px) { .rows .less { display: none; } } .admin-body .rows .row-acts { flex-wrap: nowrap; } @container (max-width: 680px) { .rows:has(.less) .still { display: none; } .admin-body .rows .row-acts { flex-wrap: wrap; } } .numbers :is(th, td):first-child { position: sticky; left: 0; background: var(--panel); } }
+@media (min-width: 701px) { @container (max-width: 1100px) { .rows:has(.less) :is(th, td):not(.pick) { padding-inline: 10px; } .admin-body .rows:has(.less) .who-cell small { max-width: 160px; } } @container (max-width: 920px) { .rows .less { display: none; } } .admin-body .rows .row-acts { flex-wrap: nowrap; } @container (max-width: 720px) { .rows:has(.less) .still { display: none; } } @container (max-width: 680px) { .admin-body .rows .row-acts { flex-wrap: wrap; } } .numbers :is(th, td):first-child { position: sticky; left: 0; background: var(--panel); } }
 @container (max-width: 760px) { .node .node-acts { flex-wrap: nowrap; } .node-acts .act.add { font-size: 0; } .node-acts .act.add::before { content: "+"; font-size: var(--t5); line-height: 1; } }
 @media (max-width: 340px) { .admin-body .node-acts .act.act { padding-inline: 5px; } }
 /* Fingers need more room than a mouse */
