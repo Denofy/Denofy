@@ -821,6 +821,7 @@ addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   const b = Object.assign(document.createElement("button"), { className: "plain", type: "button", textContent: tr("Install as an app") });
   b.dataset.install = "";
+  b.insertAdjacentHTML("afterbegin", '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>');
   b.addEventListener("click", async () => { await e.prompt(); b.remove(); });
   menu.before(b);
 });
