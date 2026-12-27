@@ -143,9 +143,12 @@ function counters(count) {
     if (String(n) === was) continue;
     el.textContent = n; el.hidden = !n;
     if (n) roll(el, was);
+    if (key === "notices" && n > Number(was) && el.closest(".me")) document.dispatchEvent(new Event("notices"));
     if (el.closest(".me")) el.parentElement.setAttribute("aria-label", `${name}, ${n} unread`);
   }
 }
+/** The same from a page that came as an answer. */
+const countersOf = (page) => { if (page.querySelector("[data-count]")) counters((key) => Number(page.querySelector(`[data-count="${key}"]`)?.textContent) || 0); };
 /** A row that was deleted: it folds away, the next one gets the focus, and an empty list says so. */
 async function takeOut(row, what, page, url) {
   const all = $$(`main ${what}:has([data-away])`), at = all.indexOf(row), next = all[at + 1] ?? all[at - 1], had = row.contains(document.activeElement);
@@ -166,15 +169,15 @@ document.addEventListener("submit", async (e) => {
     const r = await fetch(form.action, { method: "POST", body, headers: { Accept: "text/html" } }), page = new DOMParser().parseFromString(await r.text(), "text/html");
     const said = page.querySelector("[data-flash]"), tell = () => { if (said) toast(said.textContent, said.dataset.flash === "done"); };
     if (!r.ok) { toast(page.querySelector("main p")?.textContent || tr("That didn't work")); form.ariaBusy = "false"; row?.dispatchEvent(new Event("back")); return; }
-    if (row) { if (r.url.includes("/login")) location.href = r.url; else { counters((key) => Number(page.querySelector(`[data-count="${key}"]`)?.textContent) || 0); tell(); await takeOut(row, form.dataset.away, page, r.url); } return; }
+    if (row) { if (r.url.includes("/login")) location.href = r.url; else { countersOf(page); tell(); await takeOut(row, form.dataset.away, page, r.url); } return; }
     const now = document.querySelector(part), next = page.querySelector(part);
     if (!now || (!next && form.dataset.gone === undefined)) { location.href = r.url; return; }
     const again = by?.value;
     if (!next) await fold(now);
     else {
-      for (const el of $$(part)) { const fresh = page.querySelector(part).cloneNode(true), before = numbers(el); el.replaceWith(fresh); for (const [key, b] of numbers(fresh)) roll(b, before.get(key)?.textContent ?? "0"); if (el === now) ($$("button[value]", fresh).find((b) => b.value === again && !b.closest("details:not([open])")) ?? fresh.querySelector("summary, button"))?.focus({ preventScroll: true }); }
+      for (const el of $$(part)) { const fresh = page.querySelector(part).cloneNode(true), before = numbers(el); el.replaceWith(fresh); pushable(fresh); for (const [key, b] of numbers(fresh)) roll(b, before.get(key)?.textContent ?? "0"); if (el === now) ($$("button[value]", fresh).find((b) => b.value === again && !b.closest("details:not([open])")) ?? fresh.querySelector("summary, button"))?.focus({ preventScroll: true }); }
     }
-    tell();
+    countersOf(page); tell();
   } catch { form.removeAttribute("data-live"); form.removeAttribute("data-away"); if (form.dataset.confirm) sure.add(form); form.requestSubmit(by); } // offline or something odd: the browser takes over
 });
 
@@ -813,6 +816,58 @@ if ("user" in document.body.dataset) {
   }
 }
 
+/* The bell opens a small window with the latest notifications. On phones and without this script it leads to their page. */
+const bell = document.querySelector('.me > a[href="/notifications"]');
+if (bell) {
+  const tray = Object.assign(document.createElement("div"), { className: "tray", id: "tray", tabIndex: -1, hidden: true });
+  tray.setAttribute("role", "dialog"); tray.setAttribute("aria-label", tr("Notifications"));
+  bell.setAttribute("aria-haspopup", "dialog"); bell.setAttribute("aria-expanded", "false"); bell.after(tray);
+  const load = async () => {
+    try {
+      const r = await fetch("/api/inbox", { headers: { Accept: "application/json" } });
+      if (!r.ok || r.redirected) throw new Error();
+      const top = tray.querySelector(".inbox")?.scrollTop ?? 0;
+      tray.innerHTML = (await r.json()).html; // rendered and escaped by the server
+      const list = tray.querySelector(".inbox"); if (list) list.scrollTop = top;
+    } catch { if (!tray.hidden) location.href = bell.href; }
+  };
+  const show = (open, back = false) => {
+    if (open !== tray.hidden) return;
+    tray.hidden = !open; bell.setAttribute("aria-expanded", String(open));
+    if (open) {
+      if (!tray.children.length) tray.innerHTML = `<div class="tray-wait">${"<i></i>".repeat(4)}</div>`;
+      load(); tray.focus({ preventScroll: true });
+    } else if (back) bell.focus();
+  };
+  bell.addEventListener("click", (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || location.pathname === "/notifications") return;
+    e.preventDefault(); show(tray.hidden);
+  });
+  document.addEventListener("click", (e) => { if (e.target.isConnected && !tray.contains(e.target) && !bell.contains(e.target)) show(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") show(false, true); });
+  tray.addEventListener("focusout", (e) => { if (e.relatedTarget && !tray.contains(e.relatedTarget) && e.relatedTarget !== bell) show(false); });
+  tray.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const r = await fetch(e.target.action, { method: "POST", body: new URLSearchParams(new FormData(e.target)), headers: { Accept: "text/html" } });
+      if (!r.ok) throw new Error();
+      countersOf(new DOMParser().parseFromString(await r.text(), "text/html")); await load(); tray.focus({ preventScroll: true });
+    } catch { toast(tr("That didn't work")); }
+  });
+  addEventListener("pagehide", () => show(false));
+  // Something new arrived while the page is open
+  document.addEventListener("notices", async () => {
+    if (!calm.matches) bell.querySelector(".icon").animate({ rotate: ["0deg", "14deg", "-11deg", "7deg", "-4deg", "0deg"], transformOrigin: ["50% 10%", "50% 10%"] }, { duration: 700, easing: "ease-in-out" });
+    if (!tray.hidden) return load();
+    const inbox = document.querySelector("#inbox");
+    if (!inbox || inbox.contains(document.activeElement) || inbox.querySelector(".sliding, [aria-busy=true]")) return;
+    try {
+      const r = await fetch(location.href), fresh = r.ok && new DOMParser().parseFromString(await r.text(), "text/html").querySelector("#inbox");
+      if (fresh) { document.querySelector("#inbox").replaceWith(fresh); pushable(fresh); }
+    } catch { /* the counter says it already */ }
+  });
+}
+
 /* Installed as an app: a notice without a connection, and an entry in the menu where the browser offers it */
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 addEventListener("beforeinstallprompt", (e) => {
@@ -981,7 +1036,7 @@ for (const li of $$("[data-widget], [data-kind]")) {
 }
 
 /* Rows that can be deleted are pushed aside with a finger: the action behind them grows with the gap. A long push does it at once. The button in the row does the same. */
-for (const li of $$("li:has(> [data-away])")) {
+function pushable(part) { for (const li of $$("li:has(> [data-away])", part)) {
   const form = li.querySelector("[data-away]"), under = Object.assign(document.createElement("button"), { type: "button", className: "behind", tabIndex: -1 }), label = document.createElement("span");
   under.setAttribute("aria-hidden", "true"); label.textContent = form.querySelector("button").title; under.append(label);
   li.classList.add("slide"); li.parentElement.classList.add("slides"); li.append(under);
@@ -1009,7 +1064,8 @@ for (const li of $$("li:has(> [data-away])")) {
     }, at);
     li.addEventListener("pointercancel", () => { stop.abort(); put(0); }, at);
   });
-}
+} }
+pushable(document);
 
 /* The faces of those who take part lie on top of each other and spread out under the mouse. On touch screens they stay side by side. */
 if (matchMedia("(hover: hover)").matches) for (const box of $$(".faces")) {

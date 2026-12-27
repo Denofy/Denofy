@@ -157,7 +157,7 @@ test("Members learn what came of their reports", async () => {
   const p = await newTopic(ben, "Reported twice");
   await anna.post(`/post/${p}/report`, { reason: "Rude" });
   const r = db.value("SELECT MAX(id) FROM reports");
-  assert.doesNotMatch((await anna.get("/notifications")).text, /Your reports/);
+  assert.doesNotMatch((await anna.get("/notifications")).text, /you reported|your report/);
   await mod.post(`/mod/report/${r}`, { note: "This is satire" });
   assert.match((await anna.get("/notifications")).text, /left the post online[\s\S]*This is satire/);
   assert.match((await anna.get("/")).text, /Notifications, 1 unread/);
@@ -166,7 +166,7 @@ test("Members learn what came of their reports", async () => {
   await anna.post(`/post/${p}/report`, { reason: "Look again" });
   await mod.post(`/topic/${db.value("SELECT topic_id FROM posts WHERE id = ?", p)}/moderate`, { action: "delete", reason: "Second look" });
   assert.match((await anna.get("/notifications")).text, /The post you reported was removed/);
-  assert.doesNotMatch((await ben.get("/notifications")).text, /Your reports/);
+  assert.doesNotMatch((await ben.get("/notifications")).text, /you reported|your report/);
 });
 
 test("Export, deletion and expiry cover messages and reports", async () => {

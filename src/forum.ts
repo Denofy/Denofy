@@ -157,8 +157,8 @@ export function newsToPush(a: Access, now = Date.now()): Row[] {
       WHERE m.user_id = ? AND x.id > m.last_read_id AND x.user_id <> m.user_id`, u.id) : []),
   ].sort((x, y) => y.created_at - x.created_at);
 }
-export const notices = (a: Access, limit = 60) =>
-  db.all(`SELECT n.*, t.title, u.username, u.avatar_at, ${VERSION} ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.hidden = 0 ORDER BY n.id DESC LIMIT ?`, limit);
+export const notices = (a: Access, limit = 60, show: "all" | "unread" | "mentions" = "all") =>
+  db.all(`SELECT n.*, t.title, p.html, u.username, u.avatar_at, ${VERSION} ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.hidden = 0${{ all: "", unread: " AND n.read_at IS NULL", mentions: " AND n.type = 'mention'" }[show]} ORDER BY n.id DESC LIMIT ?`, limit);
 
 export const unreadNoticesToMail = (a: Access, from: number, until: number) =>
   db.all(`SELECT n.type, n.post_id, t.title, u.username, ${VERSION} ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL AND n.mailed_at IS NULL AND n.created_at BETWEEN ? AND ? ORDER BY n.id`, from, until);

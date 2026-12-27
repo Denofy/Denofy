@@ -10,6 +10,7 @@ import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
 import { Limiter, HOUR, MIN, fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, editor, field, hue, icon, layout, pager, problem, select, tally, topicRows, userLink, when, teamTag } from "../views/layout.ts";
+import { inbox, isShow, latest } from "../views/inbox.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import { dropDraft } from "../drafts.ts";
@@ -94,33 +95,17 @@ get("/member/:id", (c) => {
 
 /* ---------- Notifications ---------- */
 
-const NOTICE: Record<string, (who: string, title: string) => Raw> = {
-  topic: (who, title) => html`${who} started <b>${title}</b>`, mention: (who, title) => html`${who} mentioned you in <b>${title}</b>`, reply: (who, title) => html`${who} replied in <b>${title}</b>`,
-  reaction: (who, title) => html`${who} reacted to your post in <b>${title}</b>`, solution: (who, title) => html`${who} marked your reply as the solution in <b>${title}</b>`,
-};
 /** Actions are stored in English, some with a detail after a colon. */
 export const logged = (action: string) => { const i = action.indexOf(": "); return i < 0 ? tr(action) : `${tr(action.slice(0, i))}: ${tr(action.slice(i + 2))}`; };
-/** Takes one line out of the list. With a finger, the line can also be pushed aside, see public/app.js. */
-const away = (action: string, what: string) => html`<form method="post" action="${action}" data-away="li"><button class="act" title="${tr("Remove")}" aria-label="${tr("Remove")}: ${what}">✕</button></form>`;
+/** Back to the part of the list somebody was looking at. */
+const inboxAt = (show: string) => isShow(show) && show !== "all" ? `/notifications?show=${show}` : "/notifications";
 get("/notifications", (c) => {
   c.need();
-  const list = F.notices(c.access);
-  const alerts = db.all("SELECT * FROM alerts WHERE user_id = ? AND hidden = 0 ORDER BY id DESC LIMIT 30", c.user!.id);
-  const activity = [...list.map((n) => ({ at: n.created_at as number, view: html`<li${!n.read_at && raw(' class="fresh"')}>${avatar({ id: n.actor_id, username: n.username, avatar_at: n.avatar_at })}
-      <p><a href="/notification/${n.id}">${n.version ? html`${n.username} published version ${n.version} of <b>${n.title}</b>` : NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p>${away(`/notification/${n.id}/remove`, n.title)}</li>` })),
-    ...alerts.map((a) => ({ at: a.created_at as number, view: html`<li${!a.read_at && raw(' class="fresh"')}><p><a href="/alert/${a.id}"><b>${a.text}</b></a><span>${when(a.created_at)}</span></p>${away(`/alert/${a.id}/remove`, a.text)}</li>` }))].sort((a, b) => b.at - a.at);
-  const decisions = db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", c.user!.id);
-  const waiting = db.all(`SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) AND ${c.access.topics} ORDER BY p.id DESC LIMIT 20`, c.user!.id);
-  const reports = db.all(`SELECT r.*, CASE WHEN ${c.access.topics} THEN t.title END title FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.user_id = ? AND r.outcome <> '' ORDER BY r.handled_at DESC LIMIT 10`, c.user!.id);
-  return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`<div class="head"><h1>Notifications</h1><div class="row"><a class="btn quiet" href="/account/notifications">Settings</a>
-    ${(list.some((n) => !n.read_at) || alerts.some((a) => !a.read_at) || decisions.some((d) => !d.read_at) || reports.some((r) => !r.seen_at)) && html`<form method="post" action="/notifications/read"><button class="btn quiet">Mark all as read</button></form>`}</div></div>
-    ${waiting.length > 0 && html`<h2>Waiting for a moderator</h2><ul class="people one panel">${waiting.map((w) => html`<li><p><a href="/post/${w.id}"><b>${w.title}</b></a><span>${Math.max(w.pending, w.topic_pending) === 2 ? tr("Hidden after several reports until a moderator has decided") : tr("Will appear once a moderator has approved it")}</span></p></li>`)}</ul>`}
-    ${decisions.length > 0 && html`<h2>From the moderators</h2><ul class="people one panel">${decisions.map((d) => html`<li${!d.read_at && raw(' class="fresh"')}><p><a href="/decision/${d.id}"><b>${M.what(d)}</b></a>${d.withdrawn_at && html` <span class="tag good">Withdrawn</span>`}${d.answered_at && html` <span class="tag">Answered</span>`}<span>${when(d.created_at)}: ${d.reason.slice(0, 120)}</span></p></li>`)}</ul>`}
-    ${reports.length > 0 && html`<h2>Your reports</h2><ul class="people one panel">${reports.map((r) => html`<li${!r.seen_at && raw(' class="fresh"')}><p><b>${r.outcome === "removed" ? tr("The post you reported was removed") : tr("We looked at your report and left the post online")}</b><span>${r.title && `${r.title}, `}${when(r.handled_at)}${r.note && html`: ${r.note}`}</span></p></li>`)}</ul>`}
-    ${decisions.length + reports.length > 0 && html`<h2>Activity</h2>`}
-    ${activity.length ? html`<ul class="people one panel">${activity.map((a) => a.view)}</ul>`
-    : html`<p class="empty panel">Nothing yet. Replies, mentions and reactions will show up here.</p>`}` }));
+  const show = c.q("show");
+  return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: inbox(c, isShow(show) ? show : "all") }));
 });
+/** For the window that opens at the bell. */
+get("/api/inbox", (c) => { c.need(); return c.json({ html: latest(c).s }); });
 get("/notification/:id", (c) => {
   const u = c.need();
   const n = db.get("SELECT * FROM notifications WHERE id = ? AND user_id = ?", c.id, u.id);
@@ -134,9 +119,16 @@ get("/alert/:id", (c) => {
   db.run("UPDATE alerts SET read_at = COALESCE(read_at, ?) WHERE id = ?", Date.now(), a.id);
   return c.redirect(a.link);
 });
-for (const [path, table] of [["notification", "notifications"], ["alert", "alerts"]]) post(`/${path}/:id/remove`, (c) => {
-  db.run(`DELETE FROM ${table} WHERE id = ? AND user_id = ?`, c.id, c.need().id);
-  return c.redirect("/notifications");
+post("/notification/:id/remove", async (c) => {
+  const u = c.need(), n = db.get("SELECT * FROM notifications WHERE id = ? AND user_id = ?", c.id, u.id);
+  // Reactions to one post are one entry
+  if (n?.type === "reaction") db.run("DELETE FROM notifications WHERE user_id = ? AND type = 'reaction' AND post_id = ?", u.id, n.post_id);
+  else if (n) db.run("DELETE FROM notifications WHERE id = ?", n.id);
+  return c.redirect(inboxAt((await c.form()).str("show")));
+});
+post("/alert/:id/remove", async (c) => {
+  db.run("DELETE FROM alerts WHERE id = ? AND user_id = ?", c.id, c.need().id);
+  return c.redirect(inboxAt((await c.form()).str("show")));
 });
 /** The newest thing nobody has looked at, for a message from the browser. */
 get("/api/news", (c) => {
@@ -145,11 +137,11 @@ get("/api/news", (c) => {
   const title = !x ? tr("Something new on the forum") : x.source === "notice" ? lineOf(x) : x.source === "decision" ? M.what(x) : x.source === "message" ? tr`${x.username} sent you a message: ${x.title}` : x.title;
   return c.json({ title, url: x ? `/${x.source === "message" ? "messages" : x.source === "notice" ? "notification" : x.source}/${x.id}` : "/notifications", body: more.length ? tr`and ${more.length} more` : "" });
 });
-post("/notifications/read", (c) => {
+post("/notifications/read", async (c) => {
   const u = c.need();
   for (const table of ["notifications", "decisions", "alerts"]) db.run(`UPDATE ${table} SET read_at = ? WHERE user_id = ? AND read_at IS NULL${table === "decisions" ? "" : " AND hidden = 0"}`, Date.now(), u.id);
   db.run("UPDATE reports SET seen_at = ? WHERE user_id = ? AND outcome <> '' AND seen_at IS NULL", Date.now(), u.id);
-  return c.redirect("/notifications");
+  return c.redirect(inboxAt((await c.form()).str("show")));
 });
 
 /* ---------- Private messages ---------- */
