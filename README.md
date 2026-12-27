@@ -6,6 +6,8 @@
 
 **The forum software for communities that want to keep what they know.**
 
+**Beta:** for trying out, not yet for a forum you depend on. [Where it stands](#where-it-stands)
+
 Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no framework, no build step.
 
 [![Tests](https://github.com/Soup-97/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Soup-97/Denofy/actions/workflows/test.yml)
@@ -27,7 +29,9 @@ Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no fram
 - **It is fair.** Whoever is moderated sees why, and can object. Even while banned.
 - **It works for everyone.** On a phone, with a keyboard, with a screen reader, and without JavaScript.
 
-> **Where it stands:** version 0.9, for trying out. Everything described here is built and covered by automated tests, but no real community has used it yet, nobody independent has reviewed its security, and neither the installer nor the Docker image has been tried on a public server. [What's missing](#whats-missing)
+## Where it stands
+
+**Denofy is in beta.** This is version 0.10. Everything described here is built and covered by automated tests, but no real community has used it yet, nobody independent has reviewed its security, and neither the installer nor the Docker image has been tried on a public server. [What's missing](#whats-missing)
 
 ## A look around
 
