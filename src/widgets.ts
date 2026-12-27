@@ -17,10 +17,10 @@ export const widget = (x: Record<string, any>): Widget => ({
   pages: (Object.keys(PAGES) as PageKind[]).filter((k) => words(x.pages).includes(k)), groups: words(x.groups).map(Number).filter((n) => Number.isInteger(n) && n > 0), on: x.on !== false,
   values: Object.fromEntries(Object.entries(x.values ?? {}).map(([k, v]) => [k, String(v)])),
 });
-/** All widgets in their order. Until somebody changes them, they are the parts that older versions had beside the forums. */
+/** All widgets in their order. Until somebody changes them, they are the parts that older versions had beside the forums, and similar topics below a topic. */
 export function all(): Widget[] {
   const s = settings();
-  if (!s.widgets) return s.homeSide.split(",").filter(Boolean).map((type, i) => widget({ id: i + 1, type, pages: ["home"] }));
+  if (!s.widgets) return [...s.homeSide.split(",").filter(Boolean).map((type) => ({ type, pages: ["home"] })), { type: "similar", place: "below", pages: ["topics"] }].map((w, i) => widget({ id: i + 1, ...w }));
   try { return (JSON.parse(s.widgets) as Record<string, any>[]).map(widget); } catch { return []; }
 }
 const store = (list: Widget[]) => saveSettings({ widgets: JSON.stringify(list) });

@@ -59,7 +59,7 @@ test("A forum from before keeps what stood beside the forums", async () => {
   const page = await side(guest);
   assert.ok(page.indexOf("New members") > 0 && page.indexOf("New members") < page.indexOf("Our community")); assert.doesNotMatch(page, /Latest posts/);
   await admin.post("/admin/widgets/1/move", { to: "down" });
-  assert.deepEqual(W.all().map((w) => w.type), ["community", "newest"]);
+  assert.deepEqual(W.all().map((w) => w.type), ["community", "newest", "similar"]);
   assert.doesNotMatch((await guest.get(url("topic", topic, "Shelf"))).text, /Our community/);
 });
 
@@ -69,7 +69,7 @@ test("Only those who look after the design may change widgets", async () => {
     for (const path of ["", "/new?type=text", "/1"]) assert.notEqual((await b.get(`/admin/widgets${path}`)).status, 200);
     for (const path of ["/new", "/1", "/1/move", "/1/switch", "/1/delete"]) await b.post(`/admin/widgets${path}`, { type: "text", page: "home", on: "on", to: "down" });
   }
-  assert.deepEqual([W.all().length, W.all().map((w) => w.type)], [count, ["community", "newest"]]);
+  assert.deepEqual([W.all().length, W.all().map((w) => w.type)], [count, ["community", "newest", "similar"]]);
   assert.equal((await admin.get("/admin/widgets/99")).status, 404);
   assert.equal((await admin.get("/admin/widgets/new?type=constructor")).status, 404);
 });
@@ -185,4 +185,27 @@ test("Extensions bring kinds of their own, and one that fails does no harm", asy
   assert.doesNotMatch(await side(anna), /Plant/); assert.match(await side(anna), /Still here/);
   assert.match((await admin.get("/admin/widgets")).text, /Its extension is off/); assert.equal((await admin.get(`/admin/widgets/${id}`)).status, 200);
   assert.equal(await E.setEnabled("garden", true), ""); assert.match(await side(anna), /Ivy/);
+});
+
+test("Below a topic stand similar ones, only those this visitor may and wants to see", async () => {
+  saveSettings({ widgets: "" }); // as in a forum where nobody has changed them
+  const make = (forum: number, title: string, who = "Boss") => F.createTopic(forum, uid(who), title, "Text");
+  const read = make(open, "Kettle leaks from the bottom"), solved = make(open, "Leaking kettle, what now?"), other = make(open, "From the attic"), gone = make(open, "Kettle, removed");
+  make(secret, "Kettle for the team only"); make(open, "Kettle by Anna", "Anna");
+  const reply = F.createReply(db.get("SELECT * FROM topics WHERE id = ?", solved)!, uid("Anna"), "New seal");
+  db.run("UPDATE topics SET solution_id = ? WHERE id = ?", reply, solved);
+  const at = url("topic", read, "Kettle leaks from the bottom"), page = await below(guest, at);
+  assert.match(page, /<h2>Similar topics<\/h2>/); assert.match(page, /Leaking kettle[\s\S]*?Solved<\/span>[\s\S]*?1 reply/); assert.match(page, /Kettle by Anna/);
+  assert.doesNotMatch(page, /Kettle leaks from|From the attic|team only/);
+  assert.match(await below(admin, at), /team only/);
+  // What changes afterwards counts at once, although the choice is kept for a while
+  db.run("UPDATE topics SET deleted_at = 1 WHERE id = ?", gone);
+  db.run("INSERT INTO watches (user_id, kind, ref, level) VALUES (?, 'member', ?, -1)", uid("Boss"), uid("Anna"));
+  assert.match(page, /Kettle, removed/); assert.doesNotMatch(await below(guest, at), /Kettle, removed/);
+  assert.doesNotMatch(await below(admin, at), /Kettle by Anna/); assert.match(await below(guest, at), /Kettle by Anna/);
+  db.run("DELETE FROM watches");
+  assert.equal(await below(guest, url("topic", other, "From the attic")), "");
+  // Only topics can have it
+  assert.doesNotMatch((await admin.get("/admin/widgets/new?type=similar")).text, /name="page" value="(home|forums)"/);
+  assert.equal((await admin.post("/admin/widgets/new", { type: "similar", page: "home", on: "on" })).status, 422);
 });

@@ -533,15 +533,36 @@ export function search(a: Access, f: Find, limit: number, offset: number): { tot
 }
 
 /** Topics about the same thing, judged by the words of a title. */
-export function similar(a: Access, title: string): Row[] {
+export function similar(a: Access, title: string, limit = 5, not = 0): Row[] {
   const terms = [...new Set(S.wordsOf(title).filter((w) => w.length > 2))].filter((w) => !COMMON.has(w)).slice(0, 10);
   if (!terms.length) return [];
   const words = S.sqlFor({ any: true, titles: true, not: [], all: terms.map((t) => ({ words: [t], start: true })) });
   return db.all(
-    `SELECT t.id, t.title, t.solution_id, t.reply_count FROM post_search s JOIN topics t ON t.first_post_id = s.post_id
-     WHERE ${words.where} AND ${visibleTopics(a)} ORDER BY ${words.score} DESC, t.id DESC LIMIT 5`, ...words.whereValues, ...words.scoreValues);
+    `SELECT * FROM (SELECT t.id, t.title, t.solution_id, t.reply_count, ${words.score} score FROM post_search s JOIN posts p ON p.id = s.post_id JOIN topics t ON t.id = p.topic_id AND t.first_post_id = p.id
+     WHERE ${words.where} AND ${visibleTopics(a)} AND t.id <> ? ORDER BY s.post_id DESC LIMIT ${ENOUGH}) x ORDER BY score DESC, id DESC LIMIT ?`, ...words.scoreValues, ...words.whereValues, not, limit);
 }
-const COMMON = new Set("the and for with from this that what which when where how why who are was were has have had does did can could should would not but you your about into after any anyone help need please question problem".split(" "));
+/** Words that say nothing about the subject, without accents. */
+const COMMON = new Set(("the and for with from this that what which when where how why who are was were has have had does did can could should would not but you your about into after any anyone help need please question problem "
+  + "der die das den dem des ein eine einen einem einer eines und oder aber mit ohne fur von vom zum zur bei beim auf aus nach uber unter ist sind war wird werden hat habe haben kann konnen soll muss nicht kein keine wie was wer wann warum wieso welche welcher welches ich mein meine man sich auch noch nur wenn dass als hilfe frage problem bitte").split(" "));
+
+const FITTING = 30, KEPT = 2000, fitting = new Map<string, { title: string; until: number; ids: number[] }>();
+/**
+ * Topics that fit one somebody is reading. Which ones fit is kept for ten minutes, because every call of a topic asks for it.
+ * Whether this visitor may and wants to see them is asked every time.
+ */
+export function similarTo(a: Access, topic: Row, count: number): Row[] {
+  const key = `${topic.id} ${a.topics}`, now = Date.now();
+  let known = fitting.get(key);
+  if (!known || known.title !== topic.title || known.until < now) {
+    known = { title: topic.title, until: now + 10 * 60_000, ids: similar(a, topic.title, FITTING, topic.id).map((t) => Number(t.id)) };
+    fitting.delete(key); fitting.set(key, known);
+    if (fitting.size > KEPT) fitting.delete(fitting.keys().next().value!);
+  }
+  if (!known.ids.length) return [];
+  const may = new Set(db.all(`SELECT t.id FROM topics t WHERE t.id IN ${idList(known.ids)} AND ${wantedTopics(a)}`).map((t) => Number(t.id)));
+  const ids = known.ids.filter((id) => may.has(id)).slice(0, count);
+  return ids.length ? topicList(a, `t.id IN ${idList(ids)}`, "t.id", count).sort((x, y) => ids.indexOf(Number(x.id)) - ids.indexOf(Number(y.id))) : [];
+}
 
 /* ---------- Private messages ---------- */
 

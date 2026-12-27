@@ -3,6 +3,7 @@ import { logError } from "./errors.ts";
 import { raw, type Raw } from "./html.ts";
 import type { Ctx } from "./http.ts";
 import type { Row } from "./db.ts";
+import type { PageKind, Place } from "./widgets.ts";
 
 /** Events after saving. */
 export interface Events {
@@ -34,8 +35,12 @@ export interface Setting {
 /** A kind of widget. The forum draws the box and the heading around what `show` returns. */
 export interface WidgetType {
   label: string; description?: string; settings: Setting[];
-  /** Nothing to show = the widget stays hidden. `others` are the kinds of all widgets on the page. */
-  show: (c: Ctx, option: (name: string) => string, others: string[]) => Raw | undefined | false | "";
+  /** Nothing to show = the widget stays hidden. `others` are the kinds of all widgets on the page, `topic` is the one somebody is reading. */
+  show: (c: Ctx, option: (name: string) => string, others: string[], topic?: Row) => Raw | undefined | false | "";
+  /** The only pages it has something to show on, if it isn't all of them. */
+  pages?: PageKind[];
+  /** Where a new one stands, if it isn't beside the content. */
+  place?: Place;
   /** Where “Show all” leads. */
   more?: string;
   /** The usual heading, if it isn't the label. */

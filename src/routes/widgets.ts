@@ -14,6 +14,8 @@ import { settingInput } from "./extensions.ts";
 
 const nameOf = (w: W.Widget, t?: WidgetType) => w.title || (t ? headingOf(t, w.values) || tr(t.label) : w.type);
 
+const pagesOf = (t: WidgetType) => Object.entries(W.PAGES).filter(([k]) => !t.pages || t.pages.includes(k as W.PageKind));
+
 const listPage = (c: Ctx, error = "") => {
   const known = types(), all = W.all(), groups = new Map(db.all("SELECT id, name FROM groups").map((g) => [Number(g.id), tr(g.name)]));
   const rows = (place: W.Place) => {
@@ -36,7 +38,7 @@ function formPage(c: Ctx, w: W.Widget, t: WidgetType | undefined, error = ""): R
     ${!t ? html`<p class="note">This widget comes from an extension that is off. It appears again once the extension is on.</p>` : html`<form method="post" action="${at}" class="panel form"><input type="hidden" name="type" value="${w.type}">
       ${field({ label: tr("Heading (optional)"), name: "title", value: w.title, hint: usual ? tr`Empty means: ${usual}` : undefined, attrs: 'maxlength="80"' })}${t.settings.map((s) => settingInput(c, s, option!(s.name)))}
       ${select(tr("Place"), "place", trPairs(Object.entries(W.PLACES)), w.place)}<p class="hint">On small screens, and beside articles and downloads, everything stands below the content.</p>
-      <fieldset class="pick"><legend>Pages</legend>${Object.entries(W.PAGES).map(([k, label]) => html`<label><input type="checkbox" name="page" value="${k}"${w.pages.includes(k as W.PageKind) && raw(" checked")}> ${tr(label)}</label>`)}</fieldset>
+      <fieldset class="pick"><legend>Pages</legend>${pagesOf(t).map(([k, label]) => html`<label><input type="checkbox" name="page" value="${k}"${w.pages.includes(k as W.PageKind) && raw(" checked")}> ${tr(label)}</label>`)}</fieldset>
       <fieldset class="pick"><legend>Only for these groups. Without a choice, everyone can see it</legend>${db.all("SELECT id, name FROM groups ORDER BY id").map((g) => html`<label><input type="checkbox" name="group" value="${g.id}"${w.groups.includes(Number(g.id)) && raw(" checked")}> ${tr(g.name)}</label>`)}</fieldset>
       <label class="check"><input type="checkbox" name="on"${w.on && raw(" checked")}> Show this widget</label><button class="btn">Save widget</button></form>`}
     ${!!w.id && html`<form method="post" action="${at}/delete" data-confirm="Delete “${nameOf(w, t)}”?"><button class="btn danger">Delete widget</button></form>`}`);
@@ -44,13 +46,13 @@ function formPage(c: Ctx, w: W.Widget, t: WidgetType | undefined, error = ""): R
 const fresh = (type: string): [W.Widget, WidgetType] => {
   const t = types().get(type);
   if (!t) throw notFound();
-  return [W.widget({ type, pages: ["home"] }), t];
+  return [W.widget({ type, pages: t.pages ?? ["home"], place: t.place }), t];
 };
 const widgetOr404 = (c: Ctx) => { c.needAdmin(); const w = W.byId(c.id); if (!w) throw notFound(); return w; };
 async function save(c: Ctx, old?: W.Widget) {
   const me = c.needAdmin(), f = await c.form(), [start, t] = fresh(old?.type ?? f.str("type")), known = new Set(db.all("SELECT id FROM groups").map((g) => Number(g.id)));
   const given = Object.fromEntries(t.settings.map((s) => [s.name, s.type === "yesno" || f.has(`s-${s.name}`) ? f.text(`s-${s.name}`) : s.value ?? ""]));
-  const w = W.widget({ ...start, id: old?.id, title: f.str("title", 80), place: f.str("place"), pages: f.all("page"), groups: f.ints("group").filter((g) => known.has(g)), on: f.has("on"), values: given });
+  const w = W.widget({ ...start, id: old?.id, title: f.str("title", 80), place: f.str("place"), pages: f.all("page").filter((p) => pagesOf(t).some(([k]) => k === p)), groups: f.ints("group").filter((g) => known.has(g)), on: f.has("on"), values: given });
   try { w.values = Object.fromEntries(t.settings.map((s) => [s.name, cleanSetting(s, given[s.name])])); }
   catch (e) { if (e instanceof HttpError) return c.html(formPage(c, w, t, e.message), 422); throw e; }
   const error = t.problem?.(optionOf(t, w.values)) || (!w.pages.length ? "Choose at least one page." : !old && W.all().length >= W.MAX_WIDGETS ? "These are too many widgets." : "");
