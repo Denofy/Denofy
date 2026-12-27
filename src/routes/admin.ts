@@ -23,6 +23,7 @@ import { hasMore, mayChangeMember, mustMayChange, mustMayGive } from "../admin-r
 import { chosenValue } from "../views/rights.ts";
 import { adder, adminPage, saveBar } from "../views/admin.ts";
 import { asset } from "../style.ts";
+import { mailState } from "./mail.ts";
 import { ownSign, saveSign } from "./own-sign.ts";
 import { TEAM_SIGNS } from "../icons.ts";
 
@@ -73,9 +74,9 @@ get("/admin/settings", (c) => {
       <div class="field"><label for="f-blockedAgents">Refuse more programs</label><textarea id="f-blockedAgents" name="blockedAgents" rows="3" maxlength="2000" aria-describedby="h-blockedAgents">${"\n"}${s.blockedAgents}</textarea>
         <small id="h-blockedAgents">Part of the name they send (User-Agent), one per line, at least four characters.</small></div>
       </section>${saveBar(tr("Save settings"))}</form>
-    <section class="panel form" id="mail"><h2>Email</h2>${mailEnabled ? html`<p>${config.smtpUrl ? html`Sent through <b>${new URL(config.smtpUrl).hostname}</b> from ${config.mailFrom}.` : html`Development mode: mails are written to <code>${config.mailDir}</code> and not sent.`}
-      ${fmt(db.value("SELECT COUNT(*) FROM mail_queue"))} waiting.</p><form method="post" action="/admin/test-mail"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>`
-      : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email. Set <code>SMTP_URL</code>, <code>MAIL_FROM</code> and <code>BASE_URL</code> and restart the server.</p>`}</section>`));
+    <section class="panel form" id="mail"><h2>Email</h2>${mailEnabled ? html`${mailState()}
+      <div class="row"><form method="post" action="/admin/test-mail"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>${c.access.isAdmin && html`<a class="btn quiet" href="/admin/mail">Change the mail server</a>`}</div>`
+      : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email.</p>${c.access.isAdmin ? html`<p><a class="btn" href="/admin/mail">Set up email</a></p>` : html`<p class="hint">A full administrator can do that.</p>`}`}</section>`));
 });
 post("/admin", async (c) => {
   const me = c.needAdmin();

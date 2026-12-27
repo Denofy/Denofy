@@ -33,6 +33,7 @@ export const MENU: MenuGroup[] = [
   { area: "general", label: "General", icon: "gear", pages: [
     { href: "/admin", label: "Overview", silent: true },
     { href: "/admin/settings", label: "Settings", also: ["/admin/test-mail"] },
+    { href: "/admin/mail", label: "Email", area: FULL },
     { href: "/admin/start", label: "First steps", silent: true },
     { href: "/admin/stats", label: "Statistics", silent: true },
   ] },

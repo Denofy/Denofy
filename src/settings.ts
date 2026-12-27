@@ -1,3 +1,5 @@
+import { isIPv6 } from "node:net";
+import { useMail } from "./config.ts";
 import { db, type Row } from "./db.ts";
 
 export const ACCENTS: Record<string, string> = { green: "Green", blue: "Ink blue", red: "Wine red", slate: "Slate", violet: "Violet", orange: "Burnt orange" };
@@ -126,6 +128,13 @@ const defaults = {
   updateError: "",
   /** Administrators have been told about this version. */
   updateTold: "",
+  /** The mail server from the administration. Without a host, SMTP_URL and MAIL_FROM count. smtpTls: "start" = STARTTLS, "full" = encrypted from the start. */
+  smtpHost: "",
+  smtpPort: "",
+  smtpTls: "start",
+  smtpUser: "",
+  smtpSecret: "",
+  mailFrom: "",
   maintenance: "0",
   maintenanceText: "",
   extensions: "[]",
@@ -146,4 +155,15 @@ export function saveSettings(values: Partial<Settings> | Record<string, string>)
       db.run("INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", k, v!);
     }
   });
+  if (Object.keys(values).some((k) => MAIL.test(k))) useMail(mailServer(settings()));
 }
+
+const MAIL = /^(smtp|mailFrom$)/;
+/** The mail server from the administration, as an address like SMTP_URL. */
+export function mailServer(s: Pick<Settings, "smtpHost" | "smtpPort" | "smtpTls" | "smtpUser" | "smtpSecret" | "mailFrom">): { url: string; from: string } | undefined {
+  if (!s.smtpHost || !s.mailFrom) return;
+  const full = s.smtpTls === "full", login = s.smtpUser ? `${encodeURIComponent(s.smtpUser)}:${encodeURIComponent(s.smtpSecret)}@` : "";
+  const url = `${full ? "smtps" : "smtp"}://${login}${isIPv6(s.smtpHost) ? `[${s.smtpHost}]` : s.smtpHost}:${s.smtpPort || (full ? 465 : 587)}`;
+  return URL.canParse(url) ? { url, from: s.mailFrom } : undefined;
+}
+useMail(mailServer(settings()));

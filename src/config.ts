@@ -59,10 +59,20 @@ config.oldDb ||= join(config.dataDir, "forum.db");
 config.filesDir ||= join(config.dataDir, "files");
 config.siteUrl = config.baseUrl.replace(/\/+$/, "") || `http://localhost:${config.port}`;
 
-/** Without a mail server the forum works as before, just without email features. */
-export const mailEnabled = !!(config.smtpUrl || config.mailDir);
 if (config.smtpUrl) {
   if (!/^smtps?:$/.test(new URL(config.smtpUrl).protocol)) throw new Error("SMTP_URL must start with smtp:// or smtps://.");
   if (!config.baseUrl || !env.MAIL_FROM) throw new Error("SMTP_URL also needs BASE_URL (for links in emails) and MAIL_FROM (the sender address).");
 }
 if (!/^[^\s<>@]+@[^\s<>@]+$/.test(config.mailFrom)) throw new Error("MAIL_FROM must be a plain address such as forum@example.org.");
+
+/** What the server was started with. The administration can have a mail server of its own, see mailServer in settings.ts. */
+export const serverMail = { url: config.smtpUrl, from: config.mailFrom };
+/** MAIL_DIR alone is for development. Then nothing is sent, not even with a copy of a real forum that has a mail server in its settings. */
+export const mailToFolder = !!config.mailDir && !config.smtpUrl;
+/** Without a mail server the forum works as before, just without email features. */
+export let mailEnabled = !!(config.smtpUrl || config.mailDir);
+export function useMail(own?: { url: string; from: string }) {
+  const m = !mailToFolder && own || serverMail;
+  config.smtpUrl = m.url; config.mailFrom = m.from;
+  mailEnabled = !!(m.url || config.mailDir);
+}

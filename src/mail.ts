@@ -26,14 +26,14 @@ export const reachable = (u: string) => `${u}.mail_refused < ${REFUSALS}`;
 /** For every change of the address: the new one starts afresh. */
 export const FRESH = "mail_refused = 0, mail_refused_at = NULL, mail_answer = ''";
 
-export function format(m: Mail): string {
+export function format(m: Mail, from = config.mailFrom): string {
   const clean = (s: string) => s.replace(/[\r\n]+/g, " ");
   return [
-    `From: ${word(clean(settings().name), /[^\w -]/)} <${config.mailFrom}>`,
+    `From: ${word(clean(settings().name), /[^\w -]/)} <${from}>`,
     `To: <${clean(m.to)}>`,
     `Subject: ${word(clean(m.subject))}`,
     `Date: ${new Date().toUTCString().replace("GMT", "+0000")}`,
-    `Message-ID: <${randomUUID()}@${config.mailFrom.split("@")[1]}>`,
+    `Message-ID: <${randomUUID()}@${from.split("@")[1]}>`,
     "Auto-Submitted: auto-generated",
     ...(m.unsubscribe ? [`List-Unsubscribe: <${m.unsubscribe}>`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click"] : []),
     "MIME-Version: 1.0",
@@ -44,9 +44,10 @@ export function format(m: Mail): string {
   ].join("\r\n");
 }
 
-export async function deliver(m: Mail): Promise<void> {
-  const message = format(m);
-  if (config.smtpUrl) return smtpSend(new URL(config.smtpUrl), config.mailFrom, m.to, message);
+/** `via`: a mail server to try out, instead of the one in use. */
+export async function deliver(m: Mail, via = { url: config.smtpUrl, from: config.mailFrom }): Promise<void> {
+  const message = format(m, via.from);
+  if (via.url) return smtpSend(new URL(via.url), via.from, m.to, message);
   if (!config.mailDir) throw new SmtpError("Email is not set up.", true);
   mkdirSync(config.mailDir, { recursive: true });
   writeFileSync(join(config.mailDir, `${Date.now()}-${randomUUID().slice(0, 8)}.eml`), message);
@@ -99,9 +100,9 @@ export async function flush(now = () => Date.now()): Promise<void> {
 }
 
 export function startMailer(everyRound: () => void) {
-  if (!mailEnabled) return;
   started = true;
   const round = () => {
+    if (!mailEnabled) return; // can be set up in the administration at any time
     try { everyRound(); } catch (e) { logError("Mailer", e); }
     void flush().catch((e) => logError("Mailer", e));
   };
