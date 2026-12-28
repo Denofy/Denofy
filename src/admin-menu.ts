@@ -77,6 +77,7 @@ export const MENU: MenuGroup[] = [
   { area: FULL, label: "Technology", icon: "wrench", pages: [
     { href: "/admin/pictures", label: "Pictures" },
     { href: "/admin/logins", label: "Logins" },
+    { href: "/admin/services", label: "Analytics and ads" },
     { href: "/admin/webhooks", label: "Webhooks" },
     { href: "/admin/extensions", label: "Extensions" },
     { href: "/admin/log", label: "Logs", silent: true },

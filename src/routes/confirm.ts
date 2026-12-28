@@ -4,23 +4,28 @@ import { Form, get, onUnconfirmed, post, safePath, type Ctx, type Res } from "..
 import { html, type Raw } from "../html.ts";
 import { tr } from "../i18n.ts";
 import { passkeysOf } from "../passkeys.ts";
-import { layout, problem } from "../views/layout.ts";
+import { keyCard, keyField } from "../views/key-card.ts";
+import { avatar, layout } from "../views/layout.ts";
 import { passkeyButton } from "./connect.ts";
-import { reauth, reauthFields } from "./reauth.ts";
+import { reauth } from "./reauth.ts";
 
 /** A form that was sent when the time had run out. It goes along and is sent again afterwards. */
 interface Waiting { to: string; body: string }
 const LIMIT = 400_000;
 
 function page(c: Ctx, next: string, waiting?: Waiting, error = "", lost = false): Raw {
-  const u = c.user!, keep = waiting && html`<input type="hidden" name="to" value="${waiting.to}"><input type="hidden" name="body" value="${waiting.body}">`;
-  return layout(c, { title: tr("Confirm that it's you"), narrow: true, body: html`<h1 class="gap">Confirm that it's you</h1>${problem(error)}
-    <p>The administration asks again, so that nobody else can use it from a browser you left open. It stays open as long as you work in it, and closes after an hour without activity.</p>
-    ${waiting && !u.no_password ? html`<p class="note">What you just sent isn't lost. You can save it in the next step.</p>` : (waiting || lost) && html`<p class="note bad">What you just sent wasn't saved. Please send it again afterwards.</p>`}
+  const u = c.user!, keep = waiting && html`<input type="hidden" name="to" value="${waiting.to}"><input type="hidden" name="body" value="${waiting.body}">`, to = html`<input type="hidden" name="next" value="${next}">`;
+  const card = { sign: "shield", title: html`<h1>Confirm that it's you</h1>`, error, quick: true,
+    more: waiting && !u.no_password ? html`<p class="note">What you just sent isn't lost. You can save it in the next step.</p>` : (waiting || lost) && html`<p class="note bad">What you just sent wasn't saved. Please send it again afterwards.</p>` } as const;
+  const who = html`<p class="key-who">${avatar(u as any, "s")}<b>${u.username}</b></p>`;
+  return layout(c, { title: tr("Confirm that it's you"), narrow: true, tight: true, body: html`
     ${u.no_password
-      ? html`<form method="post" action="/admin/confirm/again" class="panel form"><input type="hidden" name="next" value="${next}"><p>You have no password here. Log in again the way you always do, then the administration opens.</p><button class="btn">Log out and in again</button></form>`
-      : html`<form method="post" action="/admin/confirm" class="panel form"><input type="hidden" name="next" value="${next}">${keep}${reauthFields(u, "f")}<button class="btn">Continue</button></form>`}
+      ? keyCard({ ...card, action: "/admin/confirm/again", lead: html`${who}<p>You have no password here. Log in again the way you always do, then the administration opens.</p>`, done: tr("One moment, please."), rest: to, button: html`Log out and in again` })
+      : keyCard({ ...card, action: "/admin/confirm", lead: html`${who}<p>The administration asks again, so that nobody else can use it from a browser you left open.</p>`, done: tr("Welcome back"),
+        fields: html`${to}${keep}${keyField({ label: tr("Your current password"), name: "current", type: "password", attrs: 'required autofocus autocomplete="current-password"' })}
+          ${u.totp_at && keyField({ label: tr("Code from your authenticator app"), name: "code", hint: tr("A recovery code works too."), attrs: 'required autocomplete="one-time-code"' })}`, button: html`Continue` })}
     ${passkeysOf(u.id).length > 0 && !waiting && passkeyButton(next)}
+    <p class="hint">It stays open as long as you work in it, and closes after an hour without activity.</p>
     <p><a href="/">Back to the forum</a></p>` });
 }
 const target = (s: string) => { const to = safePath(s); return to === "/" || to.startsWith("/admin/confirm") ? "/admin" : to; };
@@ -44,7 +49,7 @@ post("/admin/confirm", async (c) => {
   if (error) return c.html(page(c, next, waiting, error), 422);
   confirmAdmin(c.cookie("sid"));
   if (!waiting) return c.redirect(next);
-  return c.html(layout(c, { title: tr("Thank you"), narrow: true, body: html`<h1 class="gap">Thank you</h1><p>One more click, and what you sent before is on its way.</p>
+  return c.html(layout(c, { title: tr("Thank you"), narrow: true, tight: true, body: html`<h1>Thank you</h1><p>One more click, and what you sent before is on its way.</p>
     <form method="post" action="${waiting.to}" class="panel form">${[...new URLSearchParams(waiting.body)].map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}
     <div class="row"><button class="btn">Send it now</button><a class="btn quiet" href="/admin">Discard it</a></div></form>` }));
 });

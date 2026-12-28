@@ -52,7 +52,9 @@ test("The administration asks for the password, and what was sent isn't lost", a
   await b.post("/login", { name: "Boss", password: PW });
   const r = await b.get("/admin/groups?x=1");
   assert.deepEqual([r.status, r.location], [303, `/admin/confirm?next=${encodeURIComponent("/admin/groups?x=1")}`]);
-  assert.match((await b.get(r.location)).text, /name="current"/);
+  assert.match((await b.get(r.location)).text, /data-keycard="shield"[\s\S]*name="current"/);
+  const card = await b.post("/admin/confirm", { next: "/admin/groups", current: "wrong password" }, { "x-card": "1" });
+  assert.equal(card.status, 422); assert.match(card.text, /class="key-note"><p class="note bad" role="alert">The current password is wrong/);
   assert.equal((await b.post("/admin/confirm", { next: "/admin/groups", current: "wrong password" })).status, 422);
   assert.equal((await b.get("/admin")).status, 303, "still closed");
   // A form that came too late

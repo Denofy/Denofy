@@ -23,12 +23,6 @@ post("/look", async (c) => {
   }
   return c.redirect(safePath(f.str("back", 1000)));
 });
-/** The notice about cookies was read. There is nothing to choose, because all of them are necessary. */
-post("/cookies", async (c) => {
-  const back = safePath((await c.form()).str("back", 1000));
-  c.setCookie("cookies", "1", 365 * 86400);
-  return c.redirect(back);
-});
 post("/language", async (c) => {
   const f = await c.form(), code = f.str("language", 10);
   if (languages.has(code)) {

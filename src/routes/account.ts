@@ -3,6 +3,7 @@ import { get, post, forbidden, notFound, safePath, type Ctx } from "../http.ts";
 import { checkSignup, checkText, REFUSED } from "../rules.ts";
 import { MAX_SIGNATURE, signatureProblem, signaturesOn } from "../signature.ts";
 import * as Check from "../signup-check.ts";
+import * as Services from "../services.ts";
 import { knownSpammer } from "../spamcheck.ts";
 import { html, raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
@@ -113,7 +114,7 @@ post("/register", async (c) => {
   if (settings().registration !== "1" && !(i && settings().registration === "invite")) throw forbidden(CLOSED());
   const v = { username: f.str("username", 60), email: f.str("email"), news: f.has("news") };
   if (f.str("website")) return c.html(registerPage(c, v, "That didn't work. Try again.", i), 422);
-  if (!Check.checkNow() && !(await Check.passes(f.str("answer"), { calc: "", google: "" })).ok) return c.html(registerPage(c, v, "The answer to the question isn't right.", i), 422);
+  if (!Check.checkNow() && !(await Check.passes(f.str("answer"), { calc: "", box: "" })).ok) return c.html(registerPage(c, v, "The answer to the question isn't right.", i), 422);
   const open = tooYoung(f) || notAgreed(f);
   if (open) return c.html(registerPage(c, v, open, i), 422);
   if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour.", i), 429);
@@ -121,8 +122,8 @@ post("/register", async (c) => {
   if (refused) return c.html(registerPage(c, v, refused, i), 422);
   const invalid = checkAccount(v.username, v.email) || checkPassword(f.secret("password"), v);
   if (invalid) return c.html(registerPage(c, v, invalid, i), 422);
-  // Last of all, because an answer from Google only counts once
-  const proof = await Check.passes(f.str("answer"), { calc: f.str("calc"), google: f.str("g-recaptcha-response", 5000) });
+  // Last of all, because an answer from Google or Cloudflare only counts once
+  const proof = await Check.passes(f.str("answer"), { calc: f.str("calc"), box: f.str("g-recaptcha-response", 5000) || f.str("cf-turnstile-response", 5000) });
   if (!proof.ok) return c.html(registerPage(c, v, f.str("answer") ? "The answer to the question isn't right." : "We couldn't tell that you're not a program. Try again, or answer the question.", i), 422);
   const suspect = await knownSpammer(c.ip, v.email);
   if (suspect && settings().spamDb === "refuse") { signups.hit(c.net); return c.html(registerPage(c, v, "Your address or connection is listed in a spam database. If you think this is a mistake, use the contact form.", i), 422); }
@@ -140,6 +141,7 @@ post("/register", async (c) => {
   confirmAge(id);
   if (toAgree().length) agree(id);
   emit("user.registered", { userId: id });
+  if (Services.active().some((x) => x === "ga" || x === "ads")) c.setCookie("joined", "1", 3600); // counted once, if they agreed
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
   const text = G.waitingAt(c.cookie("text"));
   signIn(c, id);

@@ -40,7 +40,7 @@ const PARTS: Record<string, [string, (c: Ctx, s: Values) => Raw]> = {
   forum: ["The forum", (c, s) => html`${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
       ${languages.size > 1 && select(tr("Language"), "language", [...languages.values()].map((l): [string, string] => [l.code, l.name]), s.language)}
       ${choice(tr("Notice about cookies"), "cookieNotice", [["1", tr("Show it until it is closed")], ["0", tr("Don't show it")]], s.cookieNotice)}
-      <p class="hint">It says that the forum only uses necessary cookies. If an extension sets others or tracks visitors, this notice isn't enough: you need their consent first.</p>`],
+      <p class="hint">It says that the forum only uses necessary cookies. If an extension sets others or tracks visitors, this notice isn't enough: you need their consent first. For the services under “Analytics and ads”, the forum asks by itself.</p>`],
   join: ["Joining", (c, s) => html`${choice(tr("Registration"), "registration", [["1", tr("Open to everyone")], ["invite", tr("Only with an invitation")], ["0", tr("Closed")]], s.registration)}
       ${select(tr("Minimum age"), "minAge", [["0", tr("Don't ask")], ...[13, 14, 15, 16, 18].map((n): [number, string] => [n, tr`${n} years`])], s.minAge)}
       <p class="hint">New members confirm that they are old enough. The forum keeps the yes, not a date of birth.</p>
@@ -61,10 +61,12 @@ const PARTS: Record<string, [string, (c: Ctx, s: Values) => Raw]> = {
       ${choice(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
       <details class="folds"><summary>${tr("Check at sign-up")}<small>${s.signupQuestion || tr("Off")}</small></summary>${field({ label: tr("Question at sign-up"), name: "signupQuestion", value: s.signupQuestion, hint: tr("Something people in your field know, but programs don't. Leave empty for none."), attrs: 'maxlength="150"' })}
       ${field({ label: tr("Accepted answers"), name: "signupAnswer", value: s.signupAnswer, hint: tr("Separate several with commas. Upper and lower case don't matter."), attrs: 'maxlength="200"' })}
-      ${choice(tr("Instead of the question"), "signupCheck", [["", tr("Nothing, everyone answers it")], ["calc", tr("The browser does a small calculation")], ["recaptcha", tr("reCAPTCHA by Google")]], s.signupCheck)}
-      <p class="hint">Both need a question above, for everyone without JavaScript. The calculation takes about a second and asks nobody else. It slows programs down, but doesn't stop all of them. With reCAPTCHA, browsers load a part of the sign-up page from Google and data of your visitors goes there. Say so in your privacy policy.</p>
+      ${choice(tr("Instead of the question"), "signupCheck", [["", tr("Nothing, everyone answers it")], ["calc", tr("The browser does a small calculation")], ["recaptcha", tr("reCAPTCHA by Google")], ["turnstile", tr("Turnstile by Cloudflare")]], s.signupCheck)}
+      <p class="hint">All need a question above, for everyone without JavaScript. The calculation takes about a second and asks nobody else. It slows programs down, but doesn't stop all of them. With reCAPTCHA or Turnstile, browsers load a part of the sign-up page from Google or Cloudflare and data of your visitors goes there. Say so in your privacy policy.</p>
       ${field({ label: tr("reCAPTCHA: website key"), name: "recaptchaKey", value: s.recaptchaKey, hint: tr("From Google, for reCAPTCHA v2 with the checkbox."), attrs: 'maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false"' })}
-      ${field({ label: tr("reCAPTCHA: secret key"), name: "recaptchaSecret", type: "password", hint: s.recaptchaSecret ? tr("Leave empty to keep the saved one.") : tr("It is saved in the database of the forum, and so in its backups, too."), attrs: 'maxlength="100" autocomplete="new-password"' })}</details>`],
+      ${field({ label: tr("reCAPTCHA: secret key"), name: "recaptchaSecret", type: "password", hint: s.recaptchaSecret ? tr("Leave empty to keep the saved one.") : tr("It is saved in the database of the forum, and so in its backups, too."), attrs: 'maxlength="100" autocomplete="new-password"' })}
+      ${field({ label: tr("Turnstile: website key"), name: "turnstileKey", value: s.turnstileKey, hint: tr("From Cloudflare. Your website doesn't have to run through Cloudflare for this."), attrs: 'maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false"' })}
+      ${field({ label: tr("Turnstile: secret key"), name: "turnstileSecret", type: "password", hint: s.turnstileSecret ? tr("Leave empty to keep the saved one.") : tr("It is saved in the database of the forum, and so in its backups, too."), attrs: 'maxlength="100" autocomplete="new-password"' })}</details>`],
   posts: ["Posts", (c, s) => html`${select(tr("Members can change and delete their own posts"), "editMinutes", [["0", tr("Always")], ["15", tr("For 15 minutes")], ["60", tr("For an hour")], ["1440", tr("For a day")], ["10080", tr("For a week")], ["43200", tr("For 30 days")]], s.editMinutes)}
       ${choice(tr("Signatures below posts"), "signatures", [["1", tr("Yes, short ones without pictures")], ["0", tr("No")]], s.signatures)}
       ${field({ label: tr("Files members can upload, besides images"), name: "fileTypes", value: s.fileTypes, hint: tr("Endings, separated by commas. Types that can contain programs, such as html or exe, are never accepted. Size limits are set per group."), attrs: 'maxlength="200"' })}
@@ -104,9 +106,11 @@ post("/admin", async (c) => {
   const f = await c.form();
   if (f.str("staff2fa") === "1" && !me.totp_at) throw new HttpError(422, "Set up two-factor login for your own account first, or you would lock yourself out.");
   if (f.str("signupQuestion") && !f.str("signupAnswer").replaceAll(",", "").trim()) throw new HttpError(422, "The question at sign-up needs an accepted answer.");
-  const check = ["calc", "recaptcha"].includes(f.str("signupCheck")) ? f.str("signupCheck") : "", captcha = { recaptchaKey: f.str("recaptchaKey", 100), recaptchaSecret: f.str("recaptchaKey") ? f.secret("recaptchaSecret").trim().slice(0, 100) || settings().recaptchaSecret : "" };
+  const check = ["calc", "recaptcha", "turnstile"].includes(f.str("signupCheck")) ? f.str("signupCheck") : "", captcha = { recaptchaKey: f.str("recaptchaKey", 100), recaptchaSecret: f.str("recaptchaKey") ? f.secret("recaptchaSecret").trim().slice(0, 100) || settings().recaptchaSecret : "",
+    turnstileKey: f.str("turnstileKey", 100), turnstileSecret: f.str("turnstileKey") ? f.secret("turnstileSecret").trim().slice(0, 100) || settings().turnstileSecret : "" };
   if (check && !f.str("signupQuestion")) throw new HttpError(422, "Also set a question at sign-up. Without one, nobody without JavaScript could sign up.");
   if (check === "recaptcha" && !(captcha.recaptchaKey && captcha.recaptchaSecret)) throw new HttpError(422, "Enter both keys from Google for reCAPTCHA.");
+  if (check === "turnstile" && !(captcha.turnstileKey && captcha.turnstileSecret)) throw new HttpError(422, "Enter both keys from Cloudflare for Turnstile.");
   saveSettings({
     ...(f.has("signupCheck") ? { signupCheck: check, ...captcha } : {}),
     ...(f.has("name") ? { name: f.str("name", 40) || "Denofy" } : {}),

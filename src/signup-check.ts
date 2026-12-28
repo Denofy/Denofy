@@ -1,7 +1,7 @@
 /**
- * Two ways to keep programs from signing up, both off at first. A calculation the browser does by itself, without anybody else.
- * Or reCAPTCHA by Google with the operator's own keys: then the browser loads it, but only on the page for signing up.
- * The question of the settings is always the other way in, for everyone without JavaScript or who doesn't want to ask Google.
+ * Three ways to keep programs from signing up, all off at first. A calculation the browser does by itself, without anybody else.
+ * Or reCAPTCHA by Google or Turnstile by Cloudflare with the operator's own keys: then the browser loads it, but only on the page for signing up.
+ * The question of the settings is always the other way in, for everyone without JavaScript or who doesn't want to ask them.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { html, type Raw } from "./html.ts";
@@ -9,11 +9,11 @@ import { tr } from "./i18n.ts";
 import { settings } from "./settings.ts";
 import { MIN } from "./util.ts";
 
-export type Check = "" | "calc" | "recaptcha";
+export type Check = "" | "calc" | "recaptcha" | "turnstile";
 /** Without a question, everyone without JavaScript would be locked out, so nothing is checked then. */
 export function checkNow(): Check {
   const s = settings();
-  return !s.signupQuestion ? "" : s.signupCheck === "calc" ? "calc" : s.signupCheck === "recaptcha" && s.recaptchaKey && s.recaptchaSecret ? "recaptcha" : "";
+  return !s.signupQuestion ? "" : s.signupCheck === "calc" ? "calc" : s.signupCheck === "recaptcha" && s.recaptchaKey && s.recaptchaSecret ? "recaptcha" : s.signupCheck === "turnstile" && s.turnstileKey && s.turnstileSecret ? "turnstile" : "";
 }
 
 /* ---------- The calculation ---------- */
@@ -39,19 +39,19 @@ function take(answer: string, now = Date.now()): () => void {
   return () => { used.delete(text); };
 }
 
-/* ---------- reCAPTCHA ---------- */
+/* ---------- reCAPTCHA and Turnstile ---------- */
 
-export const GOOGLE = { url: "https://www.google.com/recaptcha/api/siteverify" };
+export const GOOGLE = { url: "https://www.google.com/recaptcha/api/siteverify" }, CLOUDFLARE = { url: "https://challenges.cloudflare.com/turnstile/v0/siteverify" };
 /** Only the answer of the visitor's browser goes there from this server, not the address of the connection. */
-async function vouched(token: string): Promise<boolean> {
+async function vouched(kind: Check, token: string): Promise<boolean> {
   if (!token || token.length > 5000) return false;
   try {
-    const r = await fetch(GOOGLE.url, { method: "POST", body: new URLSearchParams({ secret: settings().recaptchaSecret, response: token }), signal: AbortSignal.timeout(6000), headers: { "User-Agent": "Denofy" }, redirect: "error" });
+    const r = await fetch((kind === "turnstile" ? CLOUDFLARE : GOOGLE).url, { method: "POST", body: new URLSearchParams({ secret: kind === "turnstile" ? settings().turnstileSecret : settings().recaptchaSecret, response: token }), signal: AbortSignal.timeout(6000), headers: { "User-Agent": "Denofy" }, redirect: "error" });
     return r.ok && (await r.json() as { success?: unknown }).success === true;
   } catch { return false; } // the question is still there
 }
 /** What the page may load on top. Only for the one with the form. */
-export const allowed = (csp: string): string => checkNow() !== "recaptcha" ? csp
+export const allowed = (csp: string): string => checkNow() === "turnstile" ? csp.replace("script-src 'self'", "script-src 'self' https://challenges.cloudflare.com").replace("frame-src 'self'", "frame-src 'self' https://challenges.cloudflare.com") : checkNow() !== "recaptcha" ? csp
   : csp.replace("script-src 'self'", "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/").replace("frame-src 'self'", "frame-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/");
 
 /* ---------- Both ---------- */
@@ -59,14 +59,14 @@ export const allowed = (csp: string): string => checkNow() !== "recaptcha" ? csp
 /** Goes around the question of the form. */
 export function around(question: Raw | false): Raw | false {
   const kind = checkNow();
-  return !kind ? question : html`<div data-check="${kind}" data-task="${kind === "calc" ? `${BITS}:${task()}` : settings().recaptchaKey}"><div data-question>${question}</div>
-    ${kind === "recaptcha" && html`<noscript><p class="hint">${tr("With JavaScript, you could tick a box by Google instead.")}</p></noscript>`}</div>`;
+  return !kind ? question : html`<div data-check="${kind}" data-task="${kind === "calc" ? `${BITS}:${task()}` : kind === "turnstile" ? settings().turnstileKey : settings().recaptchaKey}"><div data-question>${question}</div>
+    ${kind === "recaptcha" && html`<noscript><p class="hint">${tr("With JavaScript, you could tick a box by Google instead.")}</p></noscript>`}${kind === "turnstile" && html`<noscript><p class="hint">${tr("With JavaScript, Cloudflare could check your browser instead.")}</p></noscript>`}</div>`;
 }
 /** Whether this sign-up may go on. `undo` is for when the account can't be made after all. */
-export async function passes(answer: string, proof: { calc: string; google: string }): Promise<{ ok: boolean; undo?: () => void }> {
+export async function passes(answer: string, proof: { calc: string; box: string }): Promise<{ ok: boolean; undo?: () => void }> {
   const right = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
   if (!settings().signupQuestion || right.includes(answer.toLowerCase())) return { ok: true };
   const kind = checkNow();
   if (kind === "calc" && solved(proof.calc)) return { ok: true, undo: take(proof.calc) };
-  return { ok: kind === "recaptcha" && await vouched(proof.google) };
+  return { ok: (kind === "recaptcha" || kind === "turnstile") && await vouched(kind, proof.box) };
 }
