@@ -152,6 +152,17 @@ export function keepPost(post: Row, topic: Row, byId: number, note = "") {
     logAction(byId, "Report closed", topic.title, `/post/${post.id}`, topic.forum_id);
   });
 }
+/** What a new member wrote may appear. For the first post that is the topic. */
+export function approve(post: Row, topic: Row, byId: number) {
+  db.tx(() => {
+    const whole = topic.pending === 1 && post.id === topic.first_post_id;
+    if (whole) setTopicDeleted(topic, false); else setPostDeleted(post, topic, byId, false);
+    restored(whole ? "topic" : "post", whole ? topic.id : post.id);
+    logAction(byId, whole ? "Topic approved" : "Post approved", topic.title, `/post/${post.id}`, topic.forum_id);
+  });
+}
+/** The first post goes with its topic. */
+export const removeAny = (post: Row, topic: Row, byId: number, reason: string) => post.id === topic.first_post_id ? removeTopic(topic, byId, reason) : removePost(post, topic, byId, reason);
 /** A restored post means the removal no longer stands. */
 export const restored = (kind: "post" | "topic", id: number) =>
   db.run(`UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE kind = ? AND ${kind}_id = ?`, Date.now(), kind, id);
@@ -230,12 +241,13 @@ export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FRO
 /** The first open report about a post, which stands for all of them. */
 export const reportAbout = (a: Access, postId: number): number | undefined => db.value(`SELECT MIN(r.id) FROM ${REPORTS} WHERE r.post_id = ? AND ${reportWhere(a)}`, postId) ?? undefined;
 export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM ${WAITING} WHERE p.id = ? AND ${waitingWhere(a)}`, id);
-export const openReports = (a: Access) => db.all(
-  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM ${REPORTS}
-   JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)} ORDER BY r.id LIMIT 500`);
-export const waitingPosts = (a: Access) => db.all(
+/** All of them, or those about one post. */
+export const openReports = (a: Access, postId = 0) => db.all(
+  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, t.first_post_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM ${REPORTS}
+   JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)}${postId ? ` AND r.post_id = ${Number(postId)}` : ""} ORDER BY r.id LIMIT 500`);
+export const waitingPosts = (a: Access, postId = 0) => db.all(
   `SELECT p.id, p.html, p.created_at, p.user_id, u.username, t.id topic_id, t.title, t.pending topic_pending FROM ${WAITING} JOIN users u ON u.id = p.user_id
-   WHERE ${waitingWhere(a)} ORDER BY p.id LIMIT 200`);
+   WHERE ${waitingWhere(a)}${postId ? ` AND p.id = ${Number(postId)}` : ""} ORDER BY p.id LIMIT 200`);
 const reported = (a: Access): number => db.value(`SELECT COUNT(DISTINCT r.post_id) FROM ${REPORTS} WHERE ${reportWhere(a)}`);
 const unapproved = (a: Access): number => db.value(`SELECT COUNT(*) FROM ${WAITING} WHERE ${waitingWhere(a)}`);
 const objected = (a: Access): number => db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`);

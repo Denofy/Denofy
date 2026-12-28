@@ -194,7 +194,10 @@ a.user { display: inline-block; min-width: 24px; min-height: 24px; }
 
 /* Team tools */
 .announce { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; padding: 8px 8px 8px 16px; } .announce .prose { flex: 1; max-width: none; padding-block: 5px; font-size: var(--t4); } .announce .prose > :last-child { margin-bottom: 0; } .announce form { flex: none; } .announce .ico { width: 34px; height: 34px; border: 0; background: none; color: inherit; cursor: pointer; opacity: .7; } .announce .ico:hover { background: color-mix(in srgb, currentColor 10%, transparent); opacity: 1; } .announce .ico .icon { width: 17px; height: 17px; }
-.who-works { gap: 8px; margin: -4px 0 20px; } .who-works [aria-current] { border-color: var(--accent); color: var(--accent); background: var(--wash); } .report > .byline { margin: 0 0 12px; } .report .byline .tag { margin: 0; }
+.who-works { gap: 8px; margin: -4px 0 20px; } .who-works [aria-current] { border-color: var(--accent); color: var(--accent); background: var(--wash); } .report > .byline { margin: 0 0 12px; } .report .reject, .chosen .reject { margin: 0; } .reject > summary { width: fit-content; padding: 4px 0; cursor: pointer; } .reject[open] > summary { margin-bottom: 12px; } .report h3 > input { margin-right: 8px; }
+/* Only what the decision needs. Browsers that don't know :has() show all of it */
+.decide:has([name="action"]):not(:has([value="keep"]:checked)) .note-too, .decide:has([name="action"]):not(:has([value="remove"]:checked, [name="warn"]:checked)) .reasons { display: none; }
+ .report .byline .tag { margin: 0; }
 .team-box { margin: 12px 0; padding: 12px 16px; border-radius: var(--small); background: var(--sunk); border: 1px solid var(--line); scroll-margin-top: 20px; } .team-box form { margin: 0 0 8px; } .team-box details form { margin-top: 12px; } .team-box textarea { margin: 6px 0; } .team-box summary { cursor: pointer; } .team-box small { color: var(--soft); }
 .bulk { margin-top: 16px; } .hits .check { align-items: start; } .hits .check > span { min-width: 0; overflow-wrap: anywhere; } .topics h3 input { width: 24px; height: 24px; margin: 0 8px 0 0; vertical-align: -6px; }
 

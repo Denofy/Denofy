@@ -118,7 +118,7 @@ get("/case/:token", (c) => {
 export const caseCard = (c: Ctx, x: Row, author: Raw | "" = ""): Raw => html`<article class="panel form report"><h3>${x.kind === "illegal" ? tr`Illegal content? ${tr(C.CATEGORIES[x.category] ?? "")}` : tr("Contact form")}</h3>
   <p class="hint">${x.name || tr("Without a name")}${x.email && html`, ${x.email}`}, ${when(x.created_at)}</p>${x.kind === "illegal" && html`<p>${x.post_id ? html`<a href="/post/${x.post_id}">${x.target}</a>` : x.target}${!!x.gone && html` <span class="tag">Already removed</span>`}</p>`}
   <p class="pre">${x.text}</p>${x.body && html`<blockquote>${x.author} wrote: ${x.body.slice(0, 600)}</blockquote>`}${author}
-  ${x.post_id && !x.gone && html`<p><a class="btn quiet" href="/post/${x.post_id}/remove">Remove the content first</a></p>`}${teamBox(c, `case:${x.id}`)}
+  ${x.post_id && !x.gone && html`<p><a class="btn quiet" href="/post/${x.post_id}/remove?from=mod">Remove the content first</a></p>`}${teamBox(c, `case:${x.id}`)}
   <form method="post" action="/mod/case/${x.id}">${showField(c)}${x.kind === "illegal" && html`<fieldset><legend>Your decision</legend><label class="check"><input type="radio" name="outcome" value="removed" required> The content was removed</label><label class="check"><input type="radio" name="outcome" value="kept"> The content stays</label></fieldset>`}
     <div class="field"><label for="c-${x.id}">Answer${x.kind === "illegal" ? tr(", with reasons") : ""}</label><textarea id="c-${x.id}" name="answer" rows="4" maxlength="5000" required></textarea></div><button class="btn">Send answer</button></form></article>`;
 post("/mod/case/:id", async (c) => {

@@ -176,8 +176,8 @@ test("Reports reach the moderators", async () => {
   assert.match((await mod.get("/mod")).text, /This is advertising/);
   assert.equal((await anna.get("/mod")).status, 403);
   const id = db.value("SELECT MAX(id) FROM reports");
-  assert.equal((await anna.post(`/mod/report/${id}`)).status, 404);
-  await mod.post(`/mod/report/${id}`);
+  assert.equal((await anna.post(`/mod/report/${id}`, { action: "keep" })).status, 404);
+  await mod.post(`/mod/report/${id}`, { action: "keep" });
   assert.match((await mod.get("/mod")).text, /All done/);
 });
 

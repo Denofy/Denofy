@@ -182,7 +182,7 @@ test("Members learn what came of their reports", async () => {
   await anna.post(`/post/${p}/report`, { reason: "Rude" });
   const r = db.value("SELECT MAX(id) FROM reports");
   assert.doesNotMatch((await anna.get("/notifications")).text, /you reported|your report/);
-  await mod.post(`/mod/report/${r}`, { note: "This is satire" });
+  await mod.post(`/mod/report/${r}`, { action: "keep", note: "This is satire" });
   assert.match((await anna.get("/notifications")).text, /left the post online[\s\S]*This is satire/);
   assert.match((await anna.get("/")).text, /Notifications, 1 unread/);
   await anna.post("/notifications/read");

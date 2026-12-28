@@ -12,11 +12,18 @@ import * as M from "../moderation.ts";
 
 /** The member a team member wants to act on. */
 export function target(c: Ctx, right: Team): Row {
-  const me = c.needTeam(right);
-  const u = db.get("SELECT u.*, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
+  c.needTeam(right);
+  const u = db.get(MEMBER_WITH_TEAM, c.id);
   if (!u || u.deleted_at) throw notFound("This member doesn't exist.");
-  if (u.id === me.id || (u.is_staff && !c.access.isAdmin)) throw forbidden("You can't do this with this member.");
+  if (!inReach(c, u)) throw forbidden("You can't do this with this member.");
   return u;
+}
+const MEMBER_WITH_TEAM = "SELECT u.*, (g.is_staff = 1 OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?";
+const inReach = (c: Ctx, u: Row) => u.id !== c.user!.id && (!u.is_staff || c.access.isAdmin);
+/** The author of a reported post, if this team member may warn them. */
+export function warnable(c: Ctx, userId: number): Row | undefined {
+  const u = c.access.team("warn") ? db.get(MEMBER_WITH_TEAM, userId) : undefined;
+  return u && !u.deleted_at && inReach(c, u) ? u : undefined;
 }
 const home = (u: Row) => url("member", u.id, u.username);
 
@@ -38,6 +45,7 @@ const warnPage = (c: Ctx, u: Row, p?: Row, error = "", v = from(M.warningTypes()
     <div class="field"><label for="f-reason">Reason</label><textarea id="f-reason" name="reason" rows="4" maxlength="1000" required aria-describedby="h-reason">${"\n"}${v.reason}</textarea><small id="h-reason">${u.username} will read this. Say what went wrong and what you expect.</small></div>
     <div class="inline two">${field({ label: tr("Points"), name: "points", type: "number", value: v.points, attrs: 'required min="0" max="100"' })}${field({ label: tr("Days until it expires"), name: "days", type: "number", value: v.days, hint: tr("0 = never"), attrs: 'required min="0" max="3650"' })}</div>
     <button class="btn">Send warning</button></form>` });
+export const warned = (u: Row, banned: boolean) => banned ? tr`${u.username} was warned and is now banned, following the rules for points.` : tr`${u.username} was warned.`;
 get("/member/:id/warn", (c) => { const u = target(c, "warn"); return c.html(warnPage(c, u, quoted(c, Number(c.q("post")) || 0, u.id))); });
 post("/member/:id/warn", async (c) => {
   const u = target(c, "warn");
@@ -51,7 +59,7 @@ post("/member/:id/warn", async (c) => {
   const v = { type: type?.id ?? 0, reason, points: f.has("points") ? within(f.int("points"), 0, 100) : type?.points, days: f.has("days") ? within(f.int("days"), 0, 3650) : type?.days };
   if (!type || !reason) return c.html(warnPage(c, u, p, "Choose what happened and give a reason.", v), 422);
   const banned = M.warn(u, c.user!.id, { title: type.title, points: v.points, days: v.days }, reason, p?.id ?? null);
-  const said = banned ? tr`${u.username} was warned and is now banned, following the rules for points.` : tr`${u.username} was warned.`, report = p && M.reportAbout(c.access, p.id);
+  const said = warned(u, banned), report = p && M.reportAbout(c.access, p.id);
   // A warning doesn't say what happens to the post
   return report ? c.redirect(`/mod#report-${report}`, `${said} ${tr("The report about the post still waits for your decision.")}`) : c.redirect(home(u), said);
 });
@@ -152,7 +160,7 @@ const typeForm = (t?: Row, v = t) => { const id = t?.id ?? 0, at = (k: string) =
   <div class="field"><label for="${at("x")}">Text for the member</label><textarea id="${at("x")}" name="text" rows="4" maxlength="1000" aria-describedby="${at("h")}">${"\n"}${v?.text ?? ""}</textarea><small id="${at("h")}">Filled in as the reason when a moderator chooses this. They can still change it.</small></div>
   <div class="inline two">${field({ label: tr("Points"), name: "points", id: at("p"), type: "number", value: v?.points ?? 1, attrs: 'required min="0" max="100"' })}${field({ label: tr("Days until it expires"), name: "days", id: at("d"), type: "number", value: v?.days ?? 90, hint: tr("0 = never"), attrs: 'required min="0" max="3650"' })}</div>
   <div class="row"><button class="btn">${id ? tr("Save") : tr("Add template")}</button>${id > 0 && html`<button class="btn quiet" formaction="/admin/warnings/type/${id}/delete" formnovalidate>Delete</button>`}</div></form>`; };
-const rulesPage = (c: Ctx, error = "", v?: Row) => adminPage(c, tr("Warnings"), html`${problem(error)}<h2>Templates for warnings</h2><p>What moderators can choose from when they warn a member.</p>
+const rulesPage = (c: Ctx, error = "", v?: Row) => adminPage(c, tr("Warnings"), html`${problem(error)}<h2>Templates for warnings and removals</h2><p>What moderators can choose from when they warn a member or remove a post.</p>
   ${M.warningTypes().map((t) => html`<details class="panel fold"${v?.id === t.id && raw(" open")}><summary><b>${tr(t.title)}</b> <span class="hint">${plural(t.points, "point", "points")}, ${t.days ? tr`expires after ${plural(t.days, "day", "days")}` : tr("never expires")}${t.text ? `, ${tr("with a text")}` : ""}</span></summary>${typeForm(t, v?.id === t.id ? v : t)}</details>`)}
   ${adder(tr("New template"), v && !v.id, typeForm(undefined, v?.id ? undefined : v))}
   <h2>Automatic bans</h2>

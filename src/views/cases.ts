@@ -1,10 +1,10 @@
 /** What the page for moderators and its forms share: its tabs, the way back to them, what is known about an author, and the log. */
 import type { Access } from "../access.ts";
 import { tr } from "../i18n.ts";
-import type { Ctx } from "../http.ts";
-import { html, type Raw } from "../html.ts";
+import type { Ctx, Form } from "../http.ts";
+import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
-import type { Standing } from "../moderation.ts";
+import { warningTypes, type Standing } from "../moderation.ts";
 import { fmt, plural } from "../util.ts";
 import { pager, userLink, when } from "./layout.ts";
 
@@ -19,6 +19,20 @@ export const showField = (c: Ctx) => { const show = c.path === "/mod" ? showOf(c
 /** What helps to judge a case, without opening the profile. Earlier decisions are only for those who may see them there. */
 export const standing = (c: Ctx, s?: Standing): Raw => !s ? html`` : html`<p class="byline"><span>Joined ${when(s.created_at)}</span><span>${plural(s.post_count, "post", "posts")}</span>${c.access.team("warn") && html`${
   s.points > 0 && html`<span class="tag bad">${plural(s.points, "warning point", "warning points")}</span>`}${s.removed > 0 && html`<span>${tr`${plural(s.removed, "post", "posts")} removed before`}</span>`}`}${s.banned && html`<span class="tag bad">Banned</span>`}</p>`;
+
+/** A reason in one's own words, or a prepared one. `id` keeps the fields of several forms on a page apart.
+    Without a warning only what comes with a text is of use. */
+export function reasonFields(id: string, author: string, v: { type?: number; reason?: string } = {}, warning = false): Raw {
+  const list = warningTypes().filter((t) => warning || t.text), prepared = list.some((t) => t.text);
+  return html`${list.length > 0 && html`<div class="field"><label for="t-${id}">What happened</label><select id="t-${id}" name="type" data-templates><option value="" data-text="">Choose…</option>${list.map((t) =>
+    html`<option value="${t.id}" data-text="${t.text}"${t.id === v.type && raw(" selected")}>${tr(t.title)}${warning && ` (${plural(t.points, "point", "points")})`}</option>`)}</select>${warning && html`<small>Points only count together with a warning.</small>`}</div>`}
+    <div class="field"><label for="r-${id}">Reason</label><textarea id="r-${id}" name="reason" rows="3" maxlength="1000" aria-describedby="rh-${id}">${"\n"}${v.reason ?? ""}</textarea><small id="rh-${id}">${tr`${author} will read this and can object.`}${prepared && ` ${tr("If you leave it empty, the prepared text is sent.")}`}</small></div>`;
+}
+/** What was written there, or else the prepared text of what was chosen. */
+export function reasonOf(f: Form): { type?: Row; reason: string } {
+  const type = f.int("type") ? warningTypes().find((t) => t.id === f.int("type")) : undefined;
+  return { type, reason: f.text("reason").slice(0, 1000) || type?.text || "" };
+}
 
 /** Actions are stored in English, some with a detail after a colon. */
 export const logged = (action: string) => { const i = action.indexOf(": "); return i < 0 ? tr(action) : `${tr(action.slice(0, i))}: ${tr(action.slice(i + 2))}`; };
