@@ -307,6 +307,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
     c.user && !mine && !p.deleted_at && html`<a class="act" href="/post/${p.id}/report">Report</a>`,
     !c.user && html`<a class="act" href="/report?post=${p.id}" rel="nofollow">Report</a>`,
   ].filter(Boolean);
+  const helped = !!p.assistant && html`<span class="tag" title="An AI assistant wrote or changed this for the member.">with an assistant</span>`;
   const edited = p.edited_at && html`<span>edited ${c.access.can("editall", t.forum_id) || p.user_id === c.user?.id || (p.wiki && c.user) ? html`<a href="/post/${p.id}/history">${when(p.edited_at)}</a>` : when(p.edited_at)}</span>`;
   const foot = html`<footer>${voteButton(c, p, t, x.voted.has(p.id))}${!p.deleted_at && reactionBar(c, p, t, reactions)}<div class="acts">
         ${mayReply(c, t) && !p.deleted_at && html`<a class="act" href="?quote=${p.id}#reply" data-quote="${p.id}">Quote</a>`}
@@ -318,7 +319,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
         ${more.length === 1 ? more : more.length > 0 && html`<details class="menu more"><summary class="act" aria-label="${article ? tr("More options") : tr`More about post ${nr}`}">${icon("more")}</summary><div>${more}</div></details>`}
       </div></footer>`;
   if (article) return html`<article class="article panel${p.deleted_at ? " gone" : ""}" id="p${p.id}">
-    <div class="by">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at })}<p>${userLink(p.user_id, p.username)}${p.is_staff ? html` ${teamTag(p.group_id, p.group_name)}` : ""}<br><span class="hint">${when(p.created_at)}${(kind === "articles" || kind === "blogs") && html` · ${readingTime(p.html)}`}${edited && html` · ${edited}`}</span></p>${goneTag(p)}${block("post.author", c, { post: p, topic: t })}</div>
+    <div class="by">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at })}<p>${userLink(p.user_id, p.username)}${p.is_staff ? html` ${teamTag(p.group_id, p.group_name)}` : ""}<br><span class="hint">${when(p.created_at)}${(kind === "articles" || kind === "blogs") && html` · ${readingTime(p.html)}`}${edited && html` · ${edited}`}${helped && html` ${helped}`}</span></p>${goneTag(p)}${block("post.author", c, { post: p, topic: t })}</div>
     ${kind === "data" && facts(t)}${kind === "gallery" && attachedView(c, p, t, kind)}<div class="prose">${raw(p.html)}</div>${kind !== "gallery" && attachedView(c, p, t, kind)}${!p.deleted_at && block("post.bottom", c, { post: p, topic: t })}${foot}</article>
     ${(kind === "articles" || kind === "blogs") && p.bio && seesProfile(c.access, { id: p.user_id, see_profile: p.see_profile }) && html`<section class="panel author" aria-label="${tr("About the author")}">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}<div><h2>${p.username}</h2><p>${shorten(plain(F.render(p.bio).html), 300)}</p>${kind === "blogs" && html`<p><a href="${url("forum", t.forum_id, t.forum_title ?? "")}?by=${p.user_id}">${tr`More by ${p.username}`}</a></p>`}</div></section>`}`;
   return html`<article class="post${p.deleted_at ? " gone" : ""}${solved ? " solved" : ""}${p.official ? " official" : ""}" id="p${p.id}">
@@ -330,7 +331,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
         <dl class="ustats"><div><dt>Posts</dt><dd>${fmt(p.post_count)}</dd></div>${x.replies.has(p.user_id) && html`<div><dt>Replies</dt><dd>${fmt(x.replies.get(p.user_id)!)}</dd></div>`}<div><dt>Joined</dt><dd>${shortDate(p.joined_at)}</dd></div>${x.fields.get(p.user_id)?.map((f) => html`<div><dt>${f.title}</dt><dd>${f.value.slice(0, 80)}</dd></div>`)}</dl>${block("post.author", c, { post: p, topic: t })}</div></header>
     <div class="content">
       <p class="meta"><a href="/post/${p.id}">${when(p.created_at)}</a>
-        ${edited}
+        ${edited}${helped && html` ${helped}`}
         ${solved && html`<span class="tag good">${icon("check")}Solution</span>`}${!!p.official && html`<span class="tag team">${icon("shield")}Official answer</span>`}${p.wiki ? html`<span class="tag">Wiki</span>` : ""}${attachedTags(p)}${goneTag(p)}
         <a class="nr" href="/post/${p.id}" aria-label="Link to post ${nr}">#${nr}</a></p>
       <div class="prose">${raw(p.html)}</div>${attachedView(c, p, t, kind)}${x.signed.has(p.id) && signatureOf(p as any)}${!p.deleted_at && block("post.bottom", c, { post: p, topic: t })}

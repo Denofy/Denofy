@@ -4,7 +4,7 @@ import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { isBanned } from "./auth.ts";
 import { send } from "./fetch.ts";
-import { API_RESOURCE, APP_SCOPES, SCOPES as KEY_SCOPES } from "./keys.ts";
+import { API_RESOURCE, APP_SCOPES, MCP_RESOURCE, SCOPES as KEY_SCOPES } from "./keys.ts";
 import { goodRedirect, idFor, isAddress, mayConnect, programsOn } from "./programs.ts";
 import { absolute } from "./seo.ts";
 import { saveSettings, settings } from "./settings.ts";
@@ -95,7 +95,9 @@ export const SCOPES: Record<string, string> = { openid: "Know that it's you", pr
 /** What programs can ask for beyond that. "offline_access" is the usual name for staying connected, which every program with access to the API does. */
 export const APP: Record<string, string> = Object.fromEntries(APP_SCOPES.map((s) => [s, KEY_SCOPES[s]]));
 export const OFFLINE = "offline_access";
-export const RESOURCES = [API_RESOURCE];
+export const RESOURCES = [API_RESOURCE, MCP_RESOURCE];
+/** Assistants can connect as soon as the administration lets any program act for members. */
+export const mcpOn = () => programsOn() || !!db.get("SELECT 1 FROM clients WHERE api = 1 AND url = ''");
 /** A connection ends after this many days without use. */
 export const UNUSED_DAYS = 60;
 function key() {

@@ -30,6 +30,7 @@ import "./routes/reports.ts";
 import "./routes/calendar.ts";
 import "./routes/community.ts";
 import "./routes/api.ts";
+import "./routes/mcp.ts";
 import "./routes/developers.ts";
 import "./routes/connect.ts";
 import "./routes/language.ts";

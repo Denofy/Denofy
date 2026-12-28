@@ -10,6 +10,7 @@ import { logAction } from "../forum.ts";
 import { emit } from "../hooks.ts";
 import { sendConfirmation, sendNewLogin } from "../mails.ts";
 import * as O from "../oidc.ts";
+import { MCP_RESOURCE, MCP_SCOPES } from "../keys.ts";
 import * as P from "../programs.ts";
 import { agree, toAgree } from "../pages.ts";
 import { ageBox, agreeBoxes, confirmAge, notAgreed, tooYoung } from "../views/agree.ts";
@@ -107,7 +108,8 @@ export const connectSection = (u: Row) => {
       ? html`<form method="post" action="/account/services/${s.id}/disconnect" class="row"><b>${s.name}</b> <span class="tag good">Connected</span><button class="btn quiet small">Disconnect<span class="sr"> ${s.name}</span></button></form>`
       : html`<details><summary>Connect ${s.name}</summary><form method="post" action="/account/services/${s.id}/connect">${reauthFields(u, `service${s.id}`)}<button class="btn">Continue to ${s.name}</button></form></details>`)}</section>`}
     ${sites.length > 0 && html`<section class="panel form"><h2>Sites and apps connected with this account</h2><ul class="devices">${sites.map((s) => html`<li><p><b>${s.name}</b>${s.url && html`<span class="hint">${new URL(s.url).host}</span>`}<span class="hint">${s.scope.split(" ").filter((x: string) => x !== O.OFFLINE).map(rightName).join(". ")}. Since ${when(s.created_at)}</span>${s.used_at && html`<span class="hint">Last used ${when(s.used_at)}</span>`}</p>
-      <form method="post" action="/account/sites/${s.id}/remove"><button class="btn quiet small">Disconnect<span class="sr"> ${s.name}</span></button></form></li>`)}</ul></section>`}`;
+      <form method="post" action="/account/sites/${s.id}/remove"><button class="btn quiet small">Disconnect<span class="sr"> ${s.name}</span></button></form></li>`)}</ul></section>`}
+    ${P.mayConnect(u) && html`<section class="panel form"><h2>Connect an AI assistant</h2><p>Your assistant can search, read and write here in your name. Enter this address in it, where it asks for a connector or an MCP server:</p><pre class="key">${MCP_RESOURCE}</pre><p class="hint">You then agree on a page of this forum. Private messages stay out of it.</p></section>`}`;
 };
 
 const waiting = new Map<string, { v: O.Visitor; until: number }>();
@@ -201,8 +203,8 @@ async function asked(c: Ctx, q: (name: string) => string) {
   if (!client || !P.leadsBack(client, redirect)) throw new HttpError(400, "The site that sent you here isn't registered, or is set up wrongly. Tell the people who run it.");
   // Only what this one may ask for. "read" belongs to everything else in the API
   const wanted = [...new Set((q("scope") || (client.url ? "read" : "")).split(/\s+/))], acts = !!client.api && wanted.some((s) => Object.hasOwn(O.APP, s));
-  const scope = [...Object.keys(O.SCOPES).filter((s) => !client.url && wanted.includes(s)), ...(acts ? Object.keys(O.APP).filter((s) => s === "read" || wanted.includes(s)) : []), ...(acts && wanted.includes(O.OFFLINE) ? [O.OFFLINE] : [])];
-  const resource = acts ? q("resource").replace(/\/$/, "") || O.RESOURCES[0] : "";
+  const resource = acts ? q("resource").replace(/\/$/, "") || O.RESOURCES[0] : "", offered = resource === MCP_RESOURCE ? MCP_SCOPES : Object.keys(O.APP);
+  const scope = [...Object.keys(O.SCOPES).filter((s) => !client.url && wanted.includes(s)), ...(acts ? offered.filter((s) => s === "read" || wanted.includes(s)) : []), ...(acts && wanted.includes(O.OFFLINE) ? [O.OFFLINE] : [])];
   const answer = (v: Record<string, string>) => { const u = new URL(redirect); for (const [k, x] of Object.entries({ ...v, ...(q("state") ? { state: q("state") } : {}), iss: config.siteUrl })) u.searchParams.set(k, x); return u.href; };
   const challenge = q("code_challenge");
   const error = q("response_type") !== "code" ? "unsupported_response_type" : !scope.includes("openid") && !acts ? "invalid_scope" : resource && !O.RESOURCES.includes(resource) ? "invalid_target"
@@ -227,7 +229,7 @@ get("/oauth/authorize", async (c) => {
       ${local && html`<div class="note bad"><p><b>It runs on your computer.</b> Any program there can pretend to be this one. Only allow this if you have just started connecting it yourself.</p></div>`}
       <p>You're logged in here as <b>${u.username}</b>. ${r.client.name} (<b>${host}</b>) would like to:</p><ul>${r.scope.filter((s) => s !== "messages" && s !== O.OFFLINE).map((s) => html`<li>${rightName(s)}</li>`)}</ul>
       ${r.scope.includes("messages") && html`<label class="check"><input type="checkbox" name="messages"${known.includes("messages") && raw(" checked")}> Also read and send private messages. They contain what others wrote to you.</label>`}
-      ${r.acts && html`<p>It acts in your name and can never do more than you. This ends when you disconnect it, or after ${O.UNUSED_DAYS} days without use.</p>`}
+      ${r.acts && html`<p>It acts in your name and can never do more than you. This ends when you disconnect it, or after ${O.UNUSED_DAYS} days without use.</p><p>What it reads also reaches the people behind it.</p>`}
       <p class="hint">It never learns your password. You can take this back under Settings, Security.</p>
       <div class="row"><button class="btn" name="answer" value="yes">Allow</button><button class="btn quiet" name="answer" value="no">Cancel</button></div></form>` }));
 });
@@ -263,6 +265,7 @@ post("/account/sites/:key/remove", (c) => { O.revoke(c.need().id, c.params.key);
 
 const programsPart = () => { const on = P.programsOn(), all = P.programs(); return html`<h2 id="programs">Programs that nobody has added</h2><section class="panel form"><h3>Let members connect any program ${!on && html`<span class="tag">Off</span>`}</h3>
     <p>AI assistants and other programs introduce themselves with an address. Members see it and decide what the program may do in their name. It can never do more than they can.</p>
+    <p>The address for AI assistants is <code>${MCP_RESOURCE}</code>. They can search, read and write, but not reach private messages, moderation or administration. What they write is marked. Mention in your privacy policy that members can connect such programs.</p>
     <p>Every group can do this. <a href="/admin/permissions">Permissions</a> takes it from single groups: “Connect programs that nobody has added”.</p>
     <form method="post" action="/admin/logins/programs"${on && html` data-confirm="${tr("Turn this off? All these programs lose their access at once.")}"`}><input type="hidden" name="on" value="${on ? "0" : "1"}"><button class="btn quiet">${on ? tr("Turn off") : tr("Turn on")}</button></form></section>
   ${all.map((x) => html`<article class="panel form"><h3>${x.name} ${!x.api && html`<span class="tag bad">Blocked</span>`}</h3><p class="pre">${x.url}</p><p>Used by ${x.n} ${counted(x.n, "member", "members")}.</p>

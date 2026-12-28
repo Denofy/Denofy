@@ -44,7 +44,7 @@ export function postJson(p: Row, userId = 0) {
   const reactions = db.all("SELECT type, COUNT(*) n, MAX(CASE WHEN user_id = ? THEN 1 ELSE 0 END) mine FROM reactions WHERE post_id = ? GROUP BY type ORDER BY type", userId, p.id);
   const version = versionOf(p.id), stars = starsOf(p.id), list = filesJson(p.id);
   return {
-    id: p.id, topic_id: p.topic_id, author: person(p.user_id, p.username), text: p.body, html: p.html, created_at: iso(p.created_at), edited_at: iso(p.edited_at),
+    id: p.id, topic_id: p.topic_id, author: person(p.user_id, p.username), text: p.body, html: p.html, created_at: iso(p.created_at), edited_at: iso(p.edited_at), assistant: !!p.assistant,
     reactions: Object.fromEntries(reactions.map((r) => [r.type, r.n])), my_reaction: reactions.find((r) => r.mine)?.type ?? null, votes: p.vote_count, my_vote: !!db.get("SELECT 1 FROM post_votes WHERE post_id = ? AND user_id = ?", p.id, userId), state: state(p), ...(version ? { version: version.name } : {}), ...(stars ? { stars } : {}), ...(list.length ? { files: list } : {}), url: absolute(`/post/${p.id}`),
   };
 }

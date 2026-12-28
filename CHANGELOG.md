@@ -64,6 +64,8 @@ The first public beta.
 - **Search in your own messages,** and **add people** to a conversation you started, up to ten. They see only what is written from then on, and everybody sees who was added
 - **Apps** can ask members for permission instead of a copied key: with OAuth 2, on a page of the forum. An administrator adds the app under **Admin → Logins** and allows access to the API there. That is off for sites you already have. Members decide about private messages separately, and disconnect apps under **Settings → Security**
 - **Programs that nobody has added**, such as AI assistants, can introduce themselves with an https address (Client ID Metadata Document). Members see that address and decide. Off at first: **Admin → Logins** turns it on and blocks single programs, **Permissions** takes it from groups
+- **AI assistants** search, read and write as the member who connected them (Model Context Protocol, address `/mcp`). They can never do more than that member, and don't reach private messages, moderation or administration. What they write is marked. Off until **Admin → Logins** allows programs
+- **API:** posts have the field `assistant`
 - **API:** `PATCH` and `DELETE /message/:id` for one's own messages, and messages now say `edited` and `deleted`
 - **Report** private messages and events. The team sees only the reported message. **Leave** a conversation
 - **Reactions** of your own, and **polls** in which votes can be changed, names are visible or results wait
