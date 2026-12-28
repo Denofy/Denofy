@@ -400,6 +400,9 @@ test("Messages from the browser", async () => {
   assert.deepEqual(sent.sort(), [good, gone].sort());
   assert.deepEqual(P.devices(uid("Dora")).map((d) => d.endpoint), [good]);
   assert.match(JSON.parse((await b.Dora.get("/api/news")).text).title, /Ben mentioned you in Calling Dora/);
+  // With every kind switched on, there is nothing to filter out
+  const off = db.value("SELECT push_off FROM users WHERE id = ?", uid("Dora")); db.run("UPDATE users SET push_off = '' WHERE id = ?", uid("Dora"));
+  assert.match(JSON.parse((await b.Dora.get("/api/news")).text).title, /Ben mentioned you in Calling Dora/); db.run("UPDATE users SET push_off = ? WHERE id = ?", off, uid("Dora"));
   await b.Dora.post("/notifications/read");
   F.addMessage(F.startConversation(uid("Anna"), [uid("Dora")], "Hi", "Hello"), uid("Anna"), "More");
   db.run("UPDATE conversation_members SET last_read_id = 1e9 WHERE user_id = ?", uid("Dora"));

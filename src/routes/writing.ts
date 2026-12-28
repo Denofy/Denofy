@@ -174,5 +174,5 @@ post("/scheduled/:id/delete", (c) => { db.run("DELETE FROM scheduled WHERE id = 
 
 get("/api/similar", (c) => {
   c.need();
-  return c.json(similar(c.access, c.q("q").slice(0, 150)).map((t) => ({ title: t.title, href: url("topic", t.id, t.title), solved: !!t.solution_id, replies: t.reply_count })));
+  return c.json(similar(c.access, c.q("q").slice(0, 150)).map((t) => ({ title: t.title, href: url("topic", t.id, t.title), solved: !!t.solution_id, replies: t.reply_count, note: [t.solution_id ? tr("solved") : "", plural(t.reply_count, "reply", "replies")].filter(Boolean).join(", ") })));
 });

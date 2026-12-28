@@ -40,7 +40,10 @@ export function place(userId: number, key: string): { hidden: number; push: bool
   return here || push || (mailEnabled && wants(u, "mail", key)) ? { hidden: here ? 0 : 1, push } : undefined;
 }
 /** The kinds that may come as a message from the browser, as part of a query. */
-export const pushed = (u: Row, column: string) => `${column} NOT IN (${KINDS.filter((k) => !wants(u, "push", k.key)).map((k) => `'${k.key}'`).join(", ")})`;
+export function pushed(u: Row, column: string): string {
+  const off = KINDS.filter((k) => !wants(u, "push", k.key)).map((k) => `'${k.key}'`);
+  return off.length ? `${column} NOT IN (${off.join(", ")})` : "1 = 1"; // an empty list isn't allowed there
+}
 
 /** Can this be chosen? Some things are always shown, or never emailed. */
 export const canChoose = (k: NoticeKind, way: Way) => way === "mail" ? !!k.mail : way === "push" || k.here !== false;

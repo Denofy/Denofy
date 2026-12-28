@@ -145,13 +145,13 @@ document.addEventListener("submit", (e) => {
 const numbers = (el) => new Map($$("b", el).filter((b) => /^[\d.,\s\u00a0\u202f]+$/.test(b.textContent)).map((b) => [b.parentElement.textContent.replace(/[\d.,\s\u00a0\u202f]/g, "").replace(/s$/, ""), b]));
 /** The small counters in the header and in the quick menu. */
 function counters(count) {
-  for (const [key, name] of [["notices", "Notifications"], ["messages", "Messages"]]) for (const el of $$(`[data-count=${key}]`)) {
+  for (const [key, label] of [["notices", (n) => tr("Notifications, {0} unread", n)], ["messages", (n) => tr("Messages, {0} unread", n)]]) for (const el of $$(`[data-count=${key}]`)) {
     const n = count(key), was = el.hidden ? "0" : (rolling.get(el)?.(), el.textContent);
     if (String(n) === was) continue;
     el.textContent = n; el.hidden = !n;
     if (n) roll(el, was);
     if (key === "notices" && n > Number(was) && el.closest(".me")) document.dispatchEvent(new Event("notices"));
-    if (el.closest(".me")) el.parentElement.setAttribute("aria-label", `${name}, ${n} unread`);
+    if (el.closest(".me")) el.parentElement.setAttribute("aria-label", label(n));
   }
 }
 /** The same from a page that came as an answer. */
@@ -668,7 +668,7 @@ if (topicForm) {
     for (const t of list) {
       const a = Object.assign(document.createElement("a"), { href: t.href, target: "_blank", textContent: t.title });
       const li = document.createElement("li");
-      li.append(a, ` ${t.solved ? "solved, " : ""}${t.replies} ${t.replies === 1 ? "reply" : "replies"}`);
+      li.append(a, ` ${t.note}`);
       box.lastChild.append(li);
     }
   };
