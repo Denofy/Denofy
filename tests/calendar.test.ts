@@ -148,6 +148,101 @@ test("The file for other calendars has safe text, short lines and real times", a
   assert.match(r.text, /SUMMARY:Line\\; with\\, signs\\\\/);
 });
 
+const answersOf = (id: number) => db.all("SELECT day, reminded FROM event_answers WHERE event_id = ? ORDER BY day, user_id", id).map((x) => [x.day, x.reminded]);
+const input = (id: number, over: object = {}) => { const e = K.find(id)!; return { title: e.title, place: e.place, body: e.body, starts: e.starts, ends: e.ends, allDay: !!e.all_day, repeats: e.repeats, until: e.repeat_until, seats: e.seats, topicId: e.topic_id, ...over }; };
+const edit = (id: number, over: object) => K.change(K.find(id)!, input(id, over), uid("Mod"));
+
+test("An event that stops repeating keeps the answers for its day, and can be edited again and again", () => {
+  const id = K.add(uid("Mod"), { ...base, title: "Choir", starts: soon(30), ends: soon(31), repeats: "week" }), day = soon(30).slice(0, 10), next = K.dayOf(K.wall(day) + 7 * DAY);
+  for (const d of [day, next]) K.answer(K.dateOf(K.find(id)!, d)!, uid("Anna"), "yes");
+  edit(id, { repeats: "" });
+  assert.deepEqual(answersOf(id), [[day, 0]]);
+  // Forums that already have answers for several days, from before this was repaired
+  db.run("INSERT INTO event_answers VALUES (?, ?, ?, 'yes', 0, 0)", id, "2020-01-01", uid("Anna"));
+  edit(id, { title: "Big choir" });
+  assert.deepEqual(answersOf(id), [[day, 0]]);
+});
+
+test("Only a new time starts the reminder over", () => {
+  const id = K.add(uid("Mod"), { ...base, title: "Quiz", starts: soon(60), ends: soon(61) });
+  K.answer(K.dateOf(K.find(id)!)!, uid("Anna"), "yes");
+  db.run("UPDATE event_answers SET reminded = 1 WHERE event_id = ?", id);
+  edit(id, { body: "A typo less" });
+  assert.deepEqual(answersOf(id), [[soon(60).slice(0, 10), 1]]);
+  edit(id, { starts: soon(90), ends: soon(91) });
+  assert.deepEqual(answersOf(id), [[soon(90).slice(0, 10), 0]]);
+});
+
+test("A cancelled day stays cancelled when the event stops repeating, until it takes place after all", async () => {
+  const add = () => K.add(uid("Mod"), { ...base, title: "Market", starts: soon(30), ends: soon(31), repeats: "week" }), day = soon(30).slice(0, 10), off = (id: number) => K.dateOf(K.find(id)!)!.off;
+  const id = add();
+  K.callOff(K.find(id)!, uid("Mod"), day);
+  edit(id, { repeats: "" });
+  assert.equal(off(id), true);
+  edit(id, { starts: soon(90), ends: soon(91) }); // moving it doesn't bring it back
+  assert.equal(off(id), true);
+  await b.Mod.post(`/event/${id}/cancel`, { undo: "1" });
+  assert.equal(off(id), false);
+  // The same with a day that was stored before this was repaired
+  const old = add();
+  db.run("UPDATE events SET repeats = '' WHERE id = ?", old);
+  db.run("INSERT INTO events_off VALUES (?, ?)", old, day);
+  assert.equal(off(old), true);
+  await b.Mod.post(`/event/${old}/cancel`, { undo: "1" });
+  assert.equal(off(old), false);
+});
+
+test("Those who come to an event that is going on hear that it is cancelled", async () => {
+  const id = K.add(uid("Mod"), { ...base, title: "Festival", starts: soon(-50), ends: soon(40) }), done = K.add(uid("Mod"), { ...base, title: "Matinee", starts: soon(-50), ends: soon(-49) });
+  assert.equal(K.answer(K.dateOf(K.find(id)!)!, uid("Anna"), "yes"), "");
+  db.run("INSERT INTO event_answers VALUES (?, ?, ?, 'yes', 0, 0)", done, soon(-50).slice(0, 10), uid("Anna"));
+  await b.Mod.post(`/event/${id}/cancel`, {});
+  assert.equal(alerts("Anna").filter((x) => /Festival.*is cancelled/.test(x)).length, 1);
+  await b.Mod.post(`/event/${done}/remove`, {});
+  assert.equal(alerts("Anna").filter((x) => x.includes("Matinee")).length, 0);
+});
+
+test("An event that began years ago can be changed, but not moved to another day so long ago", async () => {
+  const year = new Date().getUTCFullYear() - 3, id = K.add(uid("Mod"), { ...base, title: "Old circle", starts: `${year}-10-02T19:00`, ends: `${year}-10-02T21:00`, repeats: "week" });
+  const send = (from: string) => b.Mod.post(`/event/${id}/edit`, form({ title: "Old circle", from, repeats: "week", place: "New place" }));
+  assert.equal((await send(`${year}-10-02`)).status, 303);
+  assert.equal(K.find(id)!.place, "New place");
+  assert.equal((await send(`${year}-10-03`)).status, 422);
+});
+
+test("An event that is over shows the last day it took place", () => {
+  const from = K.wall(soon(0).slice(0, 10)) - 200 * DAY, day = (n: number) => K.dayOf(from + n * 7 * DAY), id = K.add(uid("Mod"), { ...base, starts: day(0) + "T19:00", ends: day(0) + "T20:00", repeats: "week", until: day(9) });
+  assert.equal(K.dateOf(K.find(id)!)!.day, day(9));
+  db.run("INSERT INTO events_off VALUES (?, ?)", id, day(9));
+  assert.equal(K.dateOf(K.find(id)!)!.day, day(8));
+});
+
+test("Events that repeat leave room for others on the first page", async () => {
+  const { nextEvents } = await import("../src/routes/calendar.ts");
+  db.run("DELETE FROM events");
+  for (const title of ["Weekly one", "Weekly two", "Weekly three"]) K.add(uid("Mod"), { ...base, title, starts: soon(30), ends: soon(31), repeats: "week" });
+  K.add(uid("Mod"), { ...base, title: "Far away", starts: soon(80 * 24), ends: soon(80 * 24 + 1) });
+  const text = String(nextEvents({ access: { user: db.get("SELECT * FROM users WHERE username = 'Mod'") } } as any));
+  for (const x of ["Weekly one", "Weekly two", "Weekly three", "Far away"]) assert.equal(text.split(x).length, 2, x);
+});
+
+test("Without an end, the calendar file names none", async () => {
+  const id = K.add(uid("Mod"), { ...base, starts: "2027-07-10T19:00", ends: "2027-07-10T19:00" }), text = (await guest.get(`/event/${id}/ics?day=2027-07-10`)).text;
+  assert.match(text, /DTSTART:20270710T170000Z/);
+  assert.doesNotMatch(text, /DTEND/);
+});
+
+test("Many who aren't due yet don't hold up the reminder of somebody who is", () => {
+  const many = Array.from({ length: 201 }, (_, i) => db.run("INSERT INTO users (username, username_key, email, pass_hash, created_at, last_seen_at) VALUES (?, ?, ?, '', 0, 0)", `Many${i}`, `many${i}`, `many${i}@mail.example`).id);
+  const first = K.add(uid("Mod"), { ...base, title: "Soon", starts: soon(5), ends: soon(6) }), second = K.add(uid("Mod"), { ...base, title: "Later", starts: soon(6), ends: soon(7) });
+  const say = (id: number, user: number, at: number) => db.run("INSERT INTO event_answers VALUES (?, ?, ?, 'yes', ?, 0)", id, K.find(id)!.starts.slice(0, 10), user, at);
+  for (const u of many) say(first, u, Date.now());
+  say(second, uid("Ben"), Date.now() - 5 * DAY);
+  K.remindDue();
+  assert.equal(alerts("Ben").filter((x) => x.includes("Later")).length, 1);
+  assert.equal(db.value("SELECT COUNT(*) FROM event_answers WHERE event_id = ? AND reminded = 1", first), 0);
+});
+
 test("Export and deletion cover events and answers", async () => {
   const cara = () => db.get("SELECT * FROM users WHERE username = 'Cara'")!, id = K.add(uid("Cara"), { ...base, title: "Cara's day", starts: soon(60), ends: soon(61) }), u = cara();
   K.answer(K.dateOf(K.find(id)!)!, u.id, "yes");
