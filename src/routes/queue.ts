@@ -57,16 +57,16 @@ const reportCard = (c: Ctx, all: Row[], about: About, again?: Again) => { const 
 /** One kind of cases with its heading. */
 interface Part { show: Show; title: string; item: (x: any) => string; author: (x: any) => number | null; list: any[]; card: (x: any, about: About, several: boolean) => Raw }
 function parts(c: Ctx): Part[] {
-  const a = c.access, cases = Cases.waiting(a);
+  const a = c.access;
   const first = (all: Row[]) => all[0], grouped = (list: Row[], key: (r: Row) => string) => [...Map.groupBy(list, key).values()];
   return [
-    { show: "reports", title: tr("Reports of illegal content"), list: cases.filter((x) => x.kind === "illegal"), item: (x) => `case:${x.id}`, author: (x) => x.author_id, card: (x, about) => caseCard(c, x, standing(c, about.get(x.author_id))) },
+    { show: "reports", title: tr("Reports of illegal content"), list: Cases.waiting(a, "illegal"), item: (x) => `case:${x.id}`, author: (x) => x.author_id, card: (x, about) => caseCard(c, x, standing(c, about.get(x.author_id))) },
     // Hidden posts keep somebody from being read, and what many report is more likely to be bad
     { show: "reports", title: tr("Reported posts"), list: grouped(M.openReports(a), (r) => String(r.post_id)).sort((x, y) => Number(!!y[0].hidden) - Number(!!x[0].hidden) || y.length - x.length || x[0].id - y[0].id), item: (x) => `report:${first(x).id}`, author: (x) => first(x).author_id, card: (x, about) => reportCard(c, x, about) },
     { show: "reports", title: tr("Reported messages and events"), list: grouped(Rep.open(a), (r) => `${r.kind} ${r.ref}`), item: (x) => `other:${first(x).id}`, author: (x) => first(x).author_id, card: (x, about) => otherCard(c, x, standing(c, about.get(first(x).author_id))) },
     { show: "objections", title: tr("Objections"), list: M.objections(a), item: (x) => `objection:${x.id}`, author: (x) => x.user_id, card: (x, about) => objectionCard(c, x, about) },
     { show: "approval", title: tr("Awaiting approval"), list: M.waitingPosts(a), item: (x) => `post:${x.id}`, author: (x) => x.user_id, card: (x, about, several) => waitingCard(c, x, about, several) },
-    { show: "messages", title: tr("Contact form"), list: cases.filter((x) => x.kind === "contact"), item: (x) => `case:${x.id}`, author: () => null, card: (x) => caseCard(c, x) },
+    { show: "messages", title: tr("Contact form"), list: Cases.waiting(a, "contact"), item: (x) => `case:${x.id}`, author: () => null, card: (x) => caseCard(c, x) },
   ];
 }
 

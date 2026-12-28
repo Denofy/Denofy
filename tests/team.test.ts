@@ -175,7 +175,7 @@ test("Posts disappear after reports by regular members, and come back when a mod
 
 test("Rules for words and links", async () => {
   const bad = (k: string, p: string) => R.parse(k as any, p).error;
-  for (const [k, p] of [["word", "*"], ["word", "a*b*c*"], ["link", "no domain"], ["ip", "1.2.3"], ["ip", "10.0.0.0/4"], ["ip", "::/0"], ["ip", "1.2.3.4/33"]]) assert.ok(bad(k, p), p);
+  for (const [k, p] of [["word", "*"], ["word", "a*b*c*"], ["link", "no domain"], ["link", "example.123"], ["link", "1.2.3.999"], ["link", "xn--a.com"], ["email", "1.2.3.456"], ["ip", "1.2.3"], ["ip", "10.0.0.0/4"], ["ip", "::/0"], ["ip", "1.2.3.4/33"]]) assert.ok(bad(k, p), p);
   assert.equal(R.parse("link", "https://www.Bad.example/path").pattern, "bad.example");
   assert.equal((await b.Mod.post("/admin/rules", { kind: "word", pattern: "x", action: "hold" })).status, 403);
   await admin.post("/admin/rules", { kind: "word", pattern: "casino*\nvery bad", action: "refuse" });

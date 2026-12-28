@@ -245,12 +245,12 @@ export function createReply(topic: Row, userId: number, body: string, pending = 
   const postId = db.tx(() => {
     const p = insertPost(topic.id, userId, body, "");
     if (attached) setAttached(p.id, attached, userId);
+    follow(userId, topic.id, true); markRead(userId, topic.id, p.id); // also while it waits for approval, like a new topic
     if (pending) {
       db.run("UPDATE posts SET pending = 1, deleted_at = ? WHERE id = ?", Date.now(), p.id);
       return p.id;
     }
     refreshTopic(topic.id); refreshForum(topic.forum_id); refreshUser(userId);
-    follow(userId, topic.id, true); markRead(userId, topic.id, p.id);
     announce(topic, p.id, userId, p);
     return p.id;
   });
@@ -351,6 +351,14 @@ function refreshFirst(id: number) {
   db.run("UPDATE topics SET first_post_id = ?, user_id = ?, created_at = ? WHERE id = ?", p.id, isPrivate(t.forum_id) ? t.user_id : p.user_id, p.created_at, id);
 }
 
+/** Before posts go to another topic: whoever has read that one further, but not yet these posts, goes back to the first of them. They should rather see a post twice than miss one. */
+function unreadAt(to: number, from: number, posts: string) {
+  db.run(`INSERT INTO topic_reads (user_id, topic_id, last_post_id) SELECT x.user_id, x.topic_id, x.first_new - 1 FROM (
+      SELECT r.user_id, r.topic_id, r.last_post_id, (SELECT MIN(p.id) FROM posts p WHERE p.topic_id = ?2 AND p.deleted_at IS NULL AND p.user_id <> r.user_id AND p.id > u.read_all_id AND p.id > COALESCE(o.last_post_id, 0) AND ${posts}) first_new
+      FROM topic_reads r JOIN users u ON u.id = r.user_id LEFT JOIN topic_reads o ON o.user_id = r.user_id AND o.topic_id = ?2 WHERE r.topic_id = ?1) x
+    WHERE x.first_new <= x.last_post_id ON CONFLICT (user_id, topic_id) DO UPDATE SET last_post_id = excluded.last_post_id`, to, from);
+}
+
 /** Moves posts to another topic, or to a new one with this title. The first post always stays. */
 export function movePosts(from: Row, ids: number[], to: Row | { title: string; forumId: number }): number {
   const chosen = db.all(`SELECT id, user_id, created_at FROM posts WHERE topic_id = ? AND deleted_at IS NULL AND id <> ? AND id IN ${idList(ids)} ORDER BY id`, from.id, from.first_post_id);
@@ -367,6 +375,7 @@ export function movePosts(from: Row, ids: number[], to: Row | { title: string; f
       db.run("INSERT INTO topic_reads (user_id, topic_id, last_post_id) SELECT user_id, ?, last_post_id FROM topic_reads WHERE topic_id = ?", target, from.id);
     } else { target = to.id; forumId = to.forum_id; }
     const list = idList(chosen.map((p) => p.id));
+    if (!("forumId" in to)) unreadAt(target, from.id, `p.id IN ${list}`);
     db.run(`UPDATE posts SET topic_id = ? WHERE id IN ${list}`, target);
     db.run(`UPDATE topics SET solution_id = NULL WHERE id = ? AND solution_id IN ${list}`, from.id);
     refreshFirst(target);
@@ -378,12 +387,11 @@ export function movePosts(from: Row, ids: number[], to: Row | { title: string; f
 /** Everything from one topic goes into another one. The old address leads to the new place. */
 export function mergeTopics(from: Row, to: Row) {
   db.tx(() => {
+    unreadAt(to.id, from.id, "1 = 1");
     db.run("UPDATE posts SET topic_id = ? WHERE topic_id = ?", to.id, from.id);
     S.change(from.first_post_id, { title: "" });
     db.run("INSERT OR IGNORE INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", to.id, from.id);
     copyStops(from.id, to.id);
-    // Who had read further in one than in the other should rather see a post twice than miss one.
-    db.run("INSERT INTO topic_reads (user_id, topic_id, last_post_id) SELECT a.user_id, a.topic_id, LEAST(a.last_post_id, b.last_post_id) FROM topic_reads a JOIN topic_reads b ON b.user_id = a.user_id WHERE a.topic_id = ? AND b.topic_id = ? ON CONFLICT (user_id, topic_id) DO UPDATE SET last_post_id = excluded.last_post_id", to.id, from.id);
     for (const t of ["follows", "topic_reads"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, from.id);
     if (db.get("SELECT 1 FROM polls WHERE topic_id = ?", from.id) && !db.get("SELECT 1 FROM polls WHERE topic_id = ?", to.id)) {
       db.run("INSERT INTO polls (topic_id, question, multi, closes_at, most, change, names, later) SELECT ?, question, multi, closes_at, most, change, names, later FROM polls WHERE topic_id = ?", to.id, from.id);

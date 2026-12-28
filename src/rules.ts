@@ -46,7 +46,7 @@ export function parse(kind: Kind, input: string): { pattern?: string; error?: st
     return { pattern: `${m![1]}/${bits}` };
   }
   p = p.replace(/^https?:\/\//, "").replace(/^(?:\*\.|www\.|@)/, "").replace(/[/?#].*$/, "");
-  return HOST.test(p) ? { pattern: new URL(`http://${p}`).hostname } : { error: "Enter a domain, for example example.com." };
+  return HOST.test(p) && URL.canParse(`http://${p}`) ? { pattern: new URL(`http://${p}`).hostname } : { error: "Enter a domain, for example example.com." };
 }
 
 interface Compiled { row: Row; re?: RegExp; net?: BlockList }

@@ -179,3 +179,11 @@ test("The API changes and deletes one's own messages, with the right for it", as
   assert.equal((await call("DELETE", `/message/${m}`, anna)).status, 204);
   assert.deepEqual([(await one()).html, (await one()).deleted], ["", true]);
 });
+
+test("All conversations can be reached, page by page", async () => {
+  for (let i = 0; i < 101; i++) talk("Cara", ["Dora"], `Talk number ${i}.`, "x");
+  const all = db.value("SELECT COUNT(*) FROM conversation_members WHERE user_id = ?", uid("Dora")) as number, seen = new Set<string>(), last = Math.ceil(all / 50);
+  for (let page = 1; page <= last; page++) for (const m of (await b.Dora.get(`/messages?page=${page}`)).text.matchAll(/href="(\/messages\/\d+)"/g)) seen.add(m[1]);
+  assert.equal(seen.size, all); assert.match((await b.Dora.get("/messages")).text, /href="\/messages\?page=2"/); assert.equal((await b.Dora.get(`/messages?page=${last + 1}`)).status, 404);
+  assert.match((await b.Dora.get("/messages?q=Talk")).text, /Talk number 100\./);
+});
