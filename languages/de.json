@@ -3611,6 +3611,30 @@
   "people": {
    "one": "Person",
    "other": "Personen"
+  },
+  "Search in messages": "Suche in Nachrichten",
+  "{0} is already part of this conversation.": "{0} ist schon Teil dieser Unterhaltung.",
+  "{0} has left this conversation and can't be added again.": "{0} hat diese Unterhaltung verlassen und kann nicht wieder hinzugefügt werden.",
+  "A conversation can have {0} participants at most.": "Eine Unterhaltung kann höchstens {0} Beteiligte haben.",
+  "Search in your messages": "In deinen Nachrichten suchen",
+  "Nothing found.": "Nichts gefunden.",
+  "Subjects": "Betreffe",
+  "You were added later. What was written before stays with the others.": "Du wurdest später hinzugefügt. Was vorher geschrieben wurde, bleibt bei den anderen.",
+  "{0} added {1}": "{0} hat {1} hinzugefügt",
+  "{0} added somebody who is no longer here": "{0} hat jemanden hinzugefügt, der nicht mehr dabei ist",
+  "edited": "bearbeitet",
+  "This message was deleted.": "Diese Nachricht wurde gelöscht.",
+  "Delete this message for everybody? This can't be undone.": "Diese Nachricht für alle löschen? Das lässt sich nicht rückgängig machen.",
+  "Add people": "Leute hinzufügen",
+  "Separate several names with commas. They only see what is written from now on, and everybody sees that you added them.": "Trenne mehrere Namen mit Kommas. Sie sehen nur, was ab jetzt geschrieben wird, und alle sehen, dass du sie hinzugefügt hast.",
+  "Only the member who started this conversation can add people, up to ten.": "Nur wer diese Unterhaltung begonnen hat, kann Leute hinzufügen, höchstens zehn.",
+  "This message can't be changed any more.": "Diese Nachricht lässt sich nicht mehr ändern.",
+  "Edit message": "Nachricht bearbeiten",
+  "Everybody in the conversation sees that the message was changed.": "Alle in der Unterhaltung sehen, dass die Nachricht geändert wurde.",
+  "Message deleted.": "Nachricht gelöscht.",
+  "messages": {
+   "one": "Nachricht",
+   "other": "Nachrichten"
   }
  }
 }

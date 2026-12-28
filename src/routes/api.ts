@@ -17,7 +17,7 @@ import { settings } from "../settings.ts";
 import { Limiter, MIN } from "../util.ts";
 import { layout } from "../views/layout.ts";
 import { postOr404, topicOr404 } from "./forums.ts";
-import { sendTo } from "./people.ts";
+import { changeFor, deleteFor, sendTo } from "./people.ts";
 
 export const API_VERSION = "1";
 const perMember = new Limiter(120, MIN);
@@ -289,7 +289,7 @@ call({ method: "GET", path: "/search", about: "Search in titles and texts", quer
 call({ method: "GET", path: "/notifications", scope: "read", about: "Your notifications, newest first", gives: "notifications", fn: (c) => ({ notifications: F.notices(c.access).map((n) => ({ id: n.id, type: n.type, by: { id: n.actor_id, name: n.username }, topic: n.title, post_id: n.post_id, created_at: iso(n.created_at), read: !!n.read_at, url: absolute(`/notification/${n.id}`) })) }) });
 call({ method: "POST", path: "/notifications/read", scope: "write", about: "Mark all notifications as read", gives: "", fn: (c) => { db.run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND hidden = 0", Date.now(), member(c)); } });
 const conversation = (c: Ctx): Row => {
-  const x = db.get("SELECT c.* FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id WHERE c.id = ? AND m.user_id = ?", c.id, member(c));
+  const x = db.get("SELECT c.*, m.since_id FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id WHERE c.id = ? AND m.user_id = ?", c.id, member(c));
   if (!x) throw notFound("This conversation doesn't exist, or you're not part of it.");
   return x;
 };
@@ -298,9 +298,12 @@ call({ method: "GET", path: "/messages", scope: "messages", about: "Your convers
   fn: (c) => paged(c, "conversations", (n, o) => db.all(`SELECT c.*, m.last_read_id, x.created_at FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id WHERE m.user_id = ? AND ${F.LISTED} ORDER BY c.last_message_id DESC LIMIT ? OFFSET ?`, member(c), n, o),
     (x) => ({ id: x.id, title: x.title, members: people(x.id), last_message_at: iso(x.created_at), unread: x.last_message_id > x.last_read_id, url: absolute(`/messages/${x.id}`) })) });
 call({ method: "GET", path: "/messages/:id", scope: "messages", about: "The messages of a conversation, oldest first", query: PAGING, gives: "messages, page, more",
-  fn: (c) => { const x = conversation(c); return paged(c, "messages", (n, o) => db.all("SELECT m.*, u.username FROM messages m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? ORDER BY m.id LIMIT ? OFFSET ?", x.id, n, o), (m) => ({ id: m.id, author: { id: m.user_id, name: m.username }, html: m.html, created_at: iso(m.created_at) })); } });
+  fn: (c) => { const x = conversation(c); return paged(c, "messages", (n, o) => db.all("SELECT m.*, u.username FROM messages m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? AND m.id >= ? AND m.added = 0 ORDER BY m.id LIMIT ? OFFSET ?", x.id, x.since_id, n, o), (m) => ({ id: m.id, author: { id: m.user_id, name: m.username }, html: m.deleted_at ? "" : m.html, created_at: iso(m.created_at), edited: !!m.edited_at, deleted: !!m.deleted_at })); } });
 call({ method: "POST", path: "/messages/:id", scope: "messages", about: "Answer in a conversation", body: { text: ["string", "Markdown", true] }, gives: "id",
   fn: (c, f) => ({ id: sendTo(c, conversation(c), f.text("text")) }) });
+call({ method: "PATCH", path: "/message/:id", scope: "messages", about: "Change a message of your own, as long as your posts can be changed. The others see that it was changed", body: { text: ["string", "Markdown", true] }, gives: "",
+  fn: (c, f) => changeFor(c, f.text("text")) });
+call({ method: "DELETE", path: "/message/:id", scope: "messages", about: "Delete a message of your own, for everybody", gives: "", fn: (c) => deleteFor(c) });
 
 /* ---------- Documentation ---------- */
 

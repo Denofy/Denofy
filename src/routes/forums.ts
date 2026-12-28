@@ -1,14 +1,14 @@
 import { throughUs } from "../pictures.ts";
 import { counted, tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, lines, Redirect, type Ctx, type Form } from "../http.ts";
-import { html, raw, esc, type Raw } from "../html.ts";
+import { html, raw, type Raw } from "../html.ts";
 import { idList, type Mod } from "../access.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
 import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, goneTag, feedLink, forumSign, hue, icon, labelTag, forumsAt, layout, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
+import { avatar, editor, field, goneTag, feedLink, forumSign, hue, icon, labelTag, forumsAt, layout, mark, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as A from "../areas.ts";
 import { areaList, around, blogHead, comments, extraFields, facts, filterForm, filterOf, readExtras, readingTime, type Extras } from "./areas.ts";
@@ -740,7 +740,6 @@ const finding = (c: Ctx): F.Find => ({ q: c.q("q").slice(0, 200), forum: Number(
 get("/search", (c) => {
   const f = finding(c), asked = !!(f.q || f.author);
   const { total, more, hits } = F.search(c.access, f, 20, (c.page - 1) * 20);
-  const mark = (s: string) => raw(esc(s).replaceAll("\u0001", "<mark>").replaceAll("\u0002", "</mark>"));
   const labels = F.labels(), some = (x: number | string | undefined) => !!x;
   const nothing = f.author && !F.lookupUser(f.author.trim()) ? tr`There is no member “${f.author}”.` : some(f.label || f.from || f.to || f.state || f.within || f.forum || f.author) ? tr("Nothing found. Try fewer words or filters.") : tr`Nothing found for “${f.q}”. Try fewer or shorter words.`;
   return c.html(layout(c, { title: tr("Search"), body: html`<h1>Search</h1>

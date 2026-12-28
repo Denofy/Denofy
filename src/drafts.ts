@@ -10,7 +10,7 @@ import { DAY } from "./util.ts";
 
 /* ---------- Drafts ---------- */
 
-const KEY = /^(new-topic|new-message|(topic|message)-\d{1,15})$/;
+const KEY = /^(new-topic|new-message|(topic|message|change)-\d{1,15})$/;
 const KEEP = 90 * DAY, MAX = 50;
 export const draft = (userId: number, key: string) => db.get("SELECT title, body, updated_at FROM drafts WHERE user_id = ? AND key = ?", userId, key);
 export const drafts = (userId: number) => db.all("SELECT * FROM drafts WHERE user_id = ? ORDER BY updated_at DESC", userId);

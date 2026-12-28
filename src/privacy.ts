@@ -29,8 +29,8 @@ export function exportUser(u: Row) {
     entries: db.all("SELECT id, title, summary FROM topics t WHERE user_id = ? AND (summary <> '' OR EXISTS (SELECT 1 FROM data_values v WHERE v.topic_id = t.id)) ORDER BY id", u.id).map((t) => ({ title: t.title, summary: t.summary, fields: db.all("SELECT f.title name, v.value FROM data_values v JOIN data_fields f ON f.id = v.field_id WHERE v.topic_id = ? ORDER BY f.position, f.id", t.id) })),
     albums_and_versions: db.all("SELECT p.id, v.name, v.link, r.stars FROM posts p LEFT JOIN versions v ON v.post_id = p.id LEFT JOIN ratings r ON r.post_id = p.id WHERE p.user_id = ? AND (v.post_id IS NOT NULL OR r.post_id IS NOT NULL OR EXISTS (SELECT 1 FROM attachments a WHERE a.post_id = p.id)) ORDER BY p.id", u.id)
       .map((p) => ({ post_id: p.id, ...(p.name ? { version: p.name, link: p.link } : {}), ...(p.stars ? { stars: p.stars } : {}), files: itemsOf(p.id).map((f) => ({ name: f.name, caption: f.note })) })),
-    messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
-    received_messages: dated(db.all("SELECT c.title subject, w.username sender, m.html, m.created_at FROM conversation_members x JOIN conversations c ON c.id = x.conversation_id JOIN messages m ON m.conversation_id = c.id JOIN users w ON w.id = m.user_id WHERE x.user_id = ?1 AND m.user_id <> ?1 ORDER BY m.id", u.id)),
+    messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? AND m.added = 0 ORDER BY m.id", u.id)),
+    received_messages: dated(db.all("SELECT c.title subject, w.username sender, m.html, m.created_at FROM conversation_members x JOIN conversations c ON c.id = x.conversation_id JOIN messages m ON m.conversation_id = c.id JOIN users w ON w.id = m.user_id WHERE x.user_id = ?1 AND m.user_id <> ?1 AND m.id >= x.since_id AND m.deleted_at IS NULL AND m.added = 0 ORDER BY m.id", u.id)),
     drafts: db.all("SELECT key, title, body, updated_at FROM drafts WHERE user_id = ?", u.id).map((d) => ({ ...d, updated_at: iso(d.updated_at) })),
     scheduled_topics: db.all("SELECT s.title, t.title reply_to, s.body, s.publish_at FROM scheduled s LEFT JOIN topics t ON t.id = s.topic_id WHERE s.user_id = ?", u.id).map((d) => ({ ...d, publish_at: iso(d.publish_at) })),
     files: dated(db.all("SELECT * FROM files WHERE user_id = ? AND big_id IS NULL ORDER BY id", u.id).map((f) => ({ name: f.name, size: f.size, address: files.href(f), created_at: f.created_at }))),
@@ -89,7 +89,7 @@ export function eraseMessages() {
   for (const m of db.all("SELECT m.id, m.user_id FROM messages m WHERE m.erase = 1 AND NOT EXISTS (SELECT 1 FROM other_reports r WHERE r.kind = 'message' AND r.ref = m.id AND r.handled_at IS NULL)")) db.tx(() => {
     const used = db.all("SELECT f.* FROM files f WHERE f.id IN (SELECT x.file_id FROM file_uses x WHERE x.message_id = ?) AND f.user_id = ?", m.id, m.user_id);
     db.run("DELETE FROM file_uses WHERE message_id = ?", m.id);
-    db.run("UPDATE messages SET html = ?, erase = 0 WHERE id = ?", GONE, m.id);
+    db.run("UPDATE messages SET html = ?, body = NULL, words = '', erase = 0 WHERE id = ?", GONE, m.id);
     for (const f of used) if (!db.get("SELECT 1 FROM file_uses WHERE file_id = ?", f.id)) files.remove(f);
   });
 }
@@ -113,7 +113,7 @@ export async function deleteUser(u: Row, withPosts: boolean, withMessages = fals
     for (const n of names) db.run("DELETE FROM alerts WHERE link = ?1 OR SUBSTR(text, 1, CHAR_LENGTH(?2)) = ?2", `/member/${u.id}`, `${n} `);
     db.run("UPDATE mod_log SET target = ?, link = ? WHERE link LIKE ?", name, `/member/${u.id}`, `/member/${u.id}-%`);
     forgetInLog(names, name);
-    if (withMessages) { db.run("UPDATE messages SET erase = 1 WHERE user_id = ?", u.id); eraseMessages(); }
+    if (withMessages) { db.run("UPDATE messages SET erase = 1 WHERE user_id = ? AND added = 0", u.id); eraseMessages(); }
     // Nobody can answer any more, and the last one to go takes the conversation along
     for (const c of db.all("SELECT conversation_id id FROM conversation_members WHERE user_id = ?", u.id)) leaveConversation(c.id, u.id);
     files.removeUnusedOf(u.id);

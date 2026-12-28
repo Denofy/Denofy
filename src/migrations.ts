@@ -554,4 +554,13 @@ export const migrations: Migration[] = [
   ALTER TABLE messages ADD COLUMN erase INTEGER NOT NULL DEFAULT 0; -- the text goes as soon as no report about it is open
   UPDATE mod_log SET target = 'Deleted member' WHERE action = 'Account deleted';
   `,
+  /* 7: private messages can be changed, deleted and found, and people can join later, see messages.ts */ `
+  ALTER TABLE messages ADD COLUMN body TEXT; -- as it was written. Missing in messages from before this step, which can't be changed
+  ALTER TABLE messages ADD COLUMN words TEXT; -- what it is found by, see lineFor in search.ts. Missing = not prepared yet
+  ALTER TABLE messages ADD COLUMN edited_at INTEGER;
+  ALTER TABLE messages ADD COLUMN deleted_at INTEGER; -- by its author. The text goes with "erase"
+  ALTER TABLE messages ADD COLUMN added INTEGER NOT NULL DEFAULT 0; -- 1 = no text, but the note that somebody was added
+  ALTER TABLE conversation_members ADD COLUMN since_id INTEGER NOT NULL DEFAULT 0; -- added later: sees messages from this one on
+  ALTER TABLE other_reports ADD COLUMN seen TEXT; -- the message as it was when it was reported, until the report is closed
+  `,
 ];

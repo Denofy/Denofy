@@ -4,6 +4,7 @@ import { HttpError, get, notFound, post, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import * as F from "../forum.ts";
+import { messageFor } from "../messages.ts";
 import * as Rep from "../reports.ts";
 import { HOUR, Limiter } from "../util.ts";
 import { layout, problem, userLink, when } from "../views/layout.ts";
@@ -30,8 +31,8 @@ export async function takeReport(c: Ctx, kind: Rep.Kind, ref: number, authorId: 
 /** A message somebody else wrote in a conversation this member is part of. */
 function message(c: Ctx): Row {
   const u = c.need();
-  const m = db.get("SELECT m.*, w.username FROM messages m JOIN conversation_members x ON x.conversation_id = m.conversation_id AND x.user_id = ?1 JOIN users w ON w.id = m.user_id WHERE m.id = ?2 AND m.user_id <> ?1", u.id, c.id);
-  if (!m) throw notFound("This message doesn't exist.");
+  const m = messageFor(u.id, c.id);
+  if (!m || m.user_id === u.id) throw notFound("This message doesn't exist.");
   return m;
 }
 const view = (m: Row) => html`<div class="panel form"><p class="hint">${userLink(m.user_id, m.username)}, ${when(m.created_at)}</p><div class="prose">${raw(m.html)}</div></div>`;
@@ -48,7 +49,7 @@ export function otherReports(c: Ctx): Raw {
   const cases = [...Map.groupBy(Rep.open(c.access), (r) => `${r.kind} ${r.ref}`).values()];
   return html`${cases.length > 0 && html`<h2>Reported messages and events</h2>${cases.map((all) => { const r = all[0]; return html`<article class="panel form report"><h3>${r.kind === "message" ? tr`Message by ${r.author}` : tr`Event by ${r.author}`}</h3>
     ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}
-    ${r.kind === "message" ? html`<blockquote class="prose">${r.html ? raw(r.html) : tr("The message doesn't exist any more.")}</blockquote><p class="hint">You see only this message. The rest of the conversation stays private.</p>` : html`<p><a href="/event/${r.ref}">Look at the event</a></p>`}
+    ${r.kind === "message" ? html`${[...new Set(all.map((x) => x.html))].map((seen) => html`<blockquote class="prose">${seen ? raw(seen) : tr("The message doesn't exist any more.")}</blockquote>`)}<p class="hint">You see only this message. The rest of the conversation stays private.</p>` : html`<p><a href="/event/${r.ref}">Look at the event</a></p>`}
     <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.</p>${teamBox(c, `other:${r.id}`)}
     <div class="row">${c.access.team("warn") && html`<a class="btn quiet" href="/member/${r.author_id}/warn">Warn ${r.author}</a>`}<form method="post" action="/mod/other/${r.id}"><button class="btn" name="action" value="acted">Close: we took action</button> <button class="btn quiet" name="action" value="kept">Close: nothing wrong</button></form></div></article>`; })}`}`;
 }

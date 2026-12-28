@@ -58,6 +58,9 @@ The first public beta.
 - **Write first, sign up afterwards:** visitors can write a reply that waits for a day until they have an account
 - **Bin** for removed topics and posts, to restore them or delete them for good
 - **Merge posts** by the same author, mark a reply as the **official answer**, and publish replies later
+- **Private messages** can be changed as long as own posts can, and deleted at any time. Everybody sees that a message was changed or deleted. What was reported stays as it was for the team until the report is closed. Messages from before the update can be deleted, but not changed
+- **Search in your own messages,** and **add people** to a conversation you started, up to ten. They see only what is written from then on, and everybody sees who was added
+- **API:** `PATCH` and `DELETE /message/:id` for one's own messages, and messages now say `edited` and `deleted`
 - **Report** private messages and events. The team sees only the reported message. **Leave** a conversation
 - **Reactions** of your own, and **polls** in which votes can be changed, names are visible or results wait
 - **Widgets:** boxes beside or below the overview, forums and topics, for example latest posts, trending topics, highlights, a text of your own or links, for everybody or only some groups. Extensions can bring more kinds. What stood beside the forums stays: **Admin → Widgets**

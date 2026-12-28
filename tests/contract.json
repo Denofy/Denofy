@@ -239,6 +239,18 @@
    "body": {
     "text": "string, required"
    }
+  },
+  "PATCH /message/:id": {
+   "scope": "messages",
+   "query": {},
+   "body": {
+    "text": "string, required"
+   }
+  },
+  "DELETE /message/:id": {
+   "scope": "messages",
+   "query": {},
+   "body": {}
   }
  },
  "answers": {
@@ -530,7 +542,9 @@
       "name": "string"
      },
      "html": "string",
-     "created_at": "string"
+     "created_at": "string",
+     "edited": "boolean",
+     "deleted": "boolean"
     }
    },
    "page": "number",

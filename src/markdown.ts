@@ -214,7 +214,9 @@ function blocks(lines: string[], st: State, depth: number): string {
 export const withoutSpoilers = (src: string) => src.replace(/^ {0,3}(?:> ?){0,6}:{3,}[ \t]*spoiler\b[\s\S]*?(?:^ {0,3}(?:> ?){0,6}:{3,}[ \t]*$|(?![\s\S]))/gim, "");
 
 /** What a reader sees of a text, in one line and without any markup. Pictures and files are named by their label. */
-export const readable = (src: string): string => renderMarkdown(src, () => undefined, { own: (url) => url, file: () => ({ name: "", size: "", image: true, width: null, height: null }) }).html
+export const readable = (src: string): string => textOf(renderMarkdown(src, () => undefined, { own: (url) => url, file: () => ({ name: "", size: "", image: true, width: null, height: null }) }).html);
+/** The same for a text that is HTML already. */
+export const textOf = (html: string): string => html
   .replace(/<img [^>]*?alt="([^"]*)"[^>]*>/g, " $1 ").replace(/<\/?(?:a|code|del|em|span|strong)\b[^>]*>/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
   .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"' })[e] ?? "'");
 
