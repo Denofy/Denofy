@@ -11,6 +11,7 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { flush } = await import("../src/mail.ts");
 const { base32, codeAt, matchStep, stepAt, unbase32 } = await import("../src/totp.ts");
+const { changed, checkText } = await import("../src/rules.ts");
 const { deviceName, login } = await import("../src/auth.ts");
 
 const PW = "a-long-test-password";
@@ -237,6 +238,31 @@ test("Spam: question at sign-up, links from newcomers, clean-up in one step", as
   // Long-standing members are protected from this button
   db.run("UPDATE users SET created_at = 1 WHERE username = 'Ben'");
   assert.equal((await mod.post(`/member/${uid("Ben")}/spam`)).status, 403);
+});
+
+test("Rules read long texts quickly and still find what they should", async () => {
+  const rule = (kind: string, pattern: string) => { db.run("DELETE FROM rules"); db.run("INSERT INTO rules (kind, pattern, action, created_at) VALUES (?, ?, 'refuse', 1)", kind, pattern); changed(); };
+  const broken = (kind: string, pattern: string, text: string) => { rule(kind, pattern); return checkText(text) === "refuse"; };
+  const quick = (what: string, start: number) => assert.ok(performance.now() - start < 5000, `${what} took ${Math.round(performance.now() - start)} ms`);
+  try {
+    for (const t of ["see pills.example", "https://www.PILLS.example/x", "a.b.pills.example.", "x..pills.example", "-.pills.example", "pills.example1", `${"a.".repeat(200)}pills.example`]) assert.ok(broken("link", "pills.example", t), t.slice(-30));
+    for (const t of ["pills example", "mypills.example", "pills.example.org", "pills.examples"]) assert.ok(!broken("link", "pills.example", t), t);
+    for (const [p, t] of [["casino*", "Casinos here"], ["*casino*", "mycasinos"], ["b*g*n", "xx beginn begin"], ["*a*b", "caab"], ["free money", "free \n money"], ["fr*e m*y", "free my money"]]) assert.ok(broken("word", p, t), p);
+    for (const [p, t] of [["casino*", "mycasino"], ["*casino", "casinos"], ["b*g*n", "big one"], ["*a*b", "aaaa b"], ["money", "moneys"]]) assert.ok(!broken("word", p, t), p);
+    for (const [kind, pattern, text] of [["link", "pills.example", "a.".repeat(195_000)], ["link", "pills.example", "a".repeat(390_000)], ["word", "*a*b", "a".repeat(390_000)], ["word", "a*a*b", "a".repeat(390_000)], ["word", "*a b", " ".repeat(390_000)]]) {
+      const start = performance.now();
+      assert.ok(!broken(kind, pattern, text));
+      quick(`${kind} ${pattern}`, start);
+    }
+    // The profile checks what it stores, not everything that was sent
+    rule("link", "pills.example");
+    const start = performance.now(), send = (bio: string) => anna.post("/account", { title: "", location: "", theme: "auto", bio });
+    assert.equal((await send("a.".repeat(190_000))).status, 303);
+    quick("Saving the profile", start);
+    assert.equal(db.value("SELECT CHAR_LENGTH(bio) FROM users WHERE username = 'Anna'"), 1000);
+    assert.equal((await send("Buy at www.pills.example")).status, 422);
+    assert.equal((await send(`${"x".repeat(1000)} www.pills.example`)).status, 303);
+  } finally { db.run("DELETE FROM rules"); changed(); db.run("UPDATE users SET bio = '' WHERE username = 'Anna'"); }
 });
 
 test("Export contains the new data and deletion removes it", async () => {

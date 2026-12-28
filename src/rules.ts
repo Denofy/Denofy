@@ -14,6 +14,18 @@ export const KINDS: Record<Kind, { label: string; hint: string; actions: Record<
 /** Letters that look different but are written to get around rules. */
 const plain = (s: string) => s.normalize("NFKC").replace(/[\u00AD\u200B-\u200F\u2060\uFEFF]/g, "").toLowerCase();
 const wild = (p: string, any: string) => p.split("*").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ +/g, "\\s+")).join(any);
+/**
+ * The same for words in a text. A * at the edge leaves out nothing, so it only lifts the condition there. One in between goes to the first
+ * place that fits and never looks for another one: trying them all could take minutes for long texts, and meanwhile nobody else got an answer.
+ */
+function wordPattern(p: string): RegExp {
+  const [start, ...rest] = p.split("*").map((x) => wild(x, "")), end = rest.pop();
+  const L = "[\\p{L}\\p{N}]", next = (x: string) => { groups++; return `(?=(${L}*?${x}))\\${groups}`; };
+  let groups = 0, re = `(?<!${L})${start}`;
+  for (const x of rest) re += next(x);
+  if (end) re += `${L}*${end}`;
+  return new RegExp(end === "" ? re : `${re}(?!${L})`, "u");
+}
 const HOST = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]{2,}$/u;
 
 /** Cleans up what was entered. Returns an error message or the pattern to store. */
@@ -42,7 +54,7 @@ let cache: Compiled[] | undefined;
 export const changed = () => { cache = undefined; };
 function compiled(kind: Kind): Compiled[] {
   cache ??= db.all("SELECT * FROM rules ORDER BY id").map((row): Compiled => {
-    if (row.kind === "word") return { row, re: new RegExp(`(?<![\\p{L}\\p{N}])${wild(row.pattern, "[\\p{L}\\p{N}]*")}(?![\\p{L}\\p{N}])`, "u") };
+    if (row.kind === "word") return { row, re: wordPattern(row.pattern) };
     if (row.kind === "name") return { row, re: new RegExp(`^${wild(row.pattern, ".*")}$`, "u") };
     if (row.kind !== "ip") return { row };
     const net = new BlockList(), [ip, bits] = row.pattern.split("/");
@@ -54,16 +66,32 @@ function compiled(kind: Kind): Compiled[] {
 const hit = (c: Compiled) => { db.run("UPDATE rules SET hits = hits + 1 WHERE id = ?", c.row.id); return c.row.action as string; };
 const within = (host: string, domain: string) => host === domain || host.endsWith("." + domain);
 
-/** All hosts a text links to, also without http in front. */
+const LABEL = /^[\p{L}\p{N}][\p{L}\p{N}-]{0,62}$/u, LABEL_END = /[\p{L}\p{N}][\p{L}\p{N}-]{0,62}$/u, TOP = /^\p{L}{2,24}/u;
+/** All hosts a text links to, also without http in front. `text` comes from plain(). Goes over the text once, however many dots there are. */
 function hosts(text: string): string[] {
-  return (plain(text).match(/(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62})\.)+[\p{L}]{2,24}/gu) ?? []).slice(0, 500).flatMap((h) => { try { return [new URL(`http://${h}`).hostname]; } catch { return []; } });
+  const list: string[] = [];
+  for (const [run] of text.matchAll(/[\p{L}\p{N}.-]+/gu)) {
+    let labels: string[] = [], found: string[] | undefined;
+    const keep = () => { if (found) list.push(found.join(".")); found = undefined; };
+    for (const part of run.split(".")) {
+      const top = labels.length ? TOP.exec(part)?.[0] : undefined;
+      if (top) found = [...labels, top];
+      if (labels.length && LABEL.test(part)) { labels.push(part); if (labels.length > 126) labels.shift(); continue; } // no address has more
+      keep();
+      const tail = LABEL_END.exec(part.slice(-126))?.[0];
+      labels = tail ? [tail] : [];
+    }
+    keep();
+    if (list.length >= 500) break;
+  }
+  return list.slice(0, 500).flatMap((h) => { try { return [new URL(`http://${h}`).hostname]; } catch { return []; } });
 }
 
 /** The strictest rule a text breaks: refuse, hold or nothing. */
 export function checkText(text: string): "refuse" | "hold" | "" {
   const words = compiled("word"), links = compiled("link");
   if (!words.length && !links.length) return "";
-  const t = plain(text), h = links.length ? hosts(text) : [];
+  const t = plain(text).replace(/\s+/g, " "), h = links.length ? hosts(t) : [];
   const found = [...words.filter((c) => c.re!.test(t)), ...links.filter((c) => h.some((x) => within(x, c.row.pattern)))].map(hit);
   return found.includes("refuse") ? "refuse" : found.length ? "hold" : "";
 }
