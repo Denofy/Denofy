@@ -239,19 +239,21 @@ post("/account", async (c) => {
   const f = await c.form();
   const theme = ["auto", "light", "dark"].includes(f.str("theme")) ? f.str("theme") : "auto";
   const values = C.fields().filter((x) => f.has(`pf-${x.id}`)).map((x) => ({ x, v: x.kind === "long" ? f.text(`pf-${x.id}`).slice(0, 1000) : f.str(`pf-${x.id}`, x.kind === "link" ? 300 : 100) }));
-  if (!c.access.team("fast") && checkText(`${f.str("title", 40)} ${f.str("location", 60)} ${f.text("bio")} ${f.text("signature")} ${values.map((x) => x.v).join(" ")}`)) return c.html(accountPage(c, REFUSED), 422);
+  // Only what is stored gets checked. The form itself can be far longer
+  const bio = f.text("bio").slice(0, 1000), signature = signaturesOn() && f.has("signature") ? f.text("signature").trim() : undefined;
   const wrong = values.map(({ x, v }) => C.checkValue(x, v)).find(Boolean);
   if (wrong) return c.html(accountPage(c, wrong), 422);
-  if (signaturesOn() && f.has("signature")) {
-    const text = f.text("signature").trim(), no = signatureProblem(text);
-    if (no) return c.html(accountPage(c, no), 422);
-    db.run("UPDATE users SET signature = ?, show_signatures = ? WHERE id = ?", text, f.str("show_signatures") === "0" ? 0 : 1, u.id);
+  const no = signature === undefined ? "" : signatureProblem(signature);
+  if (no) return c.html(accountPage(c, no), 422);
+  if (!c.access.team("fast") && checkText(`${f.str("title", 40)} ${f.str("location", 60)} ${bio} ${signature ?? ""} ${values.map((x) => x.v).join(" ")}`)) return c.html(accountPage(c, REFUSED), 422);
+  if (signature !== undefined) {
+    db.run("UPDATE users SET signature = ?, show_signatures = ? WHERE id = ?", signature, f.str("show_signatures") === "0" ? 0 : 1, u.id);
   }
   for (const { x, v } of values) C.setValue(u.id, x.id, v);
   if (["s", "m", "l", "xl"].includes(f.str("font_size"))) db.run("UPDATE users SET font_size = ? WHERE id = ?", f.str("font_size"), u.id);
   if (f.has("language") && (f.str("language") === "" || languages.has(f.str("language")))) db.run("UPDATE users SET language = ? WHERE id = ?", f.str("language"), u.id);
   if (settings().themeChoice === "1" && f.has("skin") && (f.str("skin") === "" || hasTheme(f.str("skin")))) db.run("UPDATE users SET skin = ? WHERE id = ?", f.str("skin"), u.id);
-  db.run("UPDATE users SET title = ?, location = ?, bio = ?, theme = ? WHERE id = ?", f.str("title", 40), f.str("location", 60), f.text("bio").slice(0, 1000), theme, u.id);
+  db.run("UPDATE users SET title = ?, location = ?, bio = ?, theme = ? WHERE id = ?", f.str("title", 40), f.str("location", 60), bio, theme, u.id);
   return c.redirect("/account", "Profile saved.");
 });
 post("/account/password", async (c) => {
