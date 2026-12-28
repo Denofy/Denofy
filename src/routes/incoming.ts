@@ -82,7 +82,8 @@ post("/admin/feeds/:id", async (c) => {
   // A feed that is out of order can still be switched off
   const error = !v.active && v.url === old.url && !f.has("try") && x.error && !x.user ? "" : x.error;
   if (error || f.has("try")) return c.html(formPage(c, v, error, x.feed), error ? 422 : 200);
-  db.run("UPDATE feeds SET url = ?, forum_id = ?, user_id = ?, prefix = ?, whole = ?, minutes = ?, active = ?, etag = '', modified = '', error = '', fails = 0, next_at = ? WHERE id = ?", v.url, x.user ? v.forum_id : old.forum_id, x.user || old.user_id, v.prefix, v.whole ? 1 : 0, v.minutes, v.active ? 1 : 0, Math.min(old.next_at, Date.now() + DAY), old.id);
+  // Another address is another feed: only the newest of what is there already become topics
+  db.run(`UPDATE feeds SET url = ?, forum_id = ?, user_id = ?, prefix = ?, whole = ?, minutes = ?, active = ?, etag = '', modified = '', read_at = ${v.url === old.url ? "read_at" : "NULL"}, error = '', fails = 0, next_at = ? WHERE id = ?`, v.url, x.user ? v.forum_id : old.forum_id, x.user || old.user_id, v.prefix, v.whole ? 1 : 0, v.minutes, v.active ? 1 : 0, Math.min(old.next_at, Date.now() + DAY), old.id);
   logAction(c.user!.id, "Feed changed", v.url.slice(0, 200), `/admin/feeds/${old.id}`);
   return c.redirect(`/admin/feeds/${old.id}`, "Saved.");
 });

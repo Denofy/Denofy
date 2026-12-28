@@ -106,6 +106,31 @@ test("HTML becomes Markdown, and nothing dangerous comes through", () => {
   assert.doesNotMatch(render(md("::: spoiler<br>x")).html, /<details/); assert.equal(plainText("<b>a</b> &amp; <script>x</script>b"), "a & b");
 });
 
+test("Names of signs become signs", () => {
+  assert.equal(toMarkdown("<p>It&rsquo;s caf&eacute; &ldquo;time&rdquo; &bull; &rarr; &Omega; &there4; &yuml;</p>"), "It’s café “time” • → Ω ∴ ÿ");
+  assert.equal(plainText("A&nbsp;B &hearts; &euro; &nobody; &constructor;"), "A B ♥ € &nobody; &constructor;");
+});
+
+test("Words in angle brackets stay in titles", () => {
+  const atom = (title: string) => readFeed(`<feed xmlns="http://www.w3.org/2005/Atom"><title>A &lt;b&gt; C</title><entry>${title}<id>1</id></entry></feed>`, ""), rssTitle = (t: string) => readFeed(rss(`<item><title>${t}</title><guid>1</guid></item>`), "").entries[0].title;
+  assert.equal(atom("<title>Why List&lt;String&gt; is slow</title>").entries[0].title, "Why List<String> is slow"); assert.equal(atom("<title>x</title>").title, "A <b> C");
+  assert.equal(atom('<title type="text">Using &lt;script&gt; tags safely</title>').entries[0].title, "Using <script> tags safely");
+  assert.equal(atom('<title type="html">&lt;b&gt;List&amp;lt;String&amp;gt;&lt;/b&gt;</title>').entries[0].title, "List<String>");
+  assert.equal(rssTitle("Why List&amp;lt;String&amp;gt; is slow"), "Why List<String> is slow");
+  for (const t of ["&lt;b&gt;Bold&lt;/b&gt; &amp;amp; more", "<![CDATA[<b>Bold</b> &amp; more]]>", "Bold &amp; more"]) assert.equal(rssTitle(t), "Bold & more", t);
+});
+
+test("Another address is treated like a new feed", async () => {
+  answer = { body: rss(...[3, 2, 1].map((n) => item(`old-${n}`))) }; assert.equal((await add({ first: "1" })).status, 303);
+  const f = feed(), n = titles().length, form = { forum: "2", name: "Boss", minutes: "60", active: "on" };
+  // Saved without another address, everything that is new counts
+  answer = { body: rss(...[5, 4, 3, 2, 1].map((n) => item(`old-${n}`))) }; await admin.post(`/admin/feeds/${f.id}`, { ...form, url: site }); assert.equal(await I.readNow(f.id), 2);
+  answer = { body: rss(...Array.from({ length: 30 }, (_, i) => item(`other-${30 - i}`))) };
+  assert.equal((await admin.post(`/admin/feeds/${f.id}`, { ...form, url: `${site}?other` })).status, 303);
+  assert.deepEqual([await I.readNow(f.id), await I.readNow(f.id)], [1, 0]); assert.equal(titles().length, n + 3); assert.equal(titles().at(-1), "Entry other-30");
+  await admin.post(`/admin/feeds/${f.id}/delete`);
+});
+
 test("Hostile feeds cost neither time nor memory", () => {
   const start = performance.now(), big = 300_000;
   const bomb = readFeed(`<!DOCTYPE lolz [<!ENTITY a "ha"><!ENTITY b "&a;&a;&a;"><!ENTITY x SYSTEM "file:///etc/passwd">]><rss><channel><item><title>&b; &x;</title></item></channel></rss>`, ""); assert.equal(bomb.entries[0].title, "&b; &x;", "own entities are not resolved");
