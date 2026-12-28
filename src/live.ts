@@ -4,7 +4,7 @@
  */
 import type { ServerResponse } from "node:http";
 
-interface Client { userId: number; topicId: number; res: ServerResponse }
+interface Client { userId: number; topicId: number; res: ServerResponse; end: NodeJS.Timeout }
 const clients = new Set<Client>();
 const MAX = 5000, PER_PERSON = 8, HOUR = 3600_000;
 
@@ -27,17 +27,22 @@ export function tellUser(userId: number, push = true) {
   if (push && !news.has(userId)) news.set(userId, Date.now());
 }
 
+/** From here on nobody writes to it any more. The connection itself can stay open for a while, if the other side is slow. */
+function forget(c: Client) { clients.delete(c); waiting.delete(c); clearTimeout(c.end); }
+function finish(c: Client) { forget(c); c.res.end(); }
+
 export function connect(res: ServerResponse, userId: number, topicId: number) {
   const mine = [...clients].filter((c) => c.userId === userId);
   if (clients.size >= MAX) return void res.end();
-  if (mine.length >= PER_PERSON) mine[0].res.end();
-  const client = { userId, topicId, res };
+  if (mine.length >= PER_PERSON) finish(mine[0]);
+  const client: Client = { userId, topicId, res, end: setTimeout(() => finish(client), HOUR) };
+  client.end.unref();
   clients.add(client);
+  res.on("close", () => forget(client));
+  // Without this, a broken connection would stop the whole forum.
+  res.on("error", () => { forget(client); res.destroy(); });
   res.write("retry: 10000\n\n");
-  const end = setTimeout(() => res.end(), HOUR);
-  end.unref();
-  res.on("close", () => { clients.delete(client); waiting.delete(client); clearTimeout(end); });
 }
 // Without a sign of life, proxies close quiet connections.
 setInterval(() => { for (const c of clients) c.res.write(": \n\n"); }, 25_000).unref();
-export const closeAll = () => { for (const c of clients) c.res.end(); };
+export const closeAll = () => { for (const c of clients) finish(c); };

@@ -13,7 +13,7 @@ import { saveSettings, settings } from "../settings.ts";
 import { fmt, MIN, url } from "../util.ts";
 import { avatar, chosenSymbol, editor, field, layout, ownLinks, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
 import { seesOnlineSql } from "../who.ts";
-import { adminPage } from "./admin.ts";
+import { adminPage, forumOptions } from "./admin.ts";
 import { cards } from "./areas.ts";
 import { welcome } from "./community.ts";
 import { forumOverview, home, newsTiles } from "./forums.ts";
@@ -76,7 +76,7 @@ function blockForm(c: Ctx, b: O.PageBlock, i: number, n: number, at: string): Ra
   const name = (k: string) => `b${i}-${k}`, title = tr(O.BLOCKS.find(([k]) => k === b.type)![1]);
   const move = (what: string, label: string, to: number) => html`<button class="btn quiet small" name="do" value="${what}-${i}" formnovalidate formaction="${at}#b${to}">${label}<span class="sr"> ${title}, ${i + 1}</span></button>`;
   const heading = field({ label: b.type === "banner" ? tr("Heading") : tr("Heading (optional)"), name: name("title"), value: b.title, attrs: `maxlength="120"${b.type === "banner" ? " required" : ""}` });
-  const places: [number, string][] = [[0, tr("All forums and areas")], ...[...c.access.nodes.values()].filter((x) => x.type === "forum").map((x): [number, string] => [x.id, x.title])];
+  const places = forumOptions(c, tr("All forums and areas"), b.forum);
   const pictures = b.type === "banner" ? db.all("SELECT * FROM files WHERE (user_id = ? AND mime LIKE 'image/%') OR key = ? ORDER BY id DESC LIMIT 60", c.user!.id, b.image.slice(6, 28)) : [];
   return html`<fieldset class="panel form block" id="b${i}"><legend>${i + 1}. ${title}</legend><input type="hidden" name="${name("type")}" value="${b.type}">
     ${heading}${b.type === "text" && editor(b.text, "", tr("Text"), name("text"), false)}

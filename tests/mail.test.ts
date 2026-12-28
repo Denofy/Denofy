@@ -11,6 +11,7 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { enqueue, flush, format } = await import("../src/mail.ts");
 const { queueDigests } = await import("../src/mails.ts");
+const { createReset } = await import("../src/auth.ts");
 
 const PW = "a-long-test-password", MIN = 60_000;
 const guest = new Browser(), admin = new Browser(), anna = new Browser(), ben = new Browser();
@@ -104,6 +105,21 @@ test("Changing the address needs the password and a confirmation", async () => {
   await guest.post(pathIn(m.text, "confirm"));
   assert.equal(db.value("SELECT email FROM users WHERE id = ?", uid("Anna")), "new@mail.example");
   assert.equal((await mails())[0].to, "anna@mail.example"); // warning to the old address
+});
+
+test("When an administrator changes an address, links sent before stop working", async () => {
+  const cleo = new Browser();
+  await guest.post(pathIn((await join(cleo, "Cleo")).text, "confirm"));
+  const reset = `/reset/${createReset(uid("Cleo"))}`;
+  await cleo.post("/account/email", { email: "cleo-old@mail.example", current: PW });
+  const confirm = pathIn((await mails())[0].text, "confirm");
+  assert.deepEqual([(await guest.get(reset)).status, (await guest.get(confirm)).status], [200, 200], "both work so far");
+  assert.equal((await admin.post(`/admin/members/${uid("Cleo")}/email`, { email: "cleo-new@mail.example", sure: "on" })).status, 303);
+  assert.deepEqual([(await guest.get(reset)).status, (await guest.get(confirm)).status], [404, 404]);
+  assert.equal((await guest.post(reset, { password: "a-brand-new-password", again: "a-brand-new-password" })).status, 404);
+  assert.equal((await guest.post(confirm)).status, 404);
+  assert.equal(db.value("SELECT email FROM users WHERE id = ?", uid("Cleo")), "cleo-new@mail.example");
+  await mails();
 });
 
 test("Notifications: bundled, only once, only if unread, without the text", async () => {

@@ -7,7 +7,7 @@ import { logAction } from "../forum.ts";
 import * as Q from "../questions.ts";
 import { url } from "../util.ts";
 import { field, problem } from "../views/layout.ts";
-import { adminPage } from "./admin.ts";
+import { adminPage, forumOf } from "./admin.ts";
 
 export function questionFields(questions: Q.Question[], answers: string[] = []): Raw {
   return html`${questions.map((q, i) => {
@@ -22,7 +22,7 @@ export function questionFields(questions: Q.Question[], answers: string[] = []):
   })}`;
 }
 
-const forumOr404 = (c: Ctx): Row => { c.needAdmin(); const n = c.access.nodes.get(c.id); if (!n || n.type !== "forum" || n.kind) throw notFound(); return n; };
+const forumOr404 = (c: Ctx): Row => { c.needAdmin(); const n = forumOf(c, c.id); if (!n || n.type !== "forum" || n.kind) throw notFound(); return n; };
 interface Input { nr: number; text: string; type: string; options: string; min: string; max: string; must: boolean; position: number }
 const inputOf = (q: Q.Question, nr: number): Input => ({ nr, text: q.text, type: q.type, options: q.options.join("\n"), min: String(q.min ?? ""), max: String(q.max ?? ""), must: q.must, position: nr });
 function page(c: Ctx, n: Row, error = "", v?: Input): Raw {

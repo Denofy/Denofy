@@ -50,7 +50,7 @@ get("/admin/settings", (c) => {
       ${choice(tr("Who can invite others"), "invites", [["staff", tr("Only the team")], ["regular", tr("The team and regular members")], ["members", tr("All members")]], s.invites)}
       <div class="field"><label for="f-welcomeText">Greeting for new members</label><textarea id="f-welcomeText" name="welcomeText" rows="3" maxlength="600" aria-describedby="h-welcomeText">${"\n"}${s.welcomeText}</textarea><small id="h-welcomeText">Shown on the first page with a few first steps, until they close it.</small></div>
       ${choice(tr("Visitors can write a reply before they sign up"), "guestWriting", [["1", tr("Yes, it is kept for a day and posted after signing up")], ["0", tr("No")]], s.guestWriting)}
-      ${select(tr("Forum for introductions"), "introForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [number, string] => [n.id, n.title])], s.introForum)}</section>
+      ${select(tr("Forum for introductions"), "introForum", forumOptions(c, tr("None"), s.introForum), s.introForum)}</section>
       <section class="panel form"><h2 id="s-names">Names</h2>
       ${choice(tr("Members can change their name themselves"), "nameChange", [["0", tr("No, only administrators change names")], ["1", tr("Yes")]], s.nameChange)}
       ${select(tr("Time between two changes of a name"), "nameWait", [["0", tr("None")], ...[7, 30, 90, 180, 365].map((n): [number, string] => [n, plural(n, "day", "days")])], s.nameWait)}
@@ -129,6 +129,11 @@ const childrenOf = (c: Ctx, id: number | null) => [...c.access.nodes.values()].f
 /** Limited administrators don't learn of forums that they can't see. */
 const known = (c: Ctx, n: Row) => n.type === "category" || c.access.can("view", n.id);
 export const forumOf = (c: Ctx, id: number): Row | undefined => { const n = c.access.nodes.get(id); return n && known(c, n) ? n : undefined; };
+/** Forums to choose from. If one is chosen that they can't see, it stays chosen, but without its name. */
+export function forumOptions(c: Ctx, none: string, chosen: unknown): [number, string][] {
+  const list = [...c.access.nodes.values()].filter((n) => n.type === "forum" && known(c, n)).map((n): [number, string] => [n.id, n.title]), now = Number(chosen) || 0;
+  return [[0, none], ...list, ...(now && !list.some(([id]) => id === now) ? [[now, tr("A forum that you can't see")] as [number, string]] : [])];
+}
 
 get("/admin/forums", (c) => {
   c.needAdmin();
@@ -350,8 +355,11 @@ post("/admin/members/:id/email", async (c) => {
   if (email === u.email) return c.redirect(`/admin/members/${u.id}`);
   const error = checkEmail(email);
   if (error) throw new HttpError(422, error);
-  db.run(`UPDATE users SET email = ?, email_verified_at = ?, ${FRESH} WHERE id = ?`, email, f.has("sure") || !mailEnabled ? Date.now() : null, u.id);
-  db.run("DELETE FROM sessions WHERE user_id = ?", u.id);
+  db.tx(() => {
+    db.run(`UPDATE users SET email = ?, email_verified_at = ?, ${FRESH} WHERE id = ?`, email, f.has("sure") || !mailEnabled ? Date.now() : null, u.id);
+    // Links sent to the old address must stop working, too
+    for (const table of ["sessions", "password_resets", "email_tokens"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+  });
   logAction(me.id, "Email address changed", u.username, url("member", u.id, u.username));
   return c.redirect(`/admin/members/${u.id}`, tr`The address of ${u.username} is changed. They have to log in again.`);
 });
