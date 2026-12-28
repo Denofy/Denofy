@@ -169,6 +169,12 @@ What the comparison of December 2026 showed to be missing, the most useful first
 - [x] A minimum age that is confirmed at sign-up. The forum keeps the yes, not a date of birth
 - [x] A guide for operators about their duties: reports, reasons, risks, minors, stored data. No legal advice, but a list of what to clarify
 
+**The main menu**
+- [ ] Put the menu together in the administration: change the order, rename entries, choose symbols and hide what the forum doesn't need, also for built-in entries such as Members or Calendar. Works with a keyboard and without JavaScript. Today the order is fixed, and own entries are lines of text that come last
+- [ ] Entries with a submenu, one level deep, on phones too
+- [ ] Choose who sees an entry: everyone, guests, members or certain groups. This only hides the entry, the rights of the page behind it stay as they are
+- [ ] A preview before saving, and one click back to the standard menu
+
 **For members**
 - [x] Search in your own private messages
 - [x] Change and delete your own private messages. Everybody sees that a message was changed, and what was reported stays as it was for the team
