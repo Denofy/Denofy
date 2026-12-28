@@ -60,7 +60,9 @@ function parse(src: string): Node {
     add(n);
     if (tag === "hr") continue;
     if (RAW.has(tag)) {
-      const end = src.toLowerCase().indexOf(`[/${tag}]`, last);
+      // Not in lower case: some letters get longer there, and the place would be wrong
+      const close = new RegExp(`\\[/${tag}\\]`, "gi"); close.lastIndex = last;
+      const end = close.exec(src)?.index ?? -1;
       if (end >= 0) { n.children.push(src.slice(last, end)); last = TAG.lastIndex = end + tag.length + 3; }
       continue;
     }

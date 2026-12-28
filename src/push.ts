@@ -38,7 +38,6 @@ export function addDevice(userId: number, endpoint: string, device: string) {
   for (const d of db.all("SELECT id FROM push_devices WHERE user_id = ? ORDER BY id DESC LIMIT 100 OFFSET ?", userId, MAX_DEVICES)) db.run("DELETE FROM push_devices WHERE id = ?", d.id);
 }
 export const devices = (userId: number) => db.all("SELECT * FROM push_devices WHERE user_id = ? ORDER BY id DESC", userId);
-export const removeDevice = (userId: number, endpoint: string) => db.run("DELETE FROM push_devices WHERE user_id = ? AND endpoint = ?", userId, endpoint);
 
 export type Send = (endpoint: string, headers: Record<string, string>) => Promise<number>;
 const send: Send = async (endpoint, headers) => (await fetch(endpoint, { method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(10_000) })).status;

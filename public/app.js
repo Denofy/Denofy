@@ -311,8 +311,11 @@ function uploader(ed, area) {
   const button = ed.querySelector("[data-file]"), status = ed.querySelector("[data-status]"), limit = Number(document.body.dataset.upload);
   if (!limit) return;
   button.hidden = false;
+  let busy = 0;
+  area.form.addEventListener("submit", (e) => { if (busy) { e.preventDefault(); status.textContent = tr("Files are still being uploaded. One moment, please."); } });
   const add = async (list) => {
     let failed = "";
+    busy++;
     for (const [i, original] of [...list].entries()) {
       status.textContent = tr("Uploading {0} ({1} of {2})…", original.name || tr("image"), i + 1, list.length);
       try {
@@ -325,6 +328,7 @@ function uploader(ed, area) {
         if (w) w.add(answer.markdown, false, true); else insert(area, (before && !before.endsWith("\n") ? "\n" : "") + answer.markdown + "\n", at, at);
       } catch (e) { failed = e instanceof TypeError ? tr("The upload failed. Check your connection.") : e.message; }
     }
+    busy--;
     status.textContent = failed || (richOf(area) ? "describe" in document.body.dataset ? tr("Added to your text. Pictures with a dashed frame still need a description: click them.") : tr("Added to your text. Click a picture to describe it for people who can't see it.") : tr("Added to your text. Write between the brackets what the picture shows, for people who can't see it. If it is only decoration, write a minus sign."));
   };
   button.addEventListener("click", () => {
@@ -343,12 +347,14 @@ function uploader(ed, area) {
  * Drafts: at once in this browser, a moment later on the server for all devices.
  * The newer one wins. If the server has none although it once did, the text was sent or deleted elsewhere.
  */
+// The server says which text has arrived. Only then the copy here can go: after an error or a login in between it is still needed.
+const arrived = /(?:^|; )sent=([\w-]+)/.exec(document.cookie)?.[1];
+if (arrived) { store.set(draftKey(arrived), ""); document.cookie = "sent=; Path=/; Max-Age=0"; }
 async function drafts(area, status) {
   const name = area.dataset.draft, key = draftKey(name), title = area.form.querySelector("#f-title");
   const read = () => { const v = store.get(key); try { const d = JSON.parse(v); if (d && typeof d === "object") return d; } catch { /* older format */ } return v ? { body: v, title: "", at: 0 } : null; };
   const write = (d) => store.set(key, d && (d.body || d.title) ? JSON.stringify(d) : "");
   const now = () => ({ body: area.value, title: title?.value ?? "", at: Date.now() });
-  if (sessionStorage.getItem("sent") === key) { if (!document.querySelector(".note.bad")) store.set(key, ""); sessionStorage.removeItem("sent"); }
   let timer, later, touched = false, last = Promise.resolve();
   const send = (d) => last = last.then(async () => {
     try {
@@ -369,7 +375,7 @@ async function drafts(area, status) {
   title?.addEventListener("input", changed);
   area.form.addEventListener("submit", (e) => {
     if (e.defaultPrevented) return;
-    clearTimeout(timer); clearTimeout(later); write(now()); sessionStorage.setItem("sent", key);
+    clearTimeout(timer); clearTimeout(later); write(now());
   });
   if (area.value || title?.value) return;
   const show = (d) => { if (touched || area.value) return; area.value = d?.body ?? ""; if (title && !title.value) title.value = d?.title ?? ""; area.dispatchEvent(new Event("filled")); };
@@ -550,11 +556,14 @@ for (const ed of $$("[data-editor]")) {
   uploader(ed, area);
   if (area.dataset.draft) drafts(area, ed.querySelector("[data-status]"));
 }
-/* After "New topic" you land on a page without the same text box. */
-if (document.body.dataset.topic || document.querySelector(".msg")) {
-  const sent = sessionStorage.getItem("sent");
-  if (sent === draftKey("new-topic") || sent === draftKey("new-message")) { store.set(sent, ""); sessionStorage.removeItem("sent"); }
-}
+/* "Reply" goes to the text field, so that one can write at once */
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href="#reply"]'), area = document.querySelector("#reply textarea");
+  if (!a || !area || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  showEditor(area);
+  (richOf(area)?.el ?? area).focus({ preventScroll: true });
+});
 
 /* Quote without reloading */
 document.addEventListener("click", async (e) => {
@@ -651,6 +660,81 @@ document.addEventListener("click", (e) => {
   frame.focus();
 });
 
+async function similar(q) {
+  try { const r = await fetch(`/api/similar?q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } }); return r.ok ? await r.json() : []; } catch { return []; /* not important */ }
+}
+
+/* Search field at the top: topics that fit, while somebody types */
+const find = document.querySelector('.find[action="/search"]');
+if (find) {
+  const q = find.elements.q, list = Object.assign(document.createElement("ul"), { className: "fitting panel", hidden: true }), said = Object.assign(document.createElement("p"), { className: "sr" });
+  list.setAttribute("aria-label", tr("Suggestions")); said.setAttribute("role", "status"); find.append(list, said);
+  let timer, asked = "";
+  const look = async () => {
+    const text = q.value.trim();
+    if (text !== asked) {
+      asked = text;
+      const hits = text.length > 2 ? await similar(text) : [];
+      if (asked !== text) return;
+      list.replaceChildren(...hits.map((t) => { const li = document.createElement("li"), a = Object.assign(document.createElement("a"), { href: t.href, textContent: t.title }); a.append(Object.assign(document.createElement("small"), { textContent: t.note })); li.append(a); return li; }));
+      said.textContent = hits.length ? tr("Suggestions: {0}", hits.length) : "";
+    }
+    list.hidden = !list.children.length || !find.contains(document.activeElement);
+  };
+  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(look, 300); });
+  q.addEventListener("focus", () => { if (asked) look(); });
+  list.addEventListener("pointerdown", (e) => e.preventDefault()); // the field keeps the focus, or the list would be gone before the click
+  find.addEventListener("focusout", (e) => { if (!find.contains(e.relatedTarget)) list.hidden = true; });
+  find.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "Escape") { e.preventDefault(); q.focus(); list.hidden = true; return; }
+    const way = { ArrowDown: 1, ArrowUp: -1 }[e.key], stops = [q, ...$$("a", list)];
+    if (way) { e.preventDefault(); stops[(stops.indexOf(document.activeElement) + way + stops.length) % stops.length].focus(); }
+  });
+}
+
+/* Keys for getting around. They can be turned off, because single letters get in the way of those who speak to their computer. */
+const ROWS = ".topics > li, .forums > li, .post, .hits > li, .inbox li, .people.one > li";
+function showKeys() {
+  const box = Object.assign(document.createElement("dialog"), { className: "sure keys" }), title = Object.assign(document.createElement("h2"), { id: "keys-title", textContent: tr("Keyboard shortcuts") }), list = document.createElement("dl");
+  for (const [key, text] of [["/", tr("Search")], ["J", tr("Next entry")], ["K", tr("Previous entry")], ["?", tr("Keyboard shortcuts")]]) {
+    const dt = document.createElement("dt"); dt.append(Object.assign(document.createElement("kbd"), { textContent: key }));
+    list.append(dt, Object.assign(document.createElement("dd"), { textContent: text }));
+  }
+  const label = Object.assign(document.createElement("label"), { className: "check" }), on = Object.assign(document.createElement("input"), { type: "checkbox", checked: store.get("keys") !== "off" });
+  on.addEventListener("change", () => store.set("keys", on.checked ? "" : "off"));
+  label.append(on, ` ${tr("Use keyboard shortcuts on this device")}`);
+  box.setAttribute("aria-labelledby", title.id);
+  box.append(title, list, label, Object.assign(document.createElement("button"), { type: "button", className: "btn quiet", textContent: tr("Close"), onclick: () => box.close() }));
+  box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
+  box.addEventListener("close", () => box.remove());
+  document.body.append(box); box.showModal();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || store.get("keys") === "off" || e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+  if (e.key === "/") { const field = document.querySelector(".find input"); if (field) { e.preventDefault(); field.focus(); } return; }
+  if (e.key === "?") { e.preventDefault(); return showKeys(); }
+  const way = { j: 1, k: -1 }[e.key];
+  if (!way) return;
+  const rows = $$(ROWS).filter((r) => r.offsetParent), now = rows.findIndex((r) => r.contains(document.activeElement));
+  // Without a chosen one, start with what is on the screen
+  const row = rows[now < 0 ? rows.findIndex((r) => r.getBoundingClientRect().bottom > 80) : now + way];
+  if (!row) return;
+  e.preventDefault();
+  (row.querySelector("h3 a, .meta a") ?? row.querySelector("a"))?.focus({ preventScroll: true });
+  row.scrollIntoView({ block: row.matches(".post") ? "start" : "nearest" });
+});
+if (matchMedia("(hover: hover)").matches) document.querySelector(".base")?.append(Object.assign(document.createElement("button"), { type: "button", className: "plain", textContent: tr("Keyboard shortcuts"), onclick: showKeys }));
+
+/* On phones, what stands beside the forums on wide screens would make the page several screens longer */
+const beside = matchMedia("(max-width: 700px)").matches ? $$(".split > aside").filter((x) => x.children.length && !(location.hash && x.querySelector(`#${CSS.escape(location.hash.slice(1))}`))) : [];
+if (beside.length) {
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "btn quiet unfold", textContent: tr("Show more on this page") });
+  for (const x of beside) x.hidden = true;
+  b.addEventListener("click", () => { for (const x of beside) x.hidden = false; b.remove(); beside[0].tabIndex = -1; beside[0].focus({ preventScroll: true }); });
+  beside[0].before(b);
+}
+
 /* New topic: similar topics, questions of the chosen forum, local time */
 const topicForm = document.querySelector("[data-topic-form]");
 if (topicForm) {
@@ -660,8 +744,7 @@ if (topicForm) {
     const q = title.value.trim();
     if (q === asked) return;
     asked = q;
-    let list = [];
-    if (q.length > 5) try { const r = await fetch(`/api/similar?q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } }); if (r.ok) list = await r.json(); } catch { /* not important */ }
+    const list = q.length > 5 ? await similar(q) : [];
     if (asked !== q) return;
     box.hidden = !list.length;
     box.replaceChildren(...(list.length ? [Object.assign(document.createElement("p"), { textContent: tr("Maybe this was already discussed:") }), Object.assign(document.createElement("ul"), {})] : []));
@@ -1349,7 +1432,7 @@ for (const input of $$("input[data-member]")) {
 }
 
 /* A link into a part that is folded up opens it */
-const unfold = () => { const at = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))), part = at && at.closest("details.folds:not([open])"); if (part) { part.open = true; at.scrollIntoView({ block: "center" }); } };
+const unfold = () => { let name = ""; try { name = decodeURIComponent(location.hash.slice(1)); } catch { /* not an address of ours */ } const at = name && document.getElementById(name), part = at && at.closest("details.folds:not([open])"); if (part) { part.open = true; at.scrollIntoView({ block: "center" }); } };
 unfold(); addEventListener("hashchange", unfold);
 
 /* Main menu: entries are dragged among their neighbours, and what stands below them comes along */

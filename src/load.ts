@@ -61,10 +61,10 @@ export async function load(source: Source, { fresh = false, keep = true } = {}):
       await d.query("ANALYZE").catch(() => {});
     } else {
       await d.query("SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_VALUE_ON_ZERO')");
-      try {
-        if (old.length) await d.query(`RENAME TABLE ${old.map((t) => `${q(t)} TO ${q(ASIDE + t)}`).join(", ")}`);
-        await fill(d, source, fresh, left);
-      } catch (e) { await putBack(d, [...(await ours(d)).keys()]); throw e; }
+      // Outside of the "try": if this fails, the old tables still have their names, and taking the new ones away would take them
+      if (old.length) await d.query(`RENAME TABLE ${old.map((t) => `${q(t)} TO ${q(ASIDE + t)}`).join(", ")}`);
+      try { await fill(d, source, fresh, left); }
+      catch (e) { await putBack(d, [...(await ours(d)).keys()]); throw e; }
       await tidyUp(d);
     }
     return { kept, left };

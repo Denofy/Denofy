@@ -548,3 +548,13 @@ test("The list of groups counts everybody once", async () => {
   assert.equal(await n(), "2"); const was = user("Anna").group_id; setGroup("Anna", id); assert.equal(await n(), "2");
   setGroup("Anna", was); db.run("DELETE FROM user_groups WHERE group_id = ?", id); db.run("DELETE FROM groups WHERE id = ?", id);
 });
+
+test("Limited administrators can't open private topics that they may not read", async () => {
+  await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "forums" }); setGroup("Lim", people);
+  const id = db.run("INSERT INTO nodes (type, title, private_topics) VALUES ('forum', 'Applications', 1)").id, left = () => db.value("SELECT private_topics FROM nodes WHERE id = ?", id);
+  db.put("permissions", ["node_id", "group_id"], { node_id: id, group_id: people, view: 1, topic: 1, reply: 1, moderate: 0 });
+  assert.equal((await lim.post(`/admin/forums/${id}`, { title: "Applications", keep: "1", private: "on" })).status, 303, "everything else can be changed");
+  assert.equal((await lim.post(`/admin/forums/${id}`, { title: "Applications", keep: "1" })).status, 403); assert.equal(left(), 1);
+  assert.equal((await boss.post(`/admin/forums/${id}`, { title: "Applications", keep: "1" })).status, 303); assert.equal(left(), 0);
+  db.run("DELETE FROM nodes WHERE id = ?", id); await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "members" });
+});

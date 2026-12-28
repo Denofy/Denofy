@@ -211,11 +211,11 @@ get("/messages", (c) => {
   if (!found && c.page > 1 && !list.length) throw notFound();
   const all: number = found ? 0 : db.value(`SELECT COUNT(*) FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? AND ${F.LISTED}`, u.id);
   return c.html(layout(c, { title: tr("Messages"), narrow: true, body: html`<div class="head"><h1>Messages</h1>${c.access.fine("message") && html`<a class="btn" href="/messages/new">New message</a>`}</div>
-    ${(q || list.length > 0) && html`<form class="slim" action="/messages" role="search"><label class="sr" for="f-q">Search in your messages</label><input id="f-q" name="q" type="search" value="${q}" maxlength="100" placeholder="${tr("Search in your messages")}"><button class="btn quiet">Search</button>${q && html` <a class="btn quiet" href="/messages">All messages</a>`}</form>`}
+    ${(q || list.length > 0) && html`<form class="slim" action="/messages" role="search" aria-label="Search in your messages"><label class="sr" for="f-q">Search in your messages</label><input id="f-q" name="q" type="search" value="${q}" maxlength="100" placeholder="${tr("Search in your messages")}"><button class="btn quiet">Search</button>${q && html` <a class="btn quiet" href="/messages">All messages</a>`}</form>`}
     ${found && !found.total && !found.titles.length ? html`<p class="empty panel">Nothing found.</p>` : found ? html`${list.length > 0 && html`<h2>Subjects</h2>`}` : ""}
     ${list.length ? html`<ul class="people one panel">${list.map((m) => html`<li${m.new_count > 0 && raw(' class="fresh"')}>${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
       <p><a href="/messages/${m.id}"><b>${m.title}</b></a>${tally(m.new_count)}<span>${members(m.id).filter((x) => x.id !== u.id).map((x) => x.is_bot ? tr`${x.username} (bot)` : x.username).join(", ")}, ${when(m.created_at)}</span></p></li>`)}</ul>`
-    : !found && html`<p class="empty panel">No messages yet.</p>`}
+    : !found && html`<div class="empty panel">${icon("mail")}<p>No messages yet.</p></div>`}
     ${found && found.hits.length > 0 && html`<h2>${plural(found.total, "message", "messages")}</h2><ul class="hits panel">${found.hits.map((h) => html`<li><h3><a href="/message/${h.id}">${h.title}</a></h3><p>${mark(h.snippet)}</p><p class="hint">${h.username}, ${when(h.created_at)}</p></li>`)}</ul>`}
     ${found ? pager(c, c.page, Math.ceil(found.total / size)) : pager(c, c.page, Math.ceil(all / TALKS))}` }));
 });
@@ -241,7 +241,7 @@ post("/messages/new", async (c) => {
   const error = who || (ids.length > Msg.MOST ? "Ten recipients at most." : F.checkTitle(v.title) || F.checkBody(v.body) || F.checkPictures(v.body) || refused(c, `${v.title} ${v.body}`) || filesRefused(c.access, v.body));
   if (error) return c.html(newPage(c, v, error), 422);
   pmThrottle(c);
-  dropDraft(u.id, "new-message");
+  dropDraft(u.id, "new-message"); c.arrived("new-message");
   return c.redirect(`/messages/${F.startConversation(u.id, ids, v.title, v.body)}`);
 });
 
@@ -283,7 +283,7 @@ post("/messages/:id", async (c) => {
   const error = messageProblem(c, x, body);
   if (error) return c.html(conversationPage(c, x, body, error), 422);
   pmThrottle(c);
-  dropDraft(c.user!.id, `message-${x.id}`);
+  dropDraft(c.user!.id, `message-${x.id}`); c.arrived(`message-${x.id}`);
   return c.redirect(`/messages/${x.id}#m${F.addMessage(x.id, c.user!.id, body)}`);
 });
 post("/messages/:id/tour", (c) => {
@@ -349,13 +349,13 @@ get("/message/:id/edit", (c) => { const m = changeable(c); return c.html(changeP
 post("/message/:id/edit", async (c) => {
   const m = changeable(c), body = (await c.form()).text("body"), error = change(c, m, body);
   if (error) return c.html(changePage(c, m, body, error), 422);
-  dropDraft(c.user!.id, `change-${m.id}`);
+  dropDraft(c.user!.id, `change-${m.id}`); c.arrived(`change-${m.id}`);
   return c.redirect(linkTo(c.user!.id, m));
 });
 post("/message/:id/delete", (c) => {
   const m = ownMessage(c), back = linkTo(c.user!.id, m);
   Msg.deleteMessage(m);
-  dropDraft(c.user!.id, `change-${m.id}`);
+  dropDraft(c.user!.id, `change-${m.id}`); c.arrived(`change-${m.id}`);
   return c.redirect(back, "Message deleted.");
 });
 /** The same for the API. */

@@ -37,8 +37,8 @@ export function wants(u: Row, way: Way, key: string): boolean {
   return !String(way === "here" ? u.here_off : u.push_off).split(" ").includes(key);
 }
 /** How to store something new for a member: undefined if nobody would ever see it. */
-export function place(userId: number, key: string): { hidden: number; push: boolean } | undefined {
-  const u = db.get("SELECT * FROM users WHERE id = ?", userId);
+export function place(who: number | Row, key: string): { hidden: number; push: boolean } | undefined {
+  const u = typeof who === "number" ? db.get("SELECT * FROM users WHERE id = ?", who) : who;
   if (!u) return undefined;
   const here = wants(u, "here", key), push = wants(u, "push", key);
   return here || push || (mailEnabled && wants(u, "mail", key)) ? { hidden: here ? 0 : 1, push } : undefined;

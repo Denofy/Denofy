@@ -43,11 +43,14 @@ export function notMuted(userId: number): string {
     OR EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id IN (${mine} 'label'))))`;
 }
 /** Everyone who wants to hear about a new topic. */
-export const watchers = (topicId: number): number[] => db.all(
+export const watchers = (topicId: number): number[] => {
+  const muting = new Set(db.all("SELECT DISTINCT user_id FROM watches WHERE level = -1").map((r) => r.user_id));
+  return db.all(
   `SELECT DISTINCT w.user_id FROM watches w JOIN topics t ON t.id = ? WHERE w.level = 1 AND (
      (w.kind = 'forum' AND w.ref IN ${idList(upwards(allNodes(), db.value("SELECT forum_id FROM topics WHERE id = ?", topicId) ?? null).map((n) => n.id))}) OR (w.kind = 'member' AND w.ref = t.user_id)
      OR (w.kind = 'label' AND w.ref IN (SELECT label_id FROM topic_labels WHERE topic_id = t.id)))`, topicId)
-  .map((r) => r.user_id).filter((id) => db.get(`SELECT 1 FROM topics t WHERE t.id = ?${notMuted(id)}`, topicId));
+  .map((r) => r.user_id).filter((id) => !muting.has(id) || db.get(`SELECT 1 FROM topics t WHERE t.id = ?${notMuted(id)}`, topicId));
+};
 
 /* ---------- Bookmarks ---------- */
 
@@ -63,6 +66,9 @@ export function remindDue(now = Date.now()) {
 }
 
 /* ---------- Groups ---------- */
+
+/** A group that only administrators fill and that takes something away. Whoever is in it can't leave to get rid of that. */
+export const holdsBack = (g: Row): boolean => g.joining === "closed" && !!(db.get("SELECT 1 FROM permissions WHERE group_id = ? AND (view < 0 OR topic < 0 OR reply < 0 OR moderate < 0)", g.id) ?? db.get("SELECT 1 FROM fine_rights WHERE group_id = ? AND value < 0", g.id));
 
 export const groupsOf = (userId: number) => db.all("SELECT g.*, x.auto FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ? ORDER BY g.name", userId);
 /** `auto`: 1 by the rules of the group, 2 because a login service says so, see oidc.ts. */

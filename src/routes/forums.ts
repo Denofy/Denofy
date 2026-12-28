@@ -30,7 +30,7 @@ import * as C from "../community.ts";
 import { block, emit } from "../hooks.ts";
 import { symbol } from "../icons.ts";
 import { asset } from "../style.ts";
-import { draft as draftOf, dropDraft, schedule, scheduleReply } from "../drafts.ts";
+import { draft as draftOf, dropDraft, oneScheduled, schedule, scheduleReply } from "../drafts.ts";
 import { ofPost } from "../files.ts";
 import { MAX_ANSWER, sentFor } from "../questions.ts";
 import { stopped as stopFor, stopText } from "../stops.ts";
@@ -181,7 +181,7 @@ export const topicForm = (c: Ctx, v: Draft, error = "") => {
   const options = c.access.forums("topic").map((id): [number, string] => [id, crumbs(c, c.access.nodes.get(id)).map((x) => x[1]).join(" / ")]);
   if (!options.length) throw forbidden("You currently can't start topics in any forum.");
   const forum = c.access.nodes.get(v.forum) ?? c.access.nodes.get((options.find(([id]) => !c.access.nodes.get(id)!.kind) ?? options[0])[0])!, w = A.words(forum.kind);
-  const questions = v.scheduled ? [] : P.questionsOf(forum);
+  const questions = v.scheduled && oneScheduled(c.user!.id, v.scheduled)?.forum_id === forum.id ? [] : P.questionsOf(forum);
   c.noFiles = !c.access.fine("attach", forum.id);
   return layout(c, { title: w.fresh, crumbs: crumbs(c, c.access.nodes.get(v.forum)), body: html`<h1>${v.scheduled ? tr("Scheduled topic") : w.fresh}</h1>${problem(error)}
     <form method="post" action="/new-topic" class="panel form" data-topic-form>${v.scheduled && html`<input type="hidden" name="scheduled" value="${v.scheduled}">`}${select(tr("Forum"), "forum", options, forum.id)}
@@ -210,8 +210,11 @@ post("/new-topic", async (c) => {
   const v = { forum: f.int("forum"), title: f.str("title", 400), body: f.text("body"), labels: f.ints("label"), question: f.str("question", 150),
     options: f.text("options").slice(0, 3000), multi: f.has("multi"), most: Math.max(0, f.int("most")), change: f.has("change"), names: f.has("names"), later: f.has("later"), days: Math.min(Math.max(0, f.int("days")), 365),
     answers: [] as string[], scheduled: f.int("scheduled") || undefined, at: undefined as number | undefined };
+  const planned = v.scheduled ? oneScheduled(u.id, v.scheduled) : undefined;
+  if (v.scheduled && (!planned || planned.topic_id)) throw new HttpError(409, "This topic is no longer waiting. It was published or deleted in the meantime.");
   const forum = c.access.nodes.get(v.forum), more = readExtras(forum, f), all = { ...v, summary: more.summary, values: more.values, attached: readAttached(forum?.kind ?? "", f) };
-  const questions = v.scheduled ? [] : P.questionsOf(forum);
+  // Its answers are in the text already, unless it moves to a forum that asks for others
+  const questions = planned?.forum_id === v.forum ? [] : P.questionsOf(forum);
   all.answers = v.answers = questions.map((q, i) => sentFor(q, f.all(`a${i}`).map((s) => lines(s))).slice(0, MAX_ANSWER(q)));
   const body = P.withAnswers(questions, v.answers, v.body);
   if (f.str("at")) v.at = readTime(f);
@@ -227,7 +230,7 @@ post("/new-topic", async (c) => {
   throttle(c);
   if (v.at && !c.access.can("schedule", v.forum)) throw forbidden("You can only schedule topics in forums you moderate.");
   if (v.scheduled) db.run("DELETE FROM scheduled WHERE id = ? AND user_id = ?", v.scheduled, u.id);
-  else dropDraft(u.id, "new-topic");
+  else { dropDraft(u.id, "new-topic"); c.arrived("new-topic"); }
   if (v.at) {
     schedule(u.id, v.forum, v.title, body, { labelIds: v.labels, poll, summary: more.summary, values: more.values, attached: all.attached }, v.at);
     return c.redirect("/drafts", "The topic will be published at the time you chose.");
@@ -528,12 +531,12 @@ post("/topic/:id/reply", async (c) => {
   throttle(c);
   if (at) {
     scheduleReply(u.id, t, body, at);
-    dropDraft(u.id, `topic-${t.id}`);
+    dropDraft(u.id, `topic-${t.id}`); c.arrived(`topic-${t.id}`);
     return c.redirect("/drafts", "The reply will be published at the time you chose.");
   }
   const pending = F.needsApproval(c.access, t.forum_id, body);
   const id = F.createReply(t, u.id, body, pending, given ? { stars: given } : undefined);
-  dropDraft(u.id, `topic-${t.id}`);
+  dropDraft(u.id, `topic-${t.id}`); c.arrived(`topic-${t.id}`);
   if (pending) return c.redirect(url("topic", t.id, t.title), WAITING);
   return c.redirect(postUrl(c, { id }, t));
 });
@@ -748,13 +751,14 @@ post("/post/:id/report", async (c) => {
 
 const finding = (c: Ctx): F.Find => ({ q: c.q("q").slice(0, 200), forum: c.num("forum"), author: c.q("author").slice(0, 60), label: c.num("label"), from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") });
 get("/search", (c) => {
-  const f = finding(c), asked = !!(f.q || f.author);
+  const f = finding(c), asked = !!(f.q || f.author), narrowed = [f.forum, f.author, f.label, f.from, f.to, f.state, f.within, f.sort && f.sort !== "best"].filter(Boolean).length;
   const { total, more, hits } = F.search(c.access, f, 20, (c.page - 1) * 20);
   const labels = F.labels(), some = (x: number | string | undefined) => !!x;
   const nothing = f.author && !F.lookupUser(f.author.trim()) ? tr`There is no member “${f.author}”.` : some(f.label || f.from || f.to || f.state || f.within || f.forum || f.author) ? tr("Nothing found. Try fewer words or filters.") : tr`Nothing found for “${f.q}”. Try fewer or shorter words.`;
   return c.html(layout(c, { title: tr("Search"), body: html`<h1>Search</h1>
-    <form action="/search" class="panel form"><div class="inline">${field({ label: tr("Search terms"), name: "q", type: "search", value: f.q, hint: tr("Use “quotes” for exact phrases, and a minus to leave out a -word.") })}${select(tr("Sort by"), "sort", [["best", tr("Best match")], ["new", tr("Newest")], ["old", tr("Oldest")], ["replies", tr("Most replies")]], f.sort || "best")}<button class="btn">Search</button></div>
-      <details class="filters"${some(f.forum || f.author || f.label || f.from || f.to || f.state || f.within) && raw(" open")}><summary>Filters</summary><div class="grid">
+    <form action="/search" class="panel form"><div class="inline ask">${field({ label: tr("Search terms"), name: "q", type: "search", value: f.q, hint: asked ? "" : tr("Use “quotes” for exact phrases, and put a minus in front of a word to leave it out.") })}<button class="btn">Search</button></div>
+      <details class="filters"><summary>${tr("Filters and order")}${narrowed > 0 && html` <span class="tag">${narrowed}</span>`}</summary><div class="grid">
+        ${select(tr("Sort by"), "sort", [["best", tr("Best match")], ["new", tr("Newest")], ["old", tr("Oldest")], ["replies", tr("Most replies")]], f.sort || "best")}
         ${select(tr("Forum"), "forum", [[0, tr("All forums")], ...c.access.forums().map((id): [number, string] => [id, c.access.nodes.get(id)!.title])], f.forum)}
         ${field({ label: tr("Written by"), name: "author", value: f.author, attrs: 'maxlength="60" autocomplete="off"' })}
         ${labels.length > 0 && select(tr("Label"), "label", [[0, tr("Any")], ...labels.map((l): [number, string] => [l.id, l.name])], f.label)}

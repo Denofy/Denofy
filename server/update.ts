@@ -160,11 +160,13 @@ async function undo(p: Pending, why: Reason, detail: string): Promise<never> {
   rmSync(RESERVE, { force: true });
   tell({ step: "undoing" });
   systemctl("stop", i.service);
+  // MySQL keeps what a failed change of the tables has done so far, without a new number
+  const half = basename(readlinkSync(link)) === p.to && /^(mysql|mariadb):/.test(env.DATABASE_URL ?? "");
   if (basename(readlinkSync(link)) !== p.from) point(link, `releases/${p.from}`);
   let lost = "";
   try {
     const now = await side();
-    if (p.backup && now.step !== p.step) {
+    if (p.backup && (half || now.step !== p.step)) {
       const r = await asForum(i, [join(link, "src/restore.ts"), p.backup, "--fresh"], { env: backupEnv(p.backup), minutes: 60 });
       say(r.out.trim());
       if (r.code) lost = `The backup ${p.backup} could not be restored.`;

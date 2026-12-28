@@ -205,3 +205,25 @@ test("Switching it on forgets titles shown elsewhere, switching it off shows eve
   await save(other, "Was open");
   assert.equal((await all.guest.get(`/topic/${t}`)).status, 200);
 });
+
+test("A moderator who may not read private topics has no other door to them", async () => {
+  const { setValue } = await import("../src/admin-rights.ts"), { removeTopic } = await import("../src/moderation.ts");
+  const t = F.createTopic(help, uid("Anna"), "Palladium again", "zirconium"), first = topic(t).first_post_id as number, mine = F.createTopic(open, uid("Mod"), "Mine", "Text");
+  setValue(3, help, "seeall", 0);
+  try {
+    assert.equal((await all.Mod.get(`/topic/${t}`)).status, 404);
+    for (const action of ["lock", "delete", "move"]) assert.equal((await all.Mod.post("/mod/topics", { topic: String(t), action, forum: String(open), reveal: "on", reason: "x" })).status, 422, action);
+    assert.equal((await all.Mod.post(`/topic/${mine}/merge`, { to: String(t), reveal: "on" })).status, 422);
+    assert.equal((await all.Mod.post(`/post/${first}/files/delete`)).status, 404);
+    assert.equal(topic(t).forum_id, help); assert.equal(topic(t).locked, 0);
+    removeTopic(topic(t), uid("Boss"), "x");
+    assert.doesNotMatch((await all.Mod.get("/mod/bin")).text, SECRET);
+  } finally { setValue(3, help, "seeall", undefined); }
+  assert.match((await all.Mod.get("/mod/bin")).text, SECRET);
+});
+
+test("Watching a forum of private topics: the team hears of a new one, members don't", async () => {
+  for (const n of ["Mod", "Ben"]) db.put("watches", ["user_id", "kind", "ref"], { user_id: uid(n), kind: "forum", ref: help, level: 1 });
+  const t = F.createTopic(help, uid("Anna"), "Zirconium once more", "Text"), heard = db.all("SELECT u.username FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.post_id = ?", topic(t).first_post_id).map((r) => r.username);
+  assert.ok(heard.includes("Mod")); assert.ok(!heard.includes("Ben")); assert.ok(!heard.includes("Elsewhere"));
+});

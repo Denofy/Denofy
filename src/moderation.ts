@@ -183,8 +183,10 @@ export function removeSpammer(u: Row, byId: number) {
       setPostDeleted(p, db.get("SELECT * FROM topics WHERE id = ?", p.topic_id)!, byId, true);
       closeReports("post_id = ?", p.id, byId);
     }
-    // Conversations in which nobody ever answered
-    const lonely = db.all("SELECT conversation_id id FROM messages GROUP BY conversation_id HAVING MIN(user_id) = ?1 AND MAX(user_id) = ?1", u.id);
+    // Conversations in which nobody ever answered, except those with a message that somebody reported
+    const lonely = db.all(`SELECT m.conversation_id id FROM messages m WHERE m.conversation_id IN (SELECT conversation_id FROM conversation_members WHERE user_id = ?1 UNION SELECT conversation_id FROM conversation_left WHERE user_id = ?1)
+      AND NOT EXISTS (SELECT 1 FROM other_reports r JOIN messages x ON x.id = r.ref WHERE r.kind = 'message' AND r.handled_at IS NULL AND x.conversation_id = m.conversation_id)
+      GROUP BY m.conversation_id HAVING MIN(m.user_id) = ?1 AND MAX(m.user_id) = ?1`, u.id);
     for (const { id } of lonely) eraseConversation(id);
     db.run("DELETE FROM notifications WHERE actor_id = ?", u.id);
     db.run("DELETE FROM events WHERE user_id = ?", u.id);

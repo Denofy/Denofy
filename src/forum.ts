@@ -9,7 +9,7 @@ import { attachedOf, setAttached, type Attached } from "./attached.ts";
 import * as files from "./files.ts";
 import { cardOf, ownTitle, queueLinks } from "./links.ts";
 import { readable, renderMarkdown, textOf, withoutSpoilers } from "./markdown.ts";
-import { notMuted, watchers, watching } from "./community.ts";
+import { notMuted, watchers } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
 import { copyStops } from "./stops.ts";
 import { moveNotes } from "./topic-care.ts";
@@ -17,7 +17,7 @@ import { checkText } from "./rules.ts";
 import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { place, pushed, wants } from "./notices.ts";
 import * as S from "./search.ts";
-import { settings } from "./settings.ts";
+import { agreeSince, settings } from "./settings.ts";
 import { forgetXp } from "./levels.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { plural } from "./util.ts";
@@ -124,7 +124,6 @@ function notify(userId: number, actorId: number, type: NoticeType, postId: numbe
   db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at, hidden) VALUES (?, ?, ?, ?, ?, ?)", userId, actorId, type, postId, Date.now(), to.hidden);
   tellUser(userId, to.push);
 }
-/** A title as the text of a link in Markdown. */
 /** A title as the text of a link in Markdown, where square brackets can't stand. */
 const nameIn = (title: string) => title.replace(/[\\[\]]/g, (c) => ({ "[": "(", "]": ")" })[c] ?? "/");
 /** Questions about a download get a topic of their own, if its area says where. Never for private ones: the title would tell others. */
@@ -134,34 +133,42 @@ function openSupport(topic: Row) {
   const id = createTopic(t.support_id, t.user_id, t.title, inLanguage(settings().language, () => tr`Questions and answers about [${nameIn(t.title)}](/topic/${t.id}).`));
   db.run("UPDATE topics SET support_topic_id = ? WHERE id = ?", id, t.id);
 }
-function canSee(userId: number, topicId: number): boolean {
-  const user = db.get("SELECT * FROM users WHERE id = ?", userId), topic = db.get("SELECT * FROM topics WHERE id = ?", topicId);
-  return !!user && !!topic && new Access(user).sees(topic);
+/** Tells everybody on the list who may see the topic. A few queries for all together: one by one, a topic with a thousand followers would stop the forum for seconds. */
+function notifyAll(everybody: number[], actorId: number, type: NoticeType, topicId: number, postId: number) {
+  const topic = db.get("SELECT * FROM topics WHERE id = ?", topicId), ids = [...new Set(everybody)].filter((id) => id !== actorId);
+  if (!topic) return;
+  const known = new Map<string, boolean>(), since = agreeSince();
+  for (let i = 0; i < ids.length; i += 500) {
+    const some = idList(ids.slice(i, i + 500)), numbers = (sql: string, ...v: number[]) => new Set(db.all(sql, ...v).map((r) => Number(r.user_id)));
+    const blocking = numbers(`SELECT b.user_id FROM blocks b JOIN users u ON u.id = b.blocked_id JOIN groups g ON g.id = u.group_id WHERE b.blocked_id = ? AND g.is_staff = 0 AND b.user_id IN ${some}`, actorId);
+    const special = numbers(`SELECT DISTINCT user_id FROM member_rights WHERE user_id IN ${some}`);
+    const groups = Map.groupBy(db.all(`SELECT user_id, group_id FROM user_groups WHERE user_id IN ${some} ORDER BY group_id`), (r) => Number(r.user_id));
+    // Members of the same groups see the same, unless there are exceptions for them or it is their own topic
+    const sees = (u: Row) => {
+      const key = u.id === topic.user_id || special.has(u.id) ? `=${u.id}` : `${u.group_id} ${!!u.totp_at} ${!!u.email_verified_at} ${since > (u.rules_at ?? 0)} ${groups.get(u.id)?.map((g) => g.group_id) ?? ""}`;
+      return known.get(key) ?? known.set(key, new Access(u).sees(topic)).get(key)!;
+    };
+    const told = db.all(`SELECT * FROM users WHERE id IN ${some} ORDER BY id`).filter((u) => !blocking.has(u.id) && sees(u)).flatMap((u) => { const to = place(u, type); return to ? [{ id: Number(u.id), ...to }] : []; });
+    if (told.length) db.run(`INSERT INTO notifications (user_id, actor_id, type, post_id, created_at, hidden) VALUES ${told.map(() => "(?, ?, ?, ?, ?, ?)").join(", ")}`, ...told.flatMap((t) => [t.id, actorId, type, postId, Date.now(), t.hidden]));
+    for (const t of told) tellUser(t.id, t.push);
+  }
 }
 function announce(topic: Row, postId: number, authorId: number, r: { mentions: number[]; groups: number[]; links: string[] }) {
   queueLinks(postId, topic.forum_id, r.links);
   tellTopic(topic.id);
   emit(db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) === postId ? "topic.published" : "post.published", { topicId: topic.id, postId });
   if (db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) === postId) openSupport(topic);
-  const told = new Set([authorId]);
-  for (const id of [...r.mentions.slice(0, 20), ...peopleIn(r.groups, authorId)]) {
-    if (told.has(id) || !canSee(id, topic.id)) continue;
-    told.add(id);
-    notify(id, authorId, "mention", postId);
-  }
+  const mentioned = [...r.mentions.slice(0, 20), ...peopleIn(r.groups, authorId)], told = new Set(mentioned);
+  notifyAll(mentioned, authorId, "mention", topic.id, postId);
   // At most one unread reply notification per topic, or the list would overflow. Unread comments don't hide a new version.
   const version = db.get("SELECT 1 FROM versions WHERE post_id = ?", postId) ? " AND EXISTS (SELECT 1 FROM versions v WHERE v.post_id = n.post_id)" : "";
   const followers = db.all(
-    `SELECT user_id FROM follows f WHERE topic_id = ? AND NOT EXISTS (
+    `SELECT user_id FROM follows f WHERE topic_id = ? AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.user_id = f.user_id AND w.kind = 'member' AND w.ref = ? AND w.level < 0) AND NOT EXISTS (
        SELECT 1 FROM notifications n JOIN posts p ON p.id = n.post_id
-       WHERE n.user_id = f.user_id AND n.type = 'reply' AND n.read_at IS NULL AND p.topic_id = f.topic_id${version})`, topic.id);
-  for (const { user_id } of followers) {
-    if (!told.has(user_id) && canSee(user_id, topic.id) && watching(user_id, "member", authorId) >= 0) notify(user_id, authorId, "reply", postId);
-  }
+       WHERE n.user_id = f.user_id AND n.type = 'reply' AND n.read_at IS NULL AND p.topic_id = f.topic_id${version})`, topic.id, authorId).map((f) => Number(f.user_id));
+  notifyAll(followers.filter((id) => !told.has(id)), authorId, "reply", topic.id, postId);
   if (db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) !== postId) return;
-  for (const id of watchers(topic.id)) {
-    if (!told.has(id) && canSee(id, topic.id)) notify(id, authorId, "topic", postId);
-  }
+  notifyAll(watchers(topic.id).filter((id) => !told.has(id)), authorId, "topic", topic.id, postId);
 }
 /** Only notifications about posts the member may (still) see. */
 const noticeWhere = (a: Access) =>
@@ -477,8 +484,7 @@ export function setSolution(topic: Row, post: Row, byId: number) {
     if (clear) return;
     notify(post.user_id, byId, "solution", post.id);
     // Another solution later is no news for them
-    for (const { user_id: id } of db.all("SELECT user_id FROM follows f WHERE topic_id = ?1 AND user_id <> ?2 AND NOT EXISTS (SELECT 1 FROM notifications n JOIN posts p ON p.id = n.post_id WHERE n.user_id = f.user_id AND n.type = 'solved' AND p.topic_id = ?1)", topic.id, post.user_id))
-      if (canSee(id, topic.id)) notify(id, byId, "solved", post.id);
+    notifyAll(db.all("SELECT user_id FROM follows f WHERE topic_id = ?1 AND user_id <> ?2 AND NOT EXISTS (SELECT 1 FROM notifications n JOIN posts p ON p.id = n.post_id WHERE n.user_id = f.user_id AND n.type = 'solved' AND p.topic_id = ?1)", topic.id, post.user_id).map((f) => Number(f.user_id)), byId, "solved", topic.id, post.id);
     emit("topic.solved", { topicId: topic.id, postId: post.id });
   });
 }
@@ -521,7 +527,8 @@ export function topicList(a: Access, where: string, order: string, limit: number
   const labels = Map.groupBy(list.length ? db.all(`SELECT x.topic_id, l.name, l.color FROM topic_labels x JOIN labels l ON l.id = x.label_id WHERE x.topic_id IN ${idList(list.map((t) => t.id))} ORDER BY l.name`) : [], (l) => l.topic_id);
   for (const t of list) t.labels = labels.get(t.id) ?? [];
   // Where the reader has replied, their own picture stands next to the one who started
-  if (uid) for (const t of list) if (t.user_id !== uid && db.get("SELECT 1 FROM posts WHERE topic_id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1", t.id, uid)) t.me = { id: uid, username: a.user!.username, avatar_at: a.user!.avatar_at };
+  const mine = new Set(uid && list.length ? db.all(`SELECT DISTINCT topic_id FROM posts WHERE topic_id IN ${idList(list.map((t) => t.id))} AND user_id = ? AND deleted_at IS NULL`, uid).map((p) => p.topic_id) : []);
+  for (const t of list) if (t.user_id !== uid && mine.has(t.id)) t.me = { id: uid, username: a.user!.username, avatar_at: a.user!.avatar_at };
   return list;
 }
 export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND ${a.topics}`;

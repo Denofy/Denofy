@@ -47,7 +47,7 @@ export function extrasOf(s: Row): Extras {
 function publishReply(s: Row, a: Access | undefined): number {
   let t = db.get("SELECT * FROM topics WHERE id = ?", s.topic_id);
   while (t?.merged_into) t = db.get("SELECT * FROM topics WHERE id = ?", t.merged_into);
-  if (!a || !t || t.deleted_at || !mayReply(a, t) || !a.can("schedule", t.forum_id) || filesRefused(a, s.body, t.forum_id)) {
+  if (!a || !t || t.deleted_at || !a.sees(t) || !mayReply(a, t) || !a.can("schedule", t.forum_id) || filesRefused(a, s.body, t.forum_id)) {
     db.run("UPDATE scheduled SET error = 'You can no longer reply there.' WHERE id = ?", s.id);
     return 0;
   }

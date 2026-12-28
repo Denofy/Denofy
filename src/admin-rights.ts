@@ -72,8 +72,6 @@ export const fineNames = (place: number): Fine[] => (Object.keys(FINE) as Fine[]
 export const modNames = Object.keys(MOD) as Mod[], teamNames = Object.keys(TEAM) as Team[];
 /** What can be set in this place: what the team does with members only counts everywhere. */
 export const namesFor = (place: number): AnyRight[] => [...BASE, ...fineNames(place), ...modNames, ...(place ? [] : teamNames)];
-/** Groups whose finer rights can be set. */
-export const fineGroups = (): Row[] => db.all("SELECT * FROM groups WHERE is_admin = 0 AND id <> ? AND id <> ? ORDER BY id", GUEST, ADMIN);
 export const editMinutes = (): number => Number(settings().editMinutes) || 0;
 /** 0 means always. */
 export const longer = (minutes: number, than: number) => than > 0 && (minutes === 0 || minutes > than);

@@ -15,7 +15,7 @@ const WHERE: Record<Kind, string> = {
   post: "p.deleted_at IS NOT NULL AND p.pending = 0 AND t.deleted_at IS NULL AND p.id <> t.first_post_id",
 };
 const FROM: Record<Kind, string> = { topic: "topics t JOIN posts p ON p.id = t.first_post_id", post: "posts p JOIN topics t ON t.id = p.topic_id" };
-const mine = (a: Access) => ` AND t.forum_id IN ${idList(a.forums("remove"))}`;
+const mine = (a: Access) => ` AND t.forum_id IN ${idList(a.forums("remove"))} AND ${a.topics}`;
 /** Somebody still waits for an answer about it. */
 const OBJECTED = (kind: Kind) => `EXISTS (SELECT 1 FROM decisions d WHERE d.objected_at IS NOT NULL AND d.answered_at IS NULL AND ${kind === "post" ? "d.post_id = p.id" : "d.post_id IN (SELECT id FROM posts WHERE topic_id = t.id)"})`;
 

@@ -123,10 +123,10 @@ function sidebar(c: Ctx, items: Item[], crumbs: Crumb[] = []): Raw {
 
 /** Pages about topics have a second row below the menu: ways to look at them, wherever one is. */
 const TALK = /^\/(forums|forum\/.+|topic\/.+|post\/.+|new|new-topic|unanswered|highlights|following|bookmarks|drafts)$/;
-function lists(c: Ctx): Raw {
+function lists(c: Ctx, docked: (string | undefined)[]): Raw {
   const ways: [string, string][] = [["/new", c.user ? tr("New") : tr("Latest")], ["/unanswered", tr("Unanswered")], ["/highlights", tr("Highlights")],
     ...(c.user ? [["/following", tr("Following")], ["/bookmarks", tr("Bookmarks")], ["/drafts", tr("Drafts")]] as [string, string][] : [])];
-  return html`<nav class="sub" aria-label="Lists of topics"><div class="wrap"><a href="${forumsAt(c)}"${c.path === forumsAt(c) && raw(' aria-current="page"')}>${tr("Overview")}</a>${ways.map(([href, label]) => html`<a href="${href}"${c.path === href && raw(' aria-current="page"')}>${label}</a>`)}</div></nav>`;
+  return html`<nav class="sub" aria-label="Lists of topics"><div class="wrap">${([[forumsAt(c), tr("Overview")], ...ways] as [string, string][]).map(([href, label]) => html`<a href="${href}"${docked.includes(href) && raw(' class="docked"')}${c.path === href && raw(' aria-current="page"')}>${label}</a>`)}</div></nav>`;
 }
 
 /** Addresses of profiles elsewhere, one per line. */
@@ -134,12 +134,12 @@ export const socialLinks = (text: string): string[] => text.split("\n").map((x) 
 
 function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
   const forums = [...c.access.nodes.values()].filter((n) => n.type === "forum" && c.access.can("view", n.id) && c.access.nodes.get(n.parent_id)?.type !== "forum").slice(0, 6);
-  const list = (title: string, links: (Raw | false | "")[]) => html`<div><h2>${title}</h2><ul>${links.filter(Boolean).map((l) => html`<li>${l}</li>`)}</ul></div>`, a = (href: string, label: string) => html`<a href="${href}">${label}</a>`;
+  const list = (title: string, links: (Raw | false | "")[], only = "") => html`<div${only && html` class="${only}"`}><h2>${title}</h2><ul>${links.filter(Boolean).map((l) => html`<li>${l}</li>`)}</ul></div>`, a = (href: string, label: string) => html`<a href="${href}">${label}</a>`;
   const logo = asset("logo"), social = socialLinks(s.socialLinks), own = ownLinks(s.footerLinks);
   return html`<footer class="wrap"><div class="foot"><div class="about"><p class="brand">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</p>${(s.footerText || s.tagline) && html`<p>${s.footerText || tr(s.tagline)}</p>`}
       ${social.length > 0 && html`<ul class="social">${social.map((x) => { const at = site(x); return html`<li><a href="${x}" rel="me noopener" aria-label="${at.name}" title="${at.name}">${at.sign}</a></li>`; })}</ul>`}</div>
     <nav aria-label="About this forum">
-      ${forums.length > 0 && list(tr("Forums"), forums.map((n) => a(url("forum", n.id, n.title), n.title)))}
+      ${forums.length > 0 && list(tr("Forums"), forums.map((n) => a(url("forum", n.id, n.title), n.title)), "only-wide")}
       ${list(tr("Community"), [a("/new", c.user ? tr("New") : tr("Latest")), a("/highlights", tr("Highlights")), a("/members", tr("Members")), a("/search", tr("Search")), !c.user && s.registration === "1" && a("/register", tr("Sign up")), ...own.map((l) => a(l.href, l.label))])}
       ${list(tr("Help and legal"), [pages.has("terms") && a("/terms", tr("Terms of use")), pages.has("rules") && a("/rules", tr("Rules")), a("/contact", tr("Contact")), a("/report", tr("Report illegal content")), pages.has("privacy") && a("/privacy", tr("Privacy")), pages.has("imprint") && a("/imprint", tr("Imprint")), a("/developers", tr("For developers"))])}</nav></div>
     ${block("footer", c, {})}
@@ -200,7 +200,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ${p.admin ? html`<form class="find" action="/admin/search" role="search"><label class="sr" for="q">Find a setting</label>${icon("search")}
       <input id="q" name="q" type="search" placeholder="Find a setting" maxlength="80" value="${c.path === "/admin/search" ? c.q("q") : ""}"></form>`
     : html`<form class="find" action="/search" role="search"><label class="sr" for="q">Search</label>${icon("search")}
-      <input id="q" name="q" type="search" placeholder="Search" value="${c.path === "/search" ? c.q("q") : ""}"></form>`}
+      <input id="q" name="q" type="search" placeholder="Search" autocomplete="off" value="${c.path === "/search" ? c.q("q") : ""}"></form>`}
     <nav class="main" aria-label="Main menu">
       <div class="strip">${mainly.slice(0, wide).map((x, i) => atTop(x, i < slim ? "" : "wide"))}</div>${slim < mainly.length && html`<details class="menu rest${wide === mainly.length ? " slim" : ""}"><summary${mainly.slice(slim).some(within) && html` class="on${mainly.slice(wide).some(within) ? "" : " early"}"`}>More</summary><div>${mainly.slice(slim).map((x, i) => listed(x, false, i + slim < wide ? "slim" : ""))}</div></details>`}
     </nav>
@@ -215,7 +215,7 @@ export function layout(c: Ctx, p: Page): Raw {
         <div><form method="post" action="/logout"><button class="plain">${icon("logout")}${tr("Log out")}</button></form></div></div></details>`
     : html`<a href="/login">Log in</a>${s.registration === "1" && html`<a class="btn light" href="/register">Sign up</a>`}`}</div>
   </div></header>
-  ${talk && lists(c)}
+  ${talk && lists(c, quick.map((x) => x.href))}
   <div class="frame">${at === "side" && (p.side ?? sidebar(c, mainly, p.crumbs))}<main id="content" class="wrap${p.narrow ? " narrow" : ""}${p.tight ? " tight" : ""}">
     ${trying && html`<form method="post" action="/admin/themes/${skin}" class="note confirm"><span>You're trying out the theme <b>${tr(t.name)}</b>. Nobody else sees it.</span><button class="btn small" name="do" value="use">Use it for the forum</button><button class="btn quiet small" name="do" value="stop">Stop trying</button></form>`}
     ${config.safeMode && c.access.isAdmin && html`<p class="note bad">The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.</p>`}
@@ -234,7 +234,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
   </main></div>
   ${!p.admin && foot(c, s, pages)}
-  ${!p.admin && s.cookieNotice === "1" && !c.cookie("cookies") && html`<section class="cookies panel" id="cookies" aria-label="${tr("Cookies")}"><p>We only use cookies this forum needs, for example to keep you logged in. No tracking, no advertising.${pages.has("privacy") && html` <a href="/privacy">${tr("Privacy")}</a>`}</p>
+  ${!p.admin && s.cookieNotice === "1" && !c.cookie("cookies") && html`<section class="cookies panel" id="cookies" aria-label="${tr("Cookies")}"><p><span>We only use cookies this forum needs, for example to keep you logged in.</span> <span class="rest">No tracking, no advertising.</span>${pages.has("privacy") && html` <a href="/privacy">${tr("Privacy")}</a>`}</p>
     <form method="post" action="/cookies" data-live="#cookies" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn small">Got it</button></form></section>`}
   <nav class="dock" aria-label="Quick menu">${quick.map((x) => link(x, true))}${u ? html`<a href="/new-topic" class="write">${icon("plus")}Write</a>
     <a href="/notifications"${c.path === "/notifications" && raw(' aria-current="page"')}><span class="ico">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></span>Alerts</a>` : third && link(third, true)}

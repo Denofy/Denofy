@@ -1,6 +1,16 @@
 {
  "name": "Deutsch",
  "words": {
+  "Filters and order": "Filter und Reihenfolge",
+  "We only use cookies this forum needs, for example to keep you logged in.": "Wir verwenden nur Cookies, die dieses Forum braucht, zum Beispiel damit du angemeldet bleibst.",
+  "No tracking, no advertising.": "Kein Tracking, keine Werbung.",
+  "Use “quotes” for exact phrases, and put a minus in front of a word to leave it out.": "Setze genaue Wortfolgen in „Anführungszeichen“ und ein Minus vor ein Wort, das nicht vorkommen soll.",
+  "Suggestions: {0}": "Vorschläge: {0}",
+  "Keyboard shortcuts": "Tastenkürzel",
+  "Next entry": "Nächster Eintrag",
+  "Previous entry": "Vorheriger Eintrag",
+  "Use keyboard shortcuts on this device": "Tastenkürzel auf diesem Gerät verwenden",
+  "Show more on this page": "Mehr auf dieser Seite zeigen",
   "Check at sign-up": "Prüfung bei der Registrierung",
   "Too many failed attempts. Wait 15 minutes, then try again.": "Zu viele Fehlversuche. Warte 15 Minuten und versuche es dann noch einmal.",
   "Wrong name or password.": "Name oder Passwort ist falsch.",
@@ -1923,7 +1933,6 @@
   "There is no member “{0}”.": "Es gibt kein Mitglied „{0}“.",
   "Nothing found. Try fewer words or filters.": "Nichts gefunden. Versuche es mit weniger Wörtern oder Filtern.",
   "Filters": "Filter",
-  "Use “quotes” for exact phrases, and a minus to leave out a -word.": "Setze genaue Wortfolgen in „Anführungszeichen“ und ein Minus vor ein -Wort, das nicht vorkommen soll.",
   "Sort by": "Sortieren nach",
   "Best match": "Beste Treffer",
   "Newest": "Neueste",
@@ -3209,7 +3218,6 @@
   "Welcome, {0}! Confirm your email address, then you can post your text. It is under “Drafts”.": "Willkommen, {0}! Bestätige deine E-Mail-Adresse, dann kannst du deinen Text veröffentlichen. Er liegt unter „Entwürfe“.",
   "Welcome, {0}! Your text is ready to be posted.": "Willkommen, {0}! Dein Text ist bereit zum Veröffentlichen.",
   "Cookies": "Cookies",
-  "We only use cookies this forum needs, for example to keep you logged in. No tracking, no advertising.{0}": "Wir verwenden nur Cookies, die dieses Forum braucht, zum Beispiel damit du angemeldet bleibst. Kein Tracking, keine Werbung.{0}",
   "Notice about cookies": "Hinweis zu Cookies",
   "Show it until it is closed": "Anzeigen, bis er geschlossen wird",
   "Don't show it": "Nicht anzeigen",
@@ -3970,6 +3978,10 @@
   "For the website": "Für die Website",
   "Put this where the comments should stand:": "Füge das dort ein, wo die Kommentare stehen sollen:",
   "The article is recognised by its address. If it has several, name the main one: <1>{0}</1>. With <2>data-look=\"light\"</2> or <3>data-look=\"dark\"</3>, the colours don't follow the visitor's device.": "Der Artikel wird an seiner Adresse erkannt. Hat er mehrere, nenne die wichtigste: <1>{0}</1>. Mit <2>data-look=\"light\"</2> oder <3>data-look=\"dark\"</3> richten sich die Farben nicht nach dem Gerät.",
-  "Articles with comments": "Artikel mit Kommentaren"
+  "Articles with comments": "Artikel mit Kommentaren",
+  "This topic is no longer waiting. It was published or deleted in the meantime.": "Dieses Thema wartet nicht mehr. Es wurde inzwischen veröffentlicht oder gelöscht.",
+  "Only the administrators can take you out of this group.": "Nur die Administratoren können dich aus dieser Gruppe nehmen.",
+  "You can't open the private topics of others, because you may not read them yourself.": "Du kannst die privaten Themen anderer nicht öffnen, weil du sie selbst nicht lesen darfst.",
+  "Remove the post first.": "Entferne zuerst den Beitrag."
  }
 }

@@ -94,6 +94,8 @@ export async function login(name: string, password: string, ip: string, device =
   const ok = await verifyPassword(password.slice(0, 200), user?.pass_hash ?? await decoy);
   if (!user || !ok) return { error: "Wrong name or password.", failed: { id: user?.id ?? null } };
   failures.clear(key);
+  // Only this one: whoever has an account of their own must not be able to start again from zero
+  ipFailures.takeBack(from);
   accountFailures.clear(account);
   if (isOld(user.pass_hash)) db.run("UPDATE users SET pass_hash = ? WHERE id = ? AND pass_hash = ?", await hashPassword(password.slice(0, 200)), user.id, user.pass_hash);
   if (isBanned(user)) {

@@ -7,7 +7,7 @@ if (words && navigator.clipboard) document.addEventListener("click", async (e) =
   setTimeout(() => { button.textContent = words.copy; }, 2000);
 });
 // Posts can arrive later, for example in the preview
-const add = () => { for (const pre of document.querySelectorAll(".prose pre:not(.copy-box > pre)")) {
+const add = () => { for (const pre of document.querySelectorAll(".prose:not(.rich) pre:not(.copy-box > pre)")) {
   const box = Object.assign(document.createElement("div"), { className: "copy-box" });
   pre.replaceWith(box);
   box.append(pre, Object.assign(document.createElement("button"), { type: "button", className: "copy-code btn quiet small", textContent: words.copy }));

@@ -76,6 +76,8 @@ get("/robots.txt", (c) => {
   const ai = s.blockAi === "1" ? [...AI_AGENTS.map((a) => `User-agent: ${a}`), "Disallow: /", ""] : [];
   return cached(c, "text/plain; charset=utf-8", [...ai, "User-agent: *", ...all, ""].join("\n"));
 });
+/** Where to report a hole in the security, see RFC 9116. The date has to be in the future and less than a year away. */
+get("/.well-known/security.txt", (c) => cached(c, "text/plain; charset=utf-8", `Contact: ${absolute("/contact")}\nExpires: ${iso(Date.now() + 180 * 86400_000)}\nCanonical: ${absolute("/.well-known/security.txt")}\n`));
 
 const PER_FILE = 20_000;
 const topicsIn = () => `FROM topics t WHERE t.deleted_at IS NULL AND ${guest().topics}`;
