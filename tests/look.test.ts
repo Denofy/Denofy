@@ -2,6 +2,7 @@
 import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Browser, listen } from "./browser.ts";
 
 const { server } = await import("../src/app.ts");
@@ -151,4 +152,36 @@ test("What doesn't fit into the menu at the top is under \"More\"", async () => 
   assert.ok(room <= 590, `${room}`); for (const l of labels) assert.ok((short.strip + short.rest).includes(l), l); assert.match(short.rest, /Price list/);
   saveSettings({ name: "The friends of old wood and tools" }); assert.ok((await seen()).strip!.split("</a>").length < short.strip!.split("</a>").length);
   saveSettings({ name: before, menuLinks: "" });
+});
+
+test("Movement is only for devices that didn't ask for less of it", () => {
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  // Everything outside of the blocks for “no-preference”, by counting brackets
+  let rest = "", at = 0;
+  for (const head = /@media \(prefers-reduced-motion: no-preference\) \{/g; ;) {
+    head.lastIndex = at;
+    const m = head.exec(css);
+    if (!m) { rest += css.slice(at); break; }
+    rest += css.slice(at, m.index);
+    let depth = 1; at = head.lastIndex;
+    while (depth) { const ch = css[at++]; assert.ok(ch, "a block is never closed"); depth += ch === "{" ? 1 : ch === "}" ? -1 : 0; }
+  }
+  assert.ok(rest.length < css.length);
+  assert.doesNotMatch(rest, /@keyframes|[{;\s]animation(-name)?:/);
+  assert.match(rest, /@media \(prefers-reduced-motion: reduce\) \{ \*, ::before, ::after \{ transition: none !important; \} \}/);
+});
+
+test("Moving a forum answers with the list that the script puts in place", async () => {
+  await admin.post("/admin/forums/new", { type: "forum", title: "Metal" });
+  const metal = db.value("SELECT id FROM nodes WHERE title = 'Metal'") as number, order = (s: string) => [...s.matchAll(/data-node="(\d+)"/g)].map((m) => Number(m[1]));
+  const before = order((await admin.get("/admin/forums")).text), r = await admin.post(`/admin/forums/${metal}/move`, { place: "0" });
+  assert.equal(r.status, 303); assert.equal(r.location, "/admin/forums");
+  const page = (await admin.get(r.location)).text;
+  assert.match(page, /class="panel tree"/); assert.match(page, new RegExp(`action="/admin/forums/${metal}/move"[^>]*>.*?name="to" value="down"`, "s"));
+  assert.equal(order(page)[0], metal); assert.notDeepEqual(order(page), before);
+});
+
+test("New posts are put into the list, not below the page: the body carries data-posts, too", async () => {
+  assert.match((await guest.get("/")).text, /<body[^>]* data-posts="/);
+  assert.doesNotMatch(readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), /querySelector\("\[data-posts\]"\)/);
 });
