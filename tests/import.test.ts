@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -228,7 +228,7 @@ test("A broken dump changes nothing", async () => {
 });
 
 test("The command line manages members and settings", async () => {
-  const env = { ...process.env, DATABASE_URL: await another(), BACKUP_DIR: join(dir, "backups") };
+  const env = { ...process.env, DATABASE_URL: await another(), BACKUP_DIR: join(dir, "backups"), FORUM_OWN: join(dir, "own") };
   const cli = (args: string[], input = "") => { try { return execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "src/cli.ts", ...args], { env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }); } catch (e: any) { return `FAILED ${e.stderr}`; } };
   assert.match(cli(["member:add", "Ada", "ada@x.example", "--group", "administrators"], PW), /Created Ada|no group/);
   const groups = db.all("SELECT name FROM groups WHERE id > 1 ORDER BY id").map((g) => g.name);
@@ -238,6 +238,10 @@ test("The command line manages members and settings", async () => {
   assert.match(cli(["maintenance", "on", "Back at five"]), /is on/); assert.equal(cli(["settings", "maintenanceText"]).trim(), "Back at five");
   assert.match(cli(["settings", "oidcKey"]), /FAILED/); assert.ok(!cli(["settings"]).includes("oidcKey"));
   assert.match(cli(["rebuild"]), /Counters: done/); assert.match(cli(["check"]), /fine/); assert.match(cli(["status"]), /Members\s+1/); assert.match(cli(["backup"]), /Saved and checked/);
+  // Themes from extensions are there as well, and starting them here leaves nothing behind
+  mkdirSync(env.FORUM_OWN); cli(["extension", "minecraft", "on"]); assert.match(cli(["theme"]), /minecraft-blocks/);
+  assert.match(cli(["theme", "minecraft-blocks"]), /uses minecraft-blocks now/); assert.match(cli(["theme"]), /minecraft-blocks .*in use/);
+  assert.match(cli(["theme:new", "my-copy"]), /Created .*my-copy/); assert.ok(existsSync(join(env.FORUM_OWN, "themes/my-copy/theme.css"))); assert.match(cli(["theme:new", "other", "nothing"]), /FAILED There is no theme/);
   assert.match(cli(["nonsense"]), /FAILED There is no command/); assert.match(cli(["toString"]), /FAILED There is no command/); assert.match(cli([]), /member:password/);
   assert.match(cli(["import", "phpbb", join(dir, "phpbb.sql.gz")]), /FAILED .*--yes/); assert.match(cli(["import", "phpbb", join(dir, "phpbb.sql.gz"), "--yes"]), /Only the team can see/);
 });

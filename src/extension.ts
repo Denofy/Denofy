@@ -248,15 +248,23 @@ export async function loadExtensions() {
     errors.set(guilty, "It stopped the server while starting and was switched off.");
     logError(`Extension ${guilty}`, new Error("It stopped the server while starting and was switched off."));
   }
+  await startAll((id) => saveSettings({ [STARTING]: id }));
+  db.run("DELETE FROM settings WHERE key = ?", STARTING);
+}
+/** For the command line: the extensions are there while `work` runs. The forum may be running at the same time, so nothing is noted down. */
+export async function withExtensions<T>(work: () => T): Promise<T> {
+  if (!config.safeMode) await startAll();
+  try { return work(); } finally { for (const id of [...running.keys()].reverse()) stop(id); }
+}
+async function startAll(before?: (id: string) => void) {
   // Those that need others wait until these are there.
   const open = new Set(enabledIds());
   while (open.size) {
     const ready = [...open].find((id) => { try { return !manifest(id).needs.some((x) => open.has(x)); } catch { return true; } }) ?? [...open][0];
     open.delete(ready);
-    saveSettings({ [STARTING]: ready });
+    before?.(ready);
     await start(ready);
   }
-  db.run("DELETE FROM settings WHERE key = ?", STARTING);
 }
 export function listExtensions(): Info[] {
   const enabled = enabledIds();

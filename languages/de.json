@@ -190,6 +190,7 @@
   "Optional text above the contact form. The form also works without it.": "Text über dem Kontaktformular, freiwillig. Das Formular funktioniert auch ohne ihn.",
   "Fill in or remove the parts in [[double brackets]] first.": "Fülle zuerst die Stellen in [[doppelten Klammern]] aus oder entferne sie.",
   "The text is too long.": "Der Text ist zu lang.",
+  "Forums can only be two levels deep: a forum and its subforums.": "Foren gehen nur zwei Ebenen tief: ein Forum und seine Unterforen.",
   "Nested too deeply": "Zu tief verschachtelt",
   "Not supported": "Nicht unterstützt",
   "Too short": "Zu kurz",

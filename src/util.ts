@@ -45,6 +45,8 @@ const format = <T extends Intl.NumberFormat | Intl.DateTimeFormat>(kind: string,
 /** With one decimal, like 4.5. */
 export const fmt1 = (n: number) => format("number1", (l) => new Intl.NumberFormat(l, { minimumFractionDigits: 1, maximumFractionDigits: 1 })).format(n);
 export const fmt = (n: number) => format("number", (l) => new Intl.NumberFormat(l)).format(n);
+/** A value somebody entered: every digit, and nothing between them. A year stays a year. */
+export const asEntered = (n: number) => format("entered", (l) => new Intl.NumberFormat(l, { useGrouping: false, maximumFractionDigits: 20 })).format(n);
 export const plural = (n: number, one: string, many: string) => `${fmt(n)} ${counted(n, one, many)}`;
 
 const time = (t: number) => format("time", (l) => new Intl.DateTimeFormat(l, { hour: "2-digit", minute: "2-digit" })).format(t);

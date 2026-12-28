@@ -477,3 +477,11 @@ test("Live connections: an old one that is still closing gets nothing more, and 
   assert.ok(all[3].ended); assert.match(last.said, /event: status/);
   closeAll(); assert.ok(last.ended && all.every((r) => r.ended));
 });
+
+test("Who got into a group by its rules can leave once everybody can join it", async () => {
+  const id = await group("Regulars", { joining: "auto", posts: "1" }); db.run("INSERT OR IGNORE INTO user_groups VALUES (?, ?, 1, 1)", uid("Cara"), id);
+  assert.doesNotMatch((await b.Cara.get("/groups")).text, new RegExp(`/groups/${id}/leave`));
+  await admin.post(`/admin/groups/${id}`, { name: "Regulars", joining: "open" });
+  assert.match((await b.Cara.get("/groups")).text, new RegExp(`/groups/${id}/leave`));
+  await b.Cara.post(`/groups/${id}/leave`); assert.ok(!C.groupsOf(uid("Cara")).some((g) => g.id === id));
+});

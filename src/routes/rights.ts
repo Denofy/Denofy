@@ -311,7 +311,7 @@ const chosen = (c: Ctx, from: number, to: number[]) => ({ source: forumList(c).f
 
 get("/admin/permissions/copy", (c) => {
   c.needAdmin();
-  const all = forumList(c), { source, targets } = chosen(c, Number(c.q("from")) || 0, c.url.searchParams.getAll("to").map(Number)), asked = c.url.searchParams.has("to") || c.q("look") === "1";
+  const all = forumList(c), { source, targets } = chosen(c, c.num("from"), c.url.searchParams.getAll("to").map(Number)), asked = c.url.searchParams.has("to") || c.q("look") === "1";
   const plans = source ? targets.map((n) => ({ n, list: changesFor(c, source.id, n.id) })) : [], some = plans.some((p) => p.list.some((x) => !x.refused));
   return c.html(permissionsPage(c, { tab: "copy", body: html`<h2>Copy permissions to other forums</h2><p>Takes the whole table of permissions of one forum, including the finer ones, over to others. You see what changes before anything happens.</p>
     ${asked && !plans.length && problem("Choose a forum to copy from and at least one other to copy to.")}
