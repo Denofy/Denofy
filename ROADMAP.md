@@ -158,6 +158,13 @@ What the comparison of December 2026 showed to be missing, the most useful first
 - [ ] Notes on a topic that only the team sees. Today they exist for members and reports
 - [ ] Topics that lock themselves, on a date or after a time without replies
 
+**A bot for the forum**
+- [ ] A bot with its own name and picture, set up in the administration and marked as a bot everywhere. Off at first. It follows fixed rules and sends nothing to other companies
+- [ ] It welcomes new members with a private message. The team writes the text, with placeholders such as the member's name, and can send it at once or after the first post. Today there is only a greeting on the first page
+- [ ] More messages to switch on one by one, each with its own text: a reminder for members who haven't written yet, congratulations on a new trust level, a reply in topics that stay unanswered
+- [ ] A short tour in a private message, for whoever wants it: the bot explains quoting, mentioning and formatting, and answers when a step worked
+- [ ] Members can turn off the bot's messages, like every other kind
+
 **Against spam and overload**
 - [ ] A small calculation for the browser at sign-up, without another company and without riddles. Off at first, with the question as the way for everyone without JavaScript. It slows programs down and doesn't stop all of them
 - [ ] Take in what a mail provider reports later: addresses that don't exist, and people who marked an email as spam. Today only what the mail server refuses right away counts
