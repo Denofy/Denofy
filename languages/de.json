@@ -886,7 +886,6 @@
   "Connected": "Verbunden",
   "Disconnect": "Trennen",
   "Connect {0}": "Mit {0} verbinden",
-  "Sites you log in to with this account": "Seiten, bei denen du dich mit diesem Konto anmeldest",
   "{0}. Since {1}": "{0}. Seit {1}",
   "Almost done": "Fast fertig",
   "You're logged in with {0}. Choose how others see you here.": "Du bist mit {0} angemeldet. Wähle, wie andere dich hier sehen.",
@@ -911,13 +910,11 @@
   "Log in to {0}?": "Bei {0} anmelden?",
   "You're logged in here as <1>{0}</1>. {1} (<2>{2}</2>) would like to:": "Du bist hier als <1>{0}</1> angemeldet. {1} (<2>{2}</2>) möchte:",
   "It never learns your password. You can take this back under Settings, Security.": "Dein Passwort erfährt die Seite nie. Du kannst das unter Einstellungen, Sicherheit zurücknehmen.",
-  "Removed. The site can no longer ask who you are.": "Entfernt. Die Seite kann nicht mehr fragen, wer du bist.",
   "Log in here with other accounts": "Hier mit anderen Konten anmelden",
   "Works with every service that speaks OpenID Connect, for example Google, Microsoft, GitLab, Keycloak or Authentik.": "Funktioniert mit jedem Dienst, der OpenID Connect spricht, zum Beispiel Google, Microsoft, GitLab, Keycloak oder Authentik.",
   "Add a service": "Dienst hinzufügen",
   "Log in elsewhere with accounts of this forum": "Woanders mit Konten dieses Forums anmelden",
   "Your wiki or shop can use this forum for its logins. It needs OpenID Connect with the issuer <1>{0}</1>.": "Dein Wiki oder Shop kann dieses Forum für seine Anmeldungen nutzen. Es braucht dafür OpenID Connect mit dem Aussteller <1>{0}</1>.",
-  "Add a site": "Seite hinzufügen",
   "Addresses it may send members back to": "Adressen, an die sie Mitglieder zurückschicken darf",
   "One per line, exactly as the site sends them. The site calls this redirect URI or callback URL.": "Eine pro Zeile, genau so, wie die Seite sie sendet. Dort heißt das Redirect-URI oder Callback-URL.",
   "“{0}” can now use accounts of this forum. {1}": "„{0}“ kann jetzt Konten dieses Forums nutzen. {1}",
@@ -3661,6 +3658,21 @@
   "messages": {
    "one": "Nachricht",
    "other": "Nachrichten"
-  }
+  },
+  "Sites and apps connected with this account": "Mit diesem Konto verbundene Seiten und Apps",
+  "Last used {0}": "Zuletzt genutzt {0}",
+  "Connect an app": "App verbinden",
+  "Connect {0}?": "{0} verbinden?",
+  "Also read and send private messages. They contain what others wrote to you.": "Auch private Nachrichten lesen und senden. Darin steht, was andere dir geschrieben haben.",
+  "It acts in your name and can never do more than you. This ends when you disconnect it, or after {0} days without use.": "Die App handelt in deinem Namen und darf nie mehr als du. Das endet, wenn du sie trennst oder sie {0} Tage nicht genutzt wird.",
+  "Disconnected. It can no longer act for you or ask who you are.": "Getrennt. Von dort kann niemand mehr in deinem Namen handeln oder fragen, wer du bist.",
+  "Members can allow it to read and write in their name.": "Mitglieder können erlauben, dass in ihrem Namen gelesen und geschrieben wird.",
+  "It only learns who a member is.": "Erfährt nur, wer ein Mitglied ist.",
+  "End access to the API": "Zugang zur API beenden",
+  "Allow access to the API": "Zugang zur API erlauben",
+  "Add a site or app": "Seite oder App hinzufügen",
+  "It may ask members to read and write in their name through the API. Every member decides alone.": "Darf Mitglieder bitten, über die API in ihrem Namen lesen und schreiben zu dürfen. Jedes Mitglied entscheidet selbst.",
+  "Access to the API allowed": "Zugang zur API erlaubt",
+  "Access to the API ended": "Zugang zur API beendet"
  }
 }

@@ -105,8 +105,8 @@ export const connectSection = (u: Row) => {
   return html`${(all.length > 0 || mine.size > 0) && html`<section class="panel form"><h2>Other accounts to log in with</h2>${all.map((s) => mine.has(s.id)
       ? html`<form method="post" action="/account/services/${s.id}/disconnect" class="row"><b>${s.name}</b> <span class="tag good">Connected</span><button class="btn quiet small">Disconnect<span class="sr"> ${s.name}</span></button></form>`
       : html`<details><summary>Connect ${s.name}</summary><form method="post" action="/account/services/${s.id}/connect">${reauthFields(u, `service${s.id}`)}<button class="btn">Continue to ${s.name}</button></form></details>`)}</section>`}
-    ${sites.length > 0 && html`<section class="panel form"><h2>Sites you log in to with this account</h2><ul class="devices">${sites.map((s) => html`<li><p><b>${s.name}</b><span class="hint">${s.scope.split(" ").map((x: string) => tr(O.SCOPES[x])).join(". ")}. Since ${when(s.created_at)}</span></p>
-      <form method="post" action="/account/sites/${s.id}/remove"><button class="btn quiet small">Remove<span class="sr"> ${s.name}</span></button></form></li>`)}</ul></section>`}`;
+    ${sites.length > 0 && html`<section class="panel form"><h2>Sites and apps connected with this account</h2><ul class="devices">${sites.map((s) => html`<li><p><b>${s.name}</b><span class="hint">${s.scope.split(" ").filter((x: string) => x !== O.OFFLINE).map(rightName).join(". ")}. Since ${when(s.created_at)}</span>${s.used_at && html`<span class="hint">Last used ${when(s.used_at)}</span>`}</p>
+      <form method="post" action="/account/sites/${s.id}/remove"><button class="btn quiet small">Disconnect<span class="sr"> ${s.name}</span></button></form></li>`)}</ul></section>`}`;
 };
 
 const waiting = new Map<string, { v: O.Visitor; until: number }>();
@@ -187,38 +187,49 @@ get("/oauth/keys", (c) => open(c.json(O.publicKeys())));
 function asked(q: (name: string) => string) {
   const client = O.client(q("client_id")), redirect = q("redirect_uri");
   if (!client || !client.redirects.split("\n").includes(redirect)) throw new HttpError(400, "The site that sent you here isn't registered, or is set up wrongly. Tell the people who run it.");
-  const scope = [...new Set(q("scope").split(/\s+/))].filter((s) => Object.hasOwn(O.SCOPES, s));
+  // Only what this one may ask for. "read" belongs to everything else in the API
+  const wanted = [...new Set(q("scope").split(/\s+/))], acts = !!client.api && wanted.some((s) => Object.hasOwn(O.APP, s));
+  const scope = [...Object.keys(O.SCOPES).filter((s) => wanted.includes(s)), ...(acts ? Object.keys(O.APP).filter((s) => s === "read" || wanted.includes(s)) : []), ...(acts && wanted.includes(O.OFFLINE) ? [O.OFFLINE] : [])];
+  const resource = acts ? q("resource").replace(/\/$/, "") || O.RESOURCES[0] : "";
   const answer = (v: Record<string, string>) => { const u = new URL(redirect); for (const [k, x] of Object.entries({ ...v, ...(q("state") ? { state: q("state") } : {}), iss: config.siteUrl })) u.searchParams.set(k, x); return u.href; };
   const challenge = q("code_challenge");
-  const error = q("response_type") !== "code" ? "unsupported_response_type" : !scope.includes("openid") ? "invalid_scope"
+  const error = q("response_type") !== "code" ? "unsupported_response_type" : !scope.includes("openid") && !acts ? "invalid_scope" : resource && !O.RESOURCES.includes(resource) ? "invalid_target"
     : (challenge ? q("code_challenge_method") !== "S256" || challenge.length !== 43 : !client.secret_hash) ? "invalid_request" : "";
-  return { client, redirect, scope, answer, error, nonce: q("nonce").slice(0, 500), challenge };
+  return { client, redirect, scope, acts, resource, answer, error, nonce: q("nonce").slice(0, 500), challenge };
 }
-const PASSED = ["client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method"];
+const PASSED = ["client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method", "resource"];
+const rightName = (s: string) => tr(O.SCOPES[s] ?? O.APP[s]);
 get("/oauth/authorize", (c) => {
   const r = asked((k) => c.q(k)), prompt = c.q("prompt");
   if (r.error) return leave(r.answer({ error: r.error }), r.client.name);
   if (!c.user && prompt === "none") return leave(r.answer({ error: "login_required" }), r.client.name);
-  const u = c.need(), known = O.grantOf(u.id, r.client.id), agreed = known.length > 0 && r.scope.every((s) => known.includes(s));
+  const u = c.need(), known = O.grantOf(u.id, r.client.id), agreed = known.length > 0 && r.scope.every((s) => known.includes(s))
+    && (!r.acts || !!r.client.secret_hash); // without a secret, another program could pretend to be this one
   if (agreed && prompt !== "consent") return leave(r.answer({ code: O.createCode(u, { ...r, client: r.client.id }) }), r.client.name);
   if (prompt === "none") return leave(r.answer({ error: "consent_required" }), r.client.name);
-  return c.html(layout(c, { title: tr("Log in elsewhere"), narrow: true, body: html`<h1>Log in to ${r.client.name}?</h1>
+  return c.html(layout(c, { title: r.acts ? tr("Connect an app") : tr("Log in elsewhere"), narrow: true, body: html`<h1>${r.acts ? tr`Connect ${r.client.name}?` : tr`Log in to ${r.client.name}?`}</h1>
     <form method="post" action="/oauth/authorize" class="panel form">${PASSED.map((k) => html`<input type="hidden" name="${k}" value="${c.q(k)}">`)}
-      <p>You're logged in here as <b>${u.username}</b>. ${r.client.name} (<b>${new URL(r.redirect).host}</b>) would like to:</p><ul>${r.scope.map((s) => html`<li>${tr(O.SCOPES[s])}</li>`)}</ul>
+      <p>You're logged in here as <b>${u.username}</b>. ${r.client.name} (<b>${new URL(r.redirect).host}</b>) would like to:</p><ul>${r.scope.filter((s) => s !== "messages" && s !== O.OFFLINE).map((s) => html`<li>${rightName(s)}</li>`)}</ul>
+      ${r.scope.includes("messages") && html`<label class="check"><input type="checkbox" name="messages"${known.includes("messages") && raw(" checked")}> Also read and send private messages. They contain what others wrote to you.</label>`}
+      ${r.acts && html`<p>It acts in your name and can never do more than you. This ends when you disconnect it, or after ${O.UNUSED_DAYS} days without use.</p>`}
       <p class="hint">It never learns your password. You can take this back under Settings, Security.</p>
       <div class="row"><button class="btn" name="answer" value="yes">Allow</button><button class="btn quiet" name="answer" value="no">Cancel</button></div></form>` }));
 });
 post("/oauth/authorize", async (c) => {
   const u = c.need(), f = await c.form(), r = asked((k) => f.str(k, 2000));
   if (r.error || f.str("answer") !== "yes") return leave(r.answer({ error: r.error || "access_denied" }), r.client.name);
-  O.grant(u.id, r.client.id, [...new Set([...O.grantOf(u.id, r.client.id), ...r.scope])]);
-  return leave(r.answer({ code: O.createCode(u, { ...r, client: r.client.id }) }), r.client.name);
+  // Private messages have a box of their own. Without the tick, they are also taken back from an earlier time
+  const refused = r.scope.includes("messages") && !f.has("messages"), scope = r.scope.filter((s) => s !== "messages" || !refused);
+  O.grant(u.id, r.client.id, [...new Set([...O.grantOf(u.id, r.client.id), ...scope])].filter((s) => s !== "messages" || !refused));
+  return leave(r.answer({ code: O.createCode(u, { ...r, scope, client: r.client.id }) }), r.client.name);
 });
 post("/oauth/token", async (c) => {
   const f = await c.form(), basic = /^Basic (\S+)$/i.exec(c.req.headers.authorization ?? "")?.[1];
   const [id, secret] = basic ? Buffer.from(basic, "base64").toString().split(":").map((x) => { try { return decodeURIComponent(x.replaceAll("+", " ")); } catch { return x; } }) : [f.str("client_id"), f.secret("client_secret")];
-  if (f.str("grant_type") !== "authorization_code") return open(c.json({ error: "unsupported_grant_type" }, 400));
-  const r = O.redeem(id, secret ?? "", { code: f.str("code"), redirect: f.str("redirect_uri", 2000), verifier: f.str("code_verifier") });
+  const way = f.str("grant_type"), resource = f.str("resource", 500).replace(/\/$/, "");
+  if (way !== "authorization_code" && way !== "refresh_token") return open(c.json({ error: "unsupported_grant_type" }, 400));
+  const r = way === "refresh_token" ? O.renew(id, secret ?? "", { token: f.str("refresh_token"), scope: f.str("scope", 500), resource })
+    : O.redeem(id, secret ?? "", { code: f.str("code"), redirect: f.str("redirect_uri", 2000), verifier: f.str("code_verifier"), resource });
   return open(c.json(r, r.error ? (r.error === "invalid_client" ? 401 : 400) : 200));
 }, { crossSite: true });
 const userinfo = (c: Ctx) => {
@@ -229,7 +240,7 @@ const userinfo = (c: Ctx) => {
 };
 get("/oauth/userinfo", userinfo);
 post("/oauth/userinfo", userinfo, { crossSite: true });
-post("/account/sites/:key/remove", (c) => { O.revoke(c.need().id, c.params.key); return c.redirect("/account/security", "Removed. The site can no longer ask who you are."); });
+post("/account/sites/:key/remove", (c) => { O.revoke(c.need().id, c.params.key); return c.redirect("/account/security", tr("Disconnected. It can no longer act for you or ask who you are.")); });
 
 /* ---------- Administration ---------- */
 
@@ -244,10 +255,13 @@ const loginsPage = (c: Ctx, error = "", fresh?: { name: string; id: string; secr
     ${field({ label: tr("Issuer"), name: "issuer", type: "url", hint: tr("For example https://accounts.google.com"), attrs: 'required maxlength="500"' })}${field({ label: tr("Client ID"), name: "client_id", attrs: 'required maxlength="500" autocomplete="off"' })}
     ${field({ label: tr("Client secret"), name: "client_secret", type: "password", attrs: 'required maxlength="1000" autocomplete="off"' })}${select(tr("People without an account"), "signup", [["1", tr("Can sign up this way")], ["0", tr("Are turned away")]], "1")}<button class="btn">Add</button></form>`)}
   <h2>Log in elsewhere with accounts of this forum</h2><p>Your wiki or shop can use this forum for its logins. It needs OpenID Connect with the issuer <code>${config.siteUrl}</code>.</p>
-  ${O.clients().map((x) => html`<article class="panel form"><h3>${x.name}</h3><p>Client ID: <code>${x.id}</code>${!x.secret_hash && ", without a secret"}</p><p class="pre">${x.redirects}</p><form method="post" action="/admin/logins/clients/${x.id}/delete" data-confirm="Delete “${x.name}”? Nobody can log in there with this forum any more."><button class="btn danger">Delete<span class="sr"> ${x.name}</span></button></form></article>`)}
-  ${adder(tr("Add a site"), false, html`<form method="post" action="/admin/logins/clients" class="panel form">${field({ label: tr("Name"), name: "name", id: "c-name", attrs: 'required maxlength="40"' })}
+  ${O.clients().map((x) => html`<article class="panel form"><h3>${x.name}</h3><p>Client ID: <code>${x.id}</code>${!x.secret_hash && ", without a secret"}</p><p class="pre">${x.redirects}</p>
+    <p>${x.api ? tr("Members can allow it to read and write in their name.") : tr("It only learns who a member is.")}</p><div class="row"><form method="post" action="/admin/logins/clients/${x.id}/api"><input type="hidden" name="api" value="${x.api ? "0" : "1"}"><button class="btn quiet">${x.api ? tr("End access to the API") : tr("Allow access to the API")}<span class="sr"> ${x.name}</span></button></form>
+    <form method="post" action="/admin/logins/clients/${x.id}/delete" data-confirm="Delete “${x.name}”? Nobody can log in there with this forum any more."><button class="btn danger">Delete<span class="sr"> ${x.name}</span></button></form></div></article>`)}
+  ${adder(tr("Add a site or app"), false, html`<form method="post" action="/admin/logins/clients" class="panel form">${field({ label: tr("Name"), name: "name", id: "c-name", attrs: 'required maxlength="40"' })}
     <div class="field"><label for="f-redirects">Addresses it may send members back to</label><textarea id="f-redirects" name="redirects" rows="3" required aria-describedby="h-redirects"></textarea><small id="h-redirects">One per line, exactly as the site sends them. The site calls this redirect URI or callback URL.</small></div>
-    ${select(tr("Kind"), "kind", [["secret", tr("Runs on a server and can keep a secret")], ["public", tr("App or page in the browser, without a secret")]], "secret")}<button class="btn">Add</button></form>`)}`);
+    ${select(tr("Kind"), "kind", [["secret", tr("Runs on a server and can keep a secret")], ["public", tr("App or page in the browser, without a secret")]], "secret")}
+    <label class="check"><input type="checkbox" name="api"> It may ask members to read and write in their name through the API. Every member decides alone.</label><button class="btn">Add</button></form>`)}`);
 get("/admin/logins", (c) => { c.needAdmin(); return c.html(loginsPage(c)); });
 post("/admin/logins/services", async (c) => {
   const u = c.needAdmin(), f = await c.form(), v = { name: f.str("name", 40), issuer: f.str("issuer", 500), id: f.str("client_id", 500), secret: f.secret("client_secret").trim() };
@@ -269,9 +283,16 @@ post("/admin/logins/services/:id", async (c) => {
 post("/admin/logins/clients", async (c) => {
   const u = c.needAdmin(), f = await c.form(), name = f.str("name", 40), redirects = O.cleanRedirects(f.text("redirects"));
   if (!name || !redirects.length || !redirects.every(O.goodRedirect)) return c.html(loginsPage(c, "Enter a name and complete addresses that start with https://. For tests, http://localhost works, too."), 422);
-  const made = O.addClient(name, redirects, f.str("kind") !== "public");
+  const made = O.addClient(name, redirects, f.str("kind") !== "public", f.has("api"));
   logAction(u.id, "Site for logins added", name, "/admin/logins");
   return c.html(loginsPage(c, "", { name, ...made }));
+});
+post("/admin/logins/clients/:key/api", async (c) => {
+  const u = c.needAdmin(), x = O.client(c.params.key), on = (await c.form()).str("api") === "1";
+  if (!x) throw notFound();
+  O.setApi(x.id, on);
+  logAction(u.id, on ? "Access to the API allowed" : "Access to the API ended", x.name, "/admin/logins");
+  return c.redirect("/admin/logins", "Saved.");
 });
 post("/admin/logins/clients/:key/delete", (c) => {
   const u = c.needAdmin(), x = O.client(c.params.key);

@@ -18,7 +18,7 @@ const F = await import("../src/forum.ts");
 const W = await import("../src/webhooks.ts");
 const O = await import("../src/oidc.ts");
 const { calls } = await import("../src/routes/api.ts");
-const { signups } = await import("../src/auth.ts");
+const { setPassword, signups } = await import("../src/auth.ts");
 const { saveSettings } = await import("../src/settings.ts");
 const { exportUser, deleteUser } = await import("../src/privacy.ts");
 
@@ -324,10 +324,121 @@ test("This forum as a login for other sites", async () => {
   assert.match(target((await b.Mod.get(ask({ client_id: app.id }))).text), /invalid_request/, "without a secret, PKCE is a must");
   assert.equal(O.goodRedirect("http://example.org/x"), false); assert.equal(O.goodRedirect("javascript:alert(1)"), false);
 });
+/* ---------- Apps that act for members ---------- */
+
+const RETURN = "https://app.example/back", API = `${config.siteUrl}/api/v1`, verifier = "w".repeat(50), proof = createHash("sha256").update(verifier).digest("base64url");
+const askFor = (app: string, x: Record<string, string> = {}) => "/oauth/authorize?" + new URLSearchParams({ client_id: app, redirect_uri: RETURN, response_type: "code", scope: "read write", state: "s", code_challenge: proof, code_challenge_method: "S256", ...x });
+/** Agrees on the page like a member would. `tick` is the box for private messages. */
+const agree = async (who: Browser, path: string, tick = false) => {
+  const r = await who.get(path);
+  if (r.text.includes("http-equiv")) return new URL("http://x" + target(r.text)).searchParams;
+  const form = Object.fromEntries([...r.text.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map((m) => [m[1], m[2].replaceAll("&amp;", "&")]));
+  return new URL("http://x" + target((await who.post("/oauth/authorize", { ...form, answer: "yes", ...(tick ? { messages: "on" } : {}) })).text)).searchParams;
+};
+const tokens = async (x: Record<string, string>) => { const r = await new Browser().send("POST", "/oauth/token", Buffer.from(new URLSearchParams(x).toString())); return { status: r.status, json: JSON.parse(r.text) }; };
+const swap = (app: string, code: string, x = {}) => tokens({ grant_type: "authorization_code", client_id: app, redirect_uri: RETURN, code, code_verifier: verifier, ...x });
+const renew = (app: string, token: string, x = {}) => tokens({ grant_type: "refresh_token", client_id: app, refresh_token: token, ...x });
+const connected = async (who: Browser, app: string, x = {}, tick = false) => (await swap(app, (await agree(who, askFor(app, x), tick)).get("code")!)).json;
+
+test("An app acts for a member who agreed, and never beyond that", async () => {
+  const app = O.addClient("Pocket", [RETURN], false, true).id, page = (await b.Ben.get(askFor(app))).text;
+  assert.match(page, /Connect Pocket\?/); assert.match(page, /app\.example/); assert.match(page, /Write topics and posts/); assert.doesNotMatch(page, /private messages/);
+  const t = await connected(b.Ben, app);
+  assert.deepEqual([t.scope, t.token_type, t.expires_in, t.id_token], ["read write", "Bearer", 3600, undefined]);
+  const me = await call("GET", "/me", t.access_token); assert.equal(me.status, 200); assert.equal(me.json.name, "Ben");
+  assert.equal((await call("GET", "/messages", t.access_token)).status, 403);
+  assert.equal((await new Browser().send("GET", "/oauth/userinfo", undefined, { authorization: `Bearer ${t.access_token}` })).status, 401, "it didn't ask who this is");
+  assert.equal((await call("GET", "/me", t.refresh_token)).status, 401);
+  // Moderating isn't on offer, not even for those who may
+  const mod = await connected(b.Mod, app, { scope: "read moderate" }); assert.equal(mod.scope, "read");
+  // Without a secret, everybody could call themselves Pocket: the member is asked each time
+  assert.match((await b.Ben.get(askFor(app))).text, /Connect Pocket\?/);
+  assert.match(target((await b.Ben.get(askFor(app, { prompt: "none" }))).text), /consent_required/);
+  db.run("UPDATE users SET banned_at = 1 WHERE username = 'Ben'");
+  assert.equal((await call("GET", "/me", t.access_token)).status, 401); assert.equal((await renew(app, t.refresh_token)).json.error, "invalid_grant");
+  db.run("UPDATE users SET banned_at = NULL WHERE username = 'Ben'");
+  assert.equal((await renew(app, t.refresh_token)).status, 200, "a ban that is over doesn't end the connection");
+});
+
+test("A site that is only for logins can't ask for more", async () => {
+  const site = O.addClient("Wiki", [RETURN], false).id;
+  assert.equal((await agree(b.Ben, askFor(site))).get("error"), "invalid_scope");
+  const t = await connected(b.Ben, site, { scope: "openid read write offline_access" });
+  assert.deepEqual([t.scope, t.refresh_token], ["openid", undefined]); assert.equal((await call("GET", "/me", t.access_token)).status, 401);
+});
+
+test("Private messages have a box of their own, and leaving it empty takes them back", async () => {
+  const app = O.addClient("Mailer", [RETURN], false, true).id, all = { scope: "read messages" }, page = (await b.Ben.get(askFor(app, all))).text;
+  assert.match(page, /name="messages">/);
+  assert.equal((await connected(b.Ben, app, all)).scope, "read");
+  const t = await connected(b.Ben, app, all, true); assert.equal(t.scope, "read messages");
+  assert.equal((await call("GET", "/messages", t.access_token)).status, 200);
+  assert.match((await b.Ben.get(askFor(app, all))).text, /name="messages" checked/);
+  await connected(b.Ben, app, all);
+  assert.equal((await call("GET", "/messages", t.access_token)).status, 403, "also for a token from before"); assert.equal((await call("GET", "/me", t.access_token)).status, 200);
+  const next = (await renew(app, t.refresh_token)).json; assert.equal((await call("GET", "/messages", next.access_token)).status, 403);
+});
+
+test("A token says what it is for", async () => {
+  const app = O.addClient("Aimed", [RETURN], false, true).id;
+  assert.equal((await agree(b.Ben, askFor(app, { resource: "https://other.example/api" }))).get("error"), "invalid_target");
+  const code = async () => (await agree(b.Ben, askFor(app, { resource: API }))).get("code")!;
+  assert.equal((await swap(app, await code(), { resource: "https://other.example/api" })).json.error, "invalid_target");
+  const t = (await swap(app, await code(), { resource: API })).json;
+  assert.equal((await call("GET", "/me", t.access_token)).status, 200);
+  assert.equal((await renew(app, t.refresh_token, { resource: "https://other.example/api" })).json.error, "invalid_target");
+  db.run("UPDATE client_tokens SET resource = ? WHERE client_id = ?", `${config.siteUrl}/mcp`, app);
+  assert.equal((await call("GET", "/me", t.access_token)).status, 401, "made out to something else");
+});
+
+test("Renewing works once, and a copy ends that connection but no other", async () => {
+  const app = O.addClient("Renewer", [RETURN], false, true).id, other = O.addClient("Other", [RETURN], false, true).id;
+  const one = await connected(b.Ben, app), two = await connected(b.Ben, app);
+  assert.equal((await renew(other, one.refresh_token)).json.error, "invalid_grant", "it belongs to another app");
+  assert.equal((await renew(app, one.refresh_token, { scope: "read write messages" })).json.error, "invalid_scope");
+  const less = (await renew(app, one.refresh_token, { scope: "read" })).json; assert.equal(less.scope, "read");
+  assert.equal((await call("POST", "/notifications/read", less.access_token, {})).status, 403);
+  const full = (await renew(app, less.refresh_token)).json; assert.equal(full.scope, "read write", "less was only meant for that token");
+  assert.equal((await call("GET", "/me", full.access_token)).status, 200);
+  assert.equal((await renew(app, one.refresh_token)).json.error, "invalid_grant", "used before");
+  assert.equal((await call("GET", "/me", full.access_token)).status, 401); assert.equal((await renew(app, full.refresh_token)).json.error, "invalid_grant");
+  assert.equal((await call("GET", "/me", two.access_token)).status, 200, "another device stays connected");
+  // Time
+  assert.equal(O.renew(app, "", { token: two.refresh_token }, Date.now() + 61 * 86400000).error, "invalid_grant");
+  const later = O.renew(app, "", { token: two.refresh_token }, Date.now() + 59 * 86400000); assert.ok(later.access_token);
+  const secret = O.addClient("Server", [RETURN], true, true), t = (await swap(secret.id, (await agree(b.Ben, askFor(secret.id))).get("code")!, { client_secret: secret.secret })).json;
+  assert.equal((await renew(secret.id, t.refresh_token)).status, 401); assert.equal((await renew(secret.id, t.refresh_token, { client_secret: secret.secret })).status, 200);
+});
+
+test("Members see and disconnect their apps, and so do a new password and the administration", async () => {
+  const made = await admin.post("/admin/logins/clients", { name: "Visible", redirects: RETURN, kind: "public", api: "on" }), app = db.value("SELECT id FROM clients WHERE name = 'Visible'") as string;
+  assert.match(made.text, /Visible/); assert.equal(O.client(app)!.api, 1);
+  let t = await connected(b.Ben, app); await call("GET", "/me", t.access_token);
+  const page = (await b.Ben.get("/account/security")).text; assert.match(page, /Visible/); assert.match(page, /Last used/);
+  assert.ok((exportUser(user("Ben")) as any).sites_with_access.some((s: any) => s.name === "Visible" && /^20/.test(s.used_at)));
+  const gone = async () => { assert.equal((await call("GET", "/me", t.access_token)).status, 401); assert.equal((await renew(app, t.refresh_token)).json.error, "invalid_grant"); };
+  const mods = await connected(b.Mod, app);
+  await b.Ben.post(`/account/sites/${app}/remove`); await gone();
+  assert.equal((await call("GET", "/me", mods.access_token)).status, 200, "only one's own");
+  t = await connected(b.Ben, app); await setPassword(id("Ben"), PW); await gone();
+  await b.Ben.post("/login", { name: "Ben", password: PW });
+  t = await connected(b.Ben, app);
+  assert.equal((await b.Mod.post(`/admin/logins/clients/${app}/api`, { api: "0" })).status, 403);
+  assert.equal((await admin.post(`/admin/logins/clients/${app}/api`, { api: "0" })).status, 303); await gone();
+  await admin.post(`/admin/logins/clients/${app}/api`, { api: "1" }); await gone();
+  assert.equal((await call("GET", "/me", mods.access_token)).status, 401);
+});
+
+test("The forum describes how apps connect", async () => {
+  const d = JSON.parse((await guest.get("/.well-known/openid-configuration")).text);
+  assert.ok(["read", "write", "messages", "offline_access"].every((s) => d.scopes_supported.includes(s)) && !d.scopes_supported.includes("moderate"));
+  assert.deepEqual(d.grant_types_supported, ["authorization_code", "refresh_token"]); assert.equal(d.authorization_response_iss_parameter_supported, true);
+});
+
 test("Export and deletion include keys, passkeys and connections", async () => {
   await keyOf(b.Anna, []);
   const x = exportUser(user("Anna")) as any;
   assert.equal(x.logins_with_other_accounts[0].service, "Itself"); assert.ok(x.api_keys.length);
   const who = user("Anna"); await deleteUser(who, false);
-  for (const t of ["api_keys", "identities", "passkeys", "client_grants"]) assert.equal(db.value(`SELECT COUNT(*) FROM ${t} WHERE user_id = ?`, who.id), 0, t);
+  for (const t of ["api_keys", "identities", "passkeys", "client_grants", "client_refresh", "client_tokens"]) assert.equal(db.value(`SELECT COUNT(*) FROM ${t} WHERE user_id = ?`, who.id), 0, t);
 });

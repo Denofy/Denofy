@@ -563,4 +563,18 @@ export const migrations: Migration[] = [
   ALTER TABLE conversation_members ADD COLUMN since_id INTEGER NOT NULL DEFAULT 0; -- added later: sees messages from this one on
   ALTER TABLE other_reports ADD COLUMN seen TEXT; -- the message as it was when it was reported, until the report is closed
   `,
+  /* 8: programs act for members who agreed, see oidc.ts */ `
+  ALTER TABLE clients ADD COLUMN api INTEGER NOT NULL DEFAULT 0; -- may ask members to use the API in their name
+  ALTER TABLE client_codes ADD COLUMN resource VARCHAR(500) NOT NULL DEFAULT ''; -- what the token will be for, '' = only who somebody is
+  ALTER TABLE client_tokens ADD COLUMN resource VARCHAR(500) NOT NULL DEFAULT '';
+  ALTER TABLE client_tokens ADD COLUMN family VARCHAR(60) NOT NULL DEFAULT ''; -- the connection it belongs to
+  ALTER TABLE client_grants ADD COLUMN used_at INTEGER; -- last request to the API
+  CREATE TABLE client_refresh (
+    token_hash VARCHAR(100) PRIMARY KEY, client_id VARCHAR(60) NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, scope TEXT NOT NULL, resource VARCHAR(500) NOT NULL, family VARCHAR(60) NOT NULL,
+    expires_at INTEGER NOT NULL, used_at INTEGER -- works once. If it comes back after that, somebody copied it, and the whole connection ends
+  );
+  CREATE INDEX client_refresh_family ON client_refresh(family);
+  CREATE INDEX client_refresh_user ON client_refresh(user_id);
+  `,
 ];

@@ -202,7 +202,7 @@ What the comparison of December 2026 showed to be missing, the most useful first
 - [ ] Groups follow the login service, for clubs and companies that manage their members elsewhere
 
 **Other programs**
-- [ ] Programs act for a member after asking for permission on a page of the forum, instead of with a key that has to be copied. The login for other sites is there, it only has to cover the API
+- [x] Programs act for a member after asking for permission on a page of the forum, instead of with a key that has to be copied
 - [ ] AI assistants read and write as the member who connected them (Model Context Protocol), with exactly that member's rights. Off at first, and every member decides alone. Builds on the point before
 
 ### Calendar and order in detail

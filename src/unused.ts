@@ -16,7 +16,7 @@ const MAILS = 100, ACCOUNTS = 20;
 /** Never the team, banned members (they could come back), or accounts that programs and feeds write with. */
 const ordinary = (now: number) => `u.deleted_at IS NULL AND (u.banned_at IS NULL OR u.banned_until < ${now})
   AND NOT EXISTS (SELECT 1 FROM groups g WHERE (g.is_staff = 1 OR g.is_admin = 1 OR g.areas <> '') AND (g.id = u.group_id OR g.id IN (SELECT x.group_id FROM user_groups x WHERE x.user_id = u.id)))
-  AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM feeds f WHERE f.user_id = u.id)`;
+  AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM client_refresh r WHERE r.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM feeds f WHERE f.user_id = u.id)`;
 const quiet = "u.last_seen_at < ?1 AND u.created_at < ?1";
 const again = (list: Row[]) => list.map((u) => db.get("SELECT * FROM users WHERE id = ?", u.id)!);
 
