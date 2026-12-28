@@ -1,6 +1,7 @@
 /** Rules by the administration: words and links in texts, and who may sign up or visit. */
 import { BlockList, isIP } from "node:net";
 import { db, type Row } from "./db.ts";
+import { inLatin } from "./lookalikes.ts";
 
 export type Kind = "word" | "link" | "email" | "name" | "ip";
 export const KINDS: Record<Kind, { label: string; hint: string; actions: Record<string, string> }> = {
@@ -99,7 +100,8 @@ export const REFUSED = "This text contains something the administration doesn't 
 
 /** Returns an error message or an empty string. */
 export function checkReserved(name: string): string {
-  const n = compiled("name").find((c) => c.re!.test(plain(name)));
+  const latin = inLatin(name), all = [name, latin, latin.replace(/[I1]/g, "l").replaceAll("0", "o")].map(plain); // also what it looks like
+  const n = compiled("name").find((c) => all.some((x) => c.re!.test(x)));
   if (n) hit(n);
   return n ? "This name is reserved. Choose another one." : "";
 }

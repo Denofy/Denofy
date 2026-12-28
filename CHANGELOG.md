@@ -4,6 +4,16 @@ What administrators should know before updating. How to update is in [Backups an
 
 The first two numbers name the version. The last one is for repairs. Until 1.0 is out, [the roadmap](ROADMAP.md) shows what is missing for it.
 
+## Next version
+
+**Please check**
+
+- Existing names stay as they are. `denofy members:alike` lists those that look alike or mix alphabets. Administrators can change them under **Admin → Members**
+
+**Security**
+
+- Nobody can take a name any more that looks like that of somebody else, for example with a Cyrillic о instead of a Latin o, or a capital I instead of a small l. Reserved names are compared in the same way. Names can't mix Latin, Cyrillic, Greek and other alphabets whose letters look alike, and can't contain invisible letters
+
 ## 0.10.1
 
 Closes weak spots. Please update soon.
