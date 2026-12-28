@@ -1,4 +1,4 @@
-/** Widgets: what stands beside and below the content, who sees it, and kinds that extensions bring. */
+/** Widgets: what stands around the content, who sees it, and kinds that extensions bring. */
 import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
@@ -172,6 +172,36 @@ test("Widgets are dropped at a place, also in the other one and as new ones", as
   assert.equal(order(), "newestB|AC"); assert.equal(r.location.split("?")[0], `/admin/widgets/${W.all().find((w) => w.type === "newest")!.id}`);
   assert.equal((await admin.post("/admin/widgets/drop", { type: "nothing", zone: "side" })).status, 404);
   await anna.post("/admin/widgets/drop", { type: "text", zone: "side", place: "0" }); await anna.post(`/admin/widgets/${a}/move`, { zone: "side", place: "0" }); assert.equal(order(), "newestB|AC");
+});
+
+test("Widgets can stand on every side of the content", async () => {
+  clear();
+  for (const [title, place] of [["Up", "top"], ["West", "left"], ["East", "side"], ["Down", "below"]]) await add("text", { title, place, "s-text": "x", page: "topics" });
+  const page = (await guest.get(url("topic", topic, "Shelf"))).text, order = (html: string) => [...html.matchAll(/<h2>(Up|West|East|Down)<\/h2>/g)].map((m) => m[1]).join(" ");
+  // The content comes before both columns, for those who hear the page or read it on a phone
+  assert.equal(order(page), "Up East West Down"); assert.match(page, /<aside class="widgets first"[\s\S]*<div class="split both"><div>[\s\S]*Oak or pine\?[\s\S]*<h2>East/);
+  // An article has a column of its own, so what stands at the sides goes below
+  const read = (await guest.get(url("topic", article, "An article"))).text; assert.doesNotMatch(read, /class="split/);
+  assert.match(part(read, 'class="widgets first"'), /Up/); assert.equal(order(part(read, '<aside class="widgets" ')), "West East Down");
+  W.remove(W.all().find((w) => w.title === "East")!.id); assert.match((await guest.get(url("topic", topic, "Shelf"))).text, /<div class="split start">/);
+});
+
+test("Each page is arranged by itself, and widgets of other pages keep their order", async () => {
+  clear();
+  const make = (title: string, ...pages: string[]) => W.save(W.widget({ type: "text", title, place: "side", pages, on: true })), order = () => W.all().map((w) => w.title || w.type).join("");
+  const a = make("A", "home"), b = make("B", "topics"), c = make("C", "home", "topics"), d = make("D", "home");
+  const list = (await admin.get("/admin/widgets?page=topics")).text; assert.match(list, />B<\/a>/); assert.match(list, />C<\/a>[\s\S]*?Also: Overview/); assert.doesNotMatch(list, />[AD]<\/a>/);
+  const r = await admin.post(`/admin/widgets/${d}/move?page=home`, { zone: "side", place: "1" }); assert.equal(order(), "ABDC"); assert.equal(r.location, "/admin/widgets");
+  assert.equal((await admin.post(`/admin/widgets/${c}/move?page=topics`, { to: "up" })).location, "/admin/widgets?page=topics"); assert.equal(order(), "ACBD");
+  await admin.post(`/admin/widgets/${a}/move?page=home`, { zone: "side", place: "9" }); assert.equal(order(), "CBDA");
+  await admin.post(`/admin/widgets/${b}/move?page=nowhere`, { zone: "left", place: "0" }); assert.equal(W.byId(b)!.place, "left");
+  // New ones belong to the page that is being arranged, unless they only work on another one
+  await admin.post("/admin/widgets/drop?page=forums", { type: "newest", zone: "top", place: "0" });
+  const fresh = W.all().find((w) => w.type === "newest")!; assert.deepEqual([fresh.pages, fresh.place], [["forums"], "top"]);
+  await admin.post("/admin/widgets/drop?page=forums", { type: "similar", zone: "below", place: "0" }); assert.deepEqual(W.all().find((w) => w.type === "similar")!.pages, ["topics"]);
+  assert.doesNotMatch((await admin.get("/admin/widgets")).text, /data-kind="similar"/);
+  // One that is on no page can still be found
+  const lost = make("Lost"); assert.match((await admin.get("/admin/widgets")).text, new RegExp(`data-widget="${lost}"`));
 });
 
 test("Extensions bring kinds of their own, and one that fails does no harm", async () => {
