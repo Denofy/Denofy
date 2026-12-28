@@ -80,11 +80,12 @@ function draw(c: Ctx, w: W.Widget, t: WidgetType, others: string[], topic?: Row)
     return html`<section class="panel box widget">${title && (t.more ? html`<div class="section"><h2>${title}</h2><a href="${t.more}">Show all</a></div>` : html`<h2>${title}</h2>`)}${body}</section>`;
   } catch (e) { logError(`Widget ${w.type}`, e); return html``; }
 }
-/** Puts the widgets beside and below the content of a page. Without any, the content takes the whole width. `alone` = the page has a column of its own already, so all of them go below. */
+/** Puts the widgets around the content of a page. Without any, the content takes the whole width. `alone` = the page has a column of its own already, so those at the sides go below. */
 export function around(c: Ctx, page: W.PageKind, body: Raw, alone = false, topic?: Row): Raw {
   const known = types(), list = W.all().filter((w) => w.on && w.pages.includes(page) && known.has(w.type) && W.sees(c.access, w)), names = list.map((w) => w.type);
-  const at = (below: boolean) => html`${list.filter((w) => (alone || w.place === "below") === below).map((w) => draw(c, w, known.get(w.type)!, names, topic))}`;
+  const at = (...places: W.Place[]) => html`${list.filter((w) => places.includes(w.place)).map((w) => draw(c, w, known.get(w.type)!, names, topic))}`, some = (x: Raw) => !!x.s.trim();
   const extensions = page === "home" ? html`${block("home.aside", c, {})}${layoutOf(theme(themeOf(c))) === "top" && block("side", c, {})}` : html``;
-  const side = html`${at(false)}${extensions}`, below = at(true), more = tr("More from the forum");
-  return html`${side.s.trim() ? html`<div class="split"><div>${body}</div><aside aria-label="${more}">${side}</aside></div>` : body}${below.s.trim() && html`<aside class="widgets" aria-label="${side.s.trim() ? tr("Below the content") : more}">${below}</aside>`}`;
+  const top = at("top"), left = alone ? html`` : at("left"), side = html`${!alone && at("side")}${extensions}`, below = alone ? at("left", "side", "below") : at("below"), more = tr("More from the forum");
+  // The content comes first for everyone who doesn't see the columns, and on phones
+  return html`${some(top) && html`<aside class="widgets first" aria-label="${tr("Above the content")}">${top}</aside>`}${some(side) || some(left) ? html`<div class="split${some(left) && (some(side) ? " both" : " start")}"><div>${body}</div>${some(side) && html`<aside aria-label="${more}">${side}</aside>`}${some(left) && html`<aside class="at-left" aria-label="${some(side) ? tr("Left of the content") : more}">${left}</aside>`}</div>` : body}${some(below) && html`<aside class="widgets" aria-label="${some(side) || some(left) ? tr("Below the content") : more}">${below}</aside>`}`;
 }

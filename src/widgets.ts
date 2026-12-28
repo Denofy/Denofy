@@ -2,7 +2,8 @@
 import type { Access } from "./access.ts";
 import { settings, saveSettings } from "./settings.ts";
 
-export const PLACES = { side: "Beside the content", below: "Below the content" } as const;
+/** `side` is the right one. It keeps the name it had when it was the only one, because forums and extensions have it stored. */
+export const PLACES = { top: "Above the content", left: "Left of the content", side: "Right of the content", below: "Below the content" } as const;
 export type Place = keyof typeof PLACES;
 export const PAGES = { home: "Overview of the forums", forums: "In forums", topics: "In topics" } as const;
 export type PageKind = keyof typeof PAGES;
@@ -13,7 +14,7 @@ export interface Widget { id: number; type: string; title: string; place: Place;
 const words = (x: unknown): string[] => Array.isArray(x) ? x.map(String) : [];
 /** Makes a complete widget out of anything. */
 export const widget = (x: Record<string, any>): Widget => ({
-  id: Math.max(0, Math.trunc(Number(x.id)) || 0), type: String(x.type ?? ""), title: String(x.title ?? "").trim().slice(0, 80), place: x.place === "below" ? "below" : "side",
+  id: Math.max(0, Math.trunc(Number(x.id)) || 0), type: String(x.type ?? ""), title: String(x.title ?? "").trim().slice(0, 80), place: isPlace(String(x.place)) ? x.place : "side",
   pages: (Object.keys(PAGES) as PageKind[]).filter((k) => words(x.pages).includes(k)), groups: words(x.groups).map(Number).filter((n) => Number.isInteger(n) && n > 0), on: x.on !== false,
   values: Object.fromEntries(Object.entries(x.values ?? {}).map(([k, v]) => [k, String(v)])),
 });
@@ -33,13 +34,17 @@ export function save(w: Widget): number {
   return id;
 }
 export const remove = (id: number) => store(all().filter((w) => w.id !== id));
-/** Moves a widget among those of its place, or to another place. */
-export function move(id: number, to: (at: number) => number, place?: Place) {
+/** Whether a widget belongs to this page. One that is on no page at all is listed with the first one, so that it can still be found. */
+export const isOn = (w: Widget, page: PageKind) => w.pages.includes(page) || (!w.pages.length && page === "home");
+/** Moves a widget among those of its place, or to another place. With `page`, only the widgets of that page are counted. */
+export function move(id: number, to: (at: number) => number, place?: Place, page?: PageKind) {
   const list = all(), w = list.find((x) => x.id === id);
   if (!w) return;
-  const at = list.filter((x) => x.place === w.place).indexOf(w), goal = place ?? w.place, near = list.filter((x) => x.place === goal && x !== w);
-  near.splice(Math.min(Math.max(0, to(at)), near.length), 0, { ...w, place: goal });
+  const counts = (x: Widget) => !page || x === w || isOn(x, page), at = list.filter((x) => x.place === w.place && counts(x)).indexOf(w), goal = place ?? w.place;
+  const near = list.filter((x) => x.place === goal && x !== w), seen = near.filter(counts), index = Math.max(0, to(at)), next = seen[index], last = seen.at(-1);
+  near.splice(next ? near.indexOf(next) : last ? near.indexOf(last) + 1 : near.length, 0, { ...w, place: goal });
   store([...near, ...list.filter((x) => x.place !== goal && x !== w)]);
 }
 export const isPlace = (s: string): s is Place => Object.hasOwn(PLACES, s);
+export const isPage = (s: string): s is PageKind => Object.hasOwn(PAGES, s);
 export const sees = (a: Access, w: Widget) => !w.groups.length || a.groups.some((g) => w.groups.includes(g.id));
