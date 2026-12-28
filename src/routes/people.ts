@@ -193,6 +193,7 @@ function pmThrottle(c: Ctx) {
 }
 const members = (id: number) => db.all("SELECT u.id, u.username, u.avatar_at FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? ORDER BY u.username_key", id);
 
+const TALKS = 50;
 get("/messages", (c) => {
   const u = c.need(), q = c.q("q").trim().slice(0, 100), size = 20, found = q ? Msg.find(u.id, q, size, (c.page - 1) * size) : undefined;
   if (found && c.page > 1 && !found.hits.length) throw notFound();
@@ -201,7 +202,9 @@ get("/messages", (c) => {
     `SELECT c.*, m.last_read_id, x.user_id, x.created_at, a.username, a.avatar_at,
        (SELECT COUNT(*) FROM messages y WHERE y.conversation_id = c.id AND y.id > m.last_read_id) new_count
      FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users a ON a.id = x.user_id
-     WHERE m.user_id = ? AND ${F.LISTED}${only ? ` AND c.id IN ${idList(only)}` : ""} ORDER BY c.last_message_id DESC LIMIT 100`, u.id);
+     WHERE m.user_id = ? AND ${F.LISTED}${only ? ` AND c.id IN ${idList(only)}` : ""} ORDER BY c.last_message_id DESC LIMIT ? OFFSET ?`, u.id, found ? 100 : TALKS, found ? 0 : (c.page - 1) * TALKS);
+  if (!found && c.page > 1 && !list.length) throw notFound();
+  const all: number = found ? 0 : db.value(`SELECT COUNT(*) FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? AND ${F.LISTED}`, u.id);
   return c.html(layout(c, { title: tr("Messages"), narrow: true, body: html`<div class="head"><h1>Messages</h1>${c.access.fine("message") && html`<a class="btn" href="/messages/new">New message</a>`}</div>
     ${(q || list.length > 0) && html`<form class="panel form inline" action="/messages">${field({ label: tr("Search in your messages"), name: "q", type: "search", value: q, attrs: 'maxlength="100"' })}<button class="btn">Search</button>${q && html` <a class="btn quiet" href="/messages">All messages</a>`}</form>`}
     ${found && !found.total && !found.titles.length ? html`<p class="empty panel">Nothing found.</p>` : found ? html`${list.length > 0 && html`<h2>Subjects</h2>`}` : ""}
@@ -209,7 +212,7 @@ get("/messages", (c) => {
       <p><a href="/messages/${m.id}"><b>${m.title}</b></a>${tally(m.new_count)}<span>${members(m.id).filter((x) => x.id !== u.id).map((x) => x.username).join(", ")}, ${when(m.created_at)}</span></p></li>`)}</ul>`
     : !found && html`<p class="empty panel">No messages yet.</p>`}
     ${found && found.hits.length > 0 && html`<h2>${plural(found.total, "message", "messages")}</h2><ul class="hits panel">${found.hits.map((h) => html`<li><h3><a href="/message/${h.id}">${h.title}</a></h3><p>${mark(h.snippet)}</p><p class="hint">${h.username}, ${when(h.created_at)}</p></li>`)}</ul>`}
-    ${found && pager(c, c.page, Math.ceil(found.total / size))}` }));
+    ${found ? pager(c, c.page, Math.ceil(found.total / size)) : pager(c, c.page, Math.ceil(all / TALKS))}` }));
 });
 
 const newPage = (c: Ctx, v: { to?: string; title?: string; body?: string }, error = ""): Raw => (c.noFiles = !c.access.fine("attach"), layout(c, { title: tr("New message"), narrow: true, body: html`<h1>New message</h1>${problem(error)}

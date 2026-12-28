@@ -6,9 +6,26 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 ## Next version
 
+Repairs 56 mistakes that we found while going through all code.
+
 **Please check**
 
+- Run `denofy rebuild posts` and `denofy rebuild search` once. Only then do posts that are already there get the repaired links and spoilers
+- If a legal page contains uploaded pictures, save it once more, so that they appear
+- If you take in feeds whose entries have no number of their own, an entry can become a topic a second time, when its title now reads differently
 - Existing names stay as they are. `denofy members:alike` lists those that look alike or mix alphabets. Administrators can change them under **Admin → Members**
+
+**New**
+
+- **Calendar:** changing, cancelling and ending events that repeat keeps answers and reminders right
+- **Texts:** links keep brackets that belong to them, and spoilers stay hidden in the search and in previews
+- **Pictures and files** in legal pages, announcements, widgets, profiles and events are shown to everybody who may see the text, and are no longer cleaned up
+- **Logging in:** passkeys and connected services also work during maintenance, and nobody can remove their last way to log in
+- **Emails and push messages** are in the language of the member from the subject on
+- **Reading:** after merging and moving topics, posts you haven't read are shown as new. All conversations can be reached, page by page
+- **Moderation:** no case is left out of the queue any more, and removing a spammer also takes replies in hidden topics
+- **Administration:** forums can only be two levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
+- **Addresses with odd numbers** no longer lead to an error page
 
 **Security**
 

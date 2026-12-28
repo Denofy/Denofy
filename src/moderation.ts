@@ -175,7 +175,8 @@ export function removeSpammer(u: Row, byId: number) {
       setTopicDeleted(t, true, byId);
       closeReports("post_id IN (SELECT id FROM posts WHERE topic_id = ?)", t.id, byId);
     }
-    for (const p of db.all("SELECT p.* FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND t.deleted_at IS NULL AND (p.deleted_at IS NULL OR p.pending > 0) ORDER BY p.id", u.id)) {
+    // Also in topics of others that are gone at the moment, because they may come back
+    for (const p of db.all("SELECT p.* FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ?1 AND (t.deleted_at IS NULL OR (t.user_id <> ?1 AND p.id <> t.first_post_id)) AND (p.deleted_at IS NULL OR p.pending > 0) ORDER BY p.id", u.id)) {
       setPostDeleted(p, db.get("SELECT * FROM topics WHERE id = ?", p.topic_id)!, byId, true);
       closeReports("post_id = ?", p.id, byId);
     }

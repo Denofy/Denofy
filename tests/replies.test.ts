@@ -126,3 +126,34 @@ test("Moderators write replies that appear later", async () => {
   assert.equal(db.value("SELECT body FROM posts WHERE topic_id = ? ORDER BY id DESC LIMIT 1", to), "The doors are open");
   assert.equal(db.value("SELECT COUNT(*) FROM scheduled"), 0);
 });
+
+const readTo = (t: number, who: string) => db.value("SELECT last_post_id FROM topic_reads WHERE user_id = ? AND topic_id = ?", uid(who), t) as number;
+test("Whose reply waits for approval follows the topic all the same", async () => {
+  const t = F.createTopic(open, uid("Anna"), "Waiting", "x"), p = F.createReply(topic(t), uid("Cara"), "First", true), heard = () => db.value("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND post_id > ?", uid("Cara"), p);
+  F.setPostDeleted(db.get("SELECT * FROM posts WHERE id = ?", p)!, topic(t), uid("Mod"), false);
+  assert.equal(readTo(t, "Cara"), p); assert.equal(heard(), 0); reply(t, "Ben"); assert.equal(heard(), 1);
+});
+
+test("Posts that come from another topic are new to those who haven't read them", async () => {
+  const make = () => { const a = F.createTopic(open, uid("Anna"), "From", "x"), one = reply(a, "Anna"), to = F.createTopic(open, uid("Anna"), "To", "x"), two = reply(a, "Anna"), last = reply(to, "Anna"); return { a, one, to, two, last }; };
+  // Ben reads only the target, Cara both, Mod the first topic in part
+  const read = (x: ReturnType<typeof make>) => { for (const n of ["Ben", "Cara", "Mod"]) F.markRead(uid(n), x.to, x.last); F.markRead(uid("Cara"), x.a, x.two); F.markRead(uid("Mod"), x.a, x.one); };
+  db.run("UPDATE users SET read_all_id = 0");
+  const x = make(), first = topic(x.a).first_post_id; read(x); F.mergeTopics(topic(x.a), topic(x.to));
+  assert.deepEqual(["Ben", "Cara", "Mod", "Anna"].map((n) => readTo(x.to, n)), [first - 1, x.last, x.two - 1, x.last]);
+  const y = make(); read(y); F.movePosts(topic(y.a), [y.two], topic(y.to));
+  assert.deepEqual(["Ben", "Cara", "Mod", "Anna"].map((n) => readTo(y.to, n)), [y.two - 1, y.last, y.two - 1, y.last]);
+  // Who marked everything as read has read it
+  const z = make(); read(z); db.run("UPDATE users SET read_all_id = ? WHERE id = ?", z.last, uid("Ben")); F.mergeTopics(topic(z.a), topic(z.to)); assert.equal(readTo(z.to, "Ben"), z.last);
+});
+
+test("After a refused reply, all links lead to pages that exist", async () => {
+  const poll = { question: "Which?", options: ["A", "B"], multi: false, days: 0 }, long = F.createTopic(open, uid("Anna"), "Long one", "x"), short = F.createTopic(open, uid("Anna"), "Long one", "x", { poll }); for (let i = 0; i < 25; i++) reply(long, "Anna");
+  // The long topic shows its last page, the short one its first with the poll
+  for (const [t, kinds] of [[long, ["page=|-one\"", "quote="]], [short, ["quote=", "results=1"]]] as const) {
+    const r = await b.Ben.post(`/topic/${t}/reply`, { body: "" }); assert.equal(r.status, 422);
+    const links = [...new Set([...r.text.matchAll(/<nav class="pager"[\s\S]*?<\/nav>|href="[^"]*(?:quote=|results=)[^"]*"/g)].flatMap((m) => [...m[0].matchAll(/href="([^"]*)"/g)].map((x) => x[1].replaceAll("&amp;", "&"))))];
+    for (const kind of kinds) assert.ok(links.some((l) => new RegExp(kind).test(`${l}"`)), kind);
+    for (const l of links) { assert.match(l, /^\/topic\/\d+-long-one(\?|$)/); assert.equal((await b.Ben.get(l.split("#")[0])).status, 200, l); }
+  }
+});

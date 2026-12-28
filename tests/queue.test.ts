@@ -217,3 +217,20 @@ test("A new topic that waits appears as a whole", async () => {
   const t = start("Cara", "Fresh topic"), first = topic(t).first_post_id; db.run("UPDATE topics SET pending = 1, deleted_at = 1 WHERE id = ?", t);
   await b.Mod.post("/mod/posts", { post: String(first), action: "approve" }); assert.equal(topic(t).pending, 0); assert.equal(topic(t).deleted_at, null);
 });
+
+test("Every kind of case has its own limit, and the page says when there are more", async () => {
+  const add = (kind: string, n: number) => { for (let i = 0; i < n; i++) db.run("INSERT INTO cases (token, kind, name, email, category, target, text, created_at) VALUES (?, ?, 'x', 'x@x.example', '', '', ?, 1)", `${kind}${i}`, kind, `${kind} number ${i}.`); };
+  add("contact", 60); add("illegal", 55);
+  const messages = await page(admin, "?show=messages"); assert.match(messages, /contact number 0\./); assert.match(messages, /contact number 49\./); assert.doesNotMatch(messages, /contact number 50\.|illegal number/); assert.match(messages, /60/);
+  assert.match(await page(admin, "?show=reports"), /illegal number 49\./); assert.doesNotMatch(await page(b.Mod), /contact number/);
+  assert.match(messages.replace(/<nav[\s\S]*?<\/nav>/g, ""), /\b60\b/, "not only in the tabs");
+  db.run("DELETE FROM cases");
+});
+
+test("What a spammer wrote in a topic that is gone for now doesn't come back with it", async () => {
+  const theirs = start("Anna", "Gone for a while"), spam = reply(theirs, "Cara", "Buy this"), kept = reply(theirs, "Ben", "Fine"), own = start("Cara", "Buy that"), more = reply(own, "Cara", "And more");
+  F.setTopicDeleted(topic(theirs), true, uid("Boss"));
+  M.removeSpammer(user("Cara"), uid("Boss"));
+  assert.ok(post(spam).deleted_at); assert.ok(topic(own).deleted_at); assert.equal(post(more).deleted_at, null, "it goes with its topic");
+  F.setTopicDeleted(topic(theirs), false); assert.equal(post(kept).deleted_at, null); assert.equal(topic(theirs).reply_count, 1);
+});
