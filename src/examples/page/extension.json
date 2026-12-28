@@ -1,0 +1,7 @@
+{
+  "denofy": 1,
+  "name": "Guestbook",
+  "description": "A page where members leave a short greeting.",
+  "version": "0.1.0",
+  "author": ""
+}

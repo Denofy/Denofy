@@ -321,6 +321,7 @@ export function setPostDeleted(post: Row, topic: Row, byId: number, deleted: boo
     if (!deleted) refreshFirst(topic.id);
     refreshTopic(topic.id); refreshForum(topic.forum_id); refreshUser(post.user_id);
     if (post.pending === 1 && !deleted) { released(post.user_id); announce(topic, post.id, post.user_id, render(post.body)); }
+    else gone("post", post, { topicId: topic.id, postId: post.id }, deleted, byId);
   });
 }
 
@@ -333,8 +334,13 @@ export function setTopicDeleted(topic: Row, deleted: boolean, byId: number | nul
       released(topic.user_id);
       const first = db.get("SELECT * FROM posts WHERE id = ?", topic.first_post_id)!;
       announce(topic, first.id, first.user_id, render(first.body));
-    }
+    } else gone("topic", topic, { topicId: topic.id, postId: topic.first_post_id }, deleted, byId);
   });
+}
+/** Tells extensions, if anything changes for readers. `was` is the post or topic before. */
+function gone(what: "post" | "topic", was: Row, ids: { topicId: number; postId: number }, deleted: boolean, byId: number | null) {
+  if (deleted === !!was.deleted_at) return;
+  if (deleted) emit(`${what}.removed`, { ...ids, byId }); else emit(`${what}.restored`, ids);
 }
 /** Hides a post or topic until a moderator has looked at the reports. */
 export function hide(post: Row, topic: Row) {
@@ -347,6 +353,7 @@ export function hide(post: Row, topic: Row) {
       refreshTopic(topic.id); refreshUser(post.user_id);
     }
     refreshForum(topic.forum_id);
+    if (post.id === topic.first_post_id) gone("topic", topic, { topicId: topic.id, postId: post.id }, true, null); else gone("post", post, { topicId: topic.id, postId: post.id }, true, null);
   });
 }
 
@@ -427,6 +434,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE topics SET view_count = view_count + ? WHERE id = ?", from.view_count, to.id);
     refreshFirst(to.id); refreshTopic(to.id); refreshForum(from.forum_id); refreshForum(to.forum_id);
     if (isPrivate(to.forum_id) && !isPrivate(from.forum_id)) forgetTitles([from.id]);
+    emit("topic.merged", { topicId: from.id, into: to.id });
   });
 }
 
@@ -436,6 +444,7 @@ export function moveTopic(topic: Row, forumId: number) {
     setExtras(topic.id, { summary: topic.summary }); // fields of the old place are no longer shown, so the search forgets them, too
     refreshForum(topic.forum_id); refreshForum(forumId);
     if (isPrivate(forumId) && !isPrivate(topic.forum_id)) forgetTitles([topic.id]);
+    if (forumId !== topic.forum_id) emit("topic.moved", { topicId: topic.id, from: topic.forum_id, to: forumId });
   });
 }
 /** Links to public topics show their title in other posts. When topics become private, only the address stays. */
@@ -452,6 +461,7 @@ export function react(post: Row, userId: number, type: string) {
   db.tx(() => {
     const old = db.get("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", post.id, userId);
     db.run("DELETE FROM reactions WHERE post_id = ? AND user_id = ?", post.id, userId);
+    emit("post.reacted", { topicId: post.topic_id, postId: post.id, userId, type: old?.type === type ? "" : type });
     if (old?.type === type) return; // a second click takes it back
     db.run("INSERT INTO reactions VALUES (?, ?, ?, ?)", post.id, userId, type, Date.now());
     const told = db.get("SELECT 1 FROM notifications WHERE user_id = ? AND actor_id = ? AND type = 'reaction' AND post_id = ?", post.user_id, userId, post.id);

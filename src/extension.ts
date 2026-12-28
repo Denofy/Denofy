@@ -13,15 +13,17 @@ import { db, type Row } from "./db.ts";
 import { logError } from "./errors.ts";
 import * as files from "./files.ts";
 import * as F from "./forum.ts";
-import { addBlock, addCheck, addFilter, addWidget, every, navLinks, on, put, scripts, styles, type Setting, type Slots, type Undo } from "./hooks.ts";
+import { addBlock, addCheck, addFilter, addPersonal, addWidget, erasePersonal, every, navLinks, on, personal, put, scripts, styles, type Personal, type Setting, type Slots, type Undo } from "./hooks.ts";
 import { learn, tr } from "./i18n.ts";
 import { forbidden, get, HttpError, lines, notFound, oneLine, post, type Ctx } from "./http.ts";
 import type { Raw } from "./html.ts";
+import { forumJson, memberJson, postJson, topicJson } from "./json.ts";
 import { saveSettings, settings } from "./settings.ts";
 import * as P from "./posting.ts";
 import { folderOf, foldersIn, linkSource } from "./own-folder.ts";
 import { addTheme } from "./themes.ts";
 import { layout } from "./views/layout.ts";
+import { Limiter, MIN } from "./util.ts";
 import { adminPage } from "./views/admin.ts";
 import { addAdminPage } from "./admin-menu.ts";
 
@@ -33,7 +35,7 @@ export { HttpError } from "./http.ts";
 export { plain } from "./seo.ts";
 export { parseTheme, themeFile } from "./themes.ts";
 export type { Ctx } from "./http.ts";
-export type { Events, Setting, Slots } from "./hooks.ts";
+export type { Events, Personal, Setting, Slots } from "./hooks.ts";
 
 /** Grows only when something is removed or works differently. New functions don't change it. */
 export const API = 1;
@@ -55,6 +57,8 @@ export interface Writing { text: string; files?: Upload[]; version?: string;
 /** `pending` means that a moderator has to approve it first. */
 export interface Written { topicId: number; postId: number; pending: boolean }
 export interface Release { postId: number; version: string; at: number; downloads: number; files: { name: string; href: string }[] }
+/** What `about` returns: the same as the API of the forum, see https://docs.denofy.com/reference/connecting. */
+export interface About { member: ReturnType<typeof memberJson>; topic: ReturnType<typeof topicJson>; post: ReturnType<typeof postJson>; forum: ReturnType<typeof forumJson> }
 
 export interface Api {
   /** React to events, e.g. "post.created". */
@@ -96,6 +100,12 @@ export interface Api {
   tables: (steps: string[]) => void;
   /** Tell a member something. `text` is called in their language. */
   alert: (userId: number, text: () => string, link: string) => void;
+  /** A member, topic, post or forum by its number, in the format of the API. Unlike the tables of the forum, that stays the same. Who may see it is not checked here. */
+  about: <K extends keyof About>(kind: K, id: number) => About[K] | undefined;
+  /** Stops people who do something too often: true if `who` did it `times` in the last `minutes`. Otherwise this time counts. */
+  tooOften: (what: string, who: string | number, times: number, minutes: number) => boolean;
+  /** What you store about members: for the export of their data, and to delete it with their account. */
+  personal: (p: Personal) => Undo;
   /** Bring a theme along, in the format of https://docs.denofy.com/reference/themes. */
   theme: (id: string, theme: unknown) => Undo;
   /** Persistent values of this extension that are not settings. */
@@ -179,7 +189,23 @@ function writeReply(c: Ctx, topicId: number, w: Writing): Written {
 }
 const releases = (topicId: number): Release[] => versionsOf(topicId).map((v) => ({ postId: v.post_id, version: v.name, at: v.created_at, downloads: Number(v.downloads), files: itemsOf(v.post_id).map((f) => ({ name: f.name, href: files.href(f) })) }));
 
+const TOPIC = "SELECT t.*, u.username, lu.username last_username FROM topics t JOIN users u ON u.id = t.user_id JOIN users lu ON lu.id = t.last_user_id WHERE t.id = ?";
+function about(kind: keyof About, id: number) {
+  const find = (sql: string) => db.get(sql, Math.trunc(Number(id)) || 0);
+  if (kind === "topic") { const t = find(TOPIC); return t && topicJson(t); }
+  if (kind === "post") { const p = find("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?"); return p && postJson(p); }
+  if (kind === "member") { const u = find("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL"); return u && memberJson(u); }
+  const n = find("SELECT * FROM nodes WHERE id = ?"); return n && forumJson(n);
+}
+/** Accounts can be deleted while an extension is off, or come back with a backup. What it knows about them goes at its next start. */
+function eraseMissed(id: string) {
+  const key = "personal.erased", now = Date.now();
+  let ok = true;
+  for (const u of db.all("SELECT id FROM users WHERE deleted_at >= ?", Number(stored(id, key) ?? 0))) ok = erasePersonal(u.id, id) && ok;
+  if (ok) saveSettings({ [prefix(id) + key]: String(now) });
+}
 function apiFor(id: string, r: Running): Api {
+  const limits = new Map<string, Limiter>();
   const keep = <A extends unknown[]>(fn: (...a: A) => Undo) => (...a: A) => { const u = fn(...a); r.undo.push(u); return u; };
   const file = (list: string[]) => (name: string) => {
     if (!FILE.test(name) || !existsSync(join(dir(id), "public", name))) throw new Error(`public/${name} doesn't exist.`);
@@ -197,6 +223,13 @@ function apiFor(id: string, r: Running): Api {
     every: keep((minutes, fn) => every(minutes, fn, `${id}, regular work`)),
     tables: (steps) => {
       for (let v = Number(stored(id, "tables") ?? 0); v < steps.length; v++) db.tx(() => { db.exec(steps[v]); db.run("INSERT INTO extension_steps (extension, code) VALUES (?, ?)", id, steps[v]); saveSettings({ [`${prefix(id)}tables`]: String(v + 1) }); });
+    },
+    about: about as Api["about"], personal: keep((p) => addPersonal(id, p)),
+    tooOften: (what, who, times, minutes) => {
+      const l = limits.get(what) ?? new Limiter(times, minutes * MIN), key = String(who);
+      limits.set(what, l);
+      if (l.blocked(key)) return true;
+      l.hit(key); return false;
     },
     alert, theme: keep((name, theme) => addTheme(`${id}-${name}`, theme)),
     load: (key) => stored(id, key) ?? "", save: (key, value) => saveSettings({ [prefix(id) + key]: value }),
@@ -228,6 +261,7 @@ async function start(id: string): Promise<string> {
     running.set(id, r);
     const code = await inTime(import(pathToFileURL(join(dir(id), "index.ts")).href));
     await inTime(Promise.resolve(code.default.setup(apiFor(id, r))));
+    if (personal.has(id)) eraseMissed(id);
     return "";
   } catch (e) {
     stop(id);
@@ -321,6 +355,8 @@ export const saveOptions = (id: string, values: Record<string, string>) => saveS
 
 const TYPES: Record<string, string> = { css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", svg: "image/svg+xml", png: "image/png", webp: "image/webp", woff2: "font/woff2" };
 const FILE = /^[\w-]+(?:\.[\w-]+)*\.(css|js|svg|png|webp|woff2)$/;
+/** Whether browsers can get a file with this name from public/. */
+export const isServed = (name: string) => FILE.test(name);
 /** A file from the public folder of an extension that is switched on. */
 export function publicFile(id: string, name: string): { type: string; path: string } | undefined {
   const m = FILE.exec(name), path = join(dir(id), "public", name);

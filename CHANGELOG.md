@@ -40,6 +40,8 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Administration:** forums can be five levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
 - **Addresses with odd numbers** no longer lead to an error page
 
+- **For people who write extensions and themes:** four more examples to start from, commands that look for mistakes and pack everything into one file, more events and places, and a way to take part in the export and deletion of personal data. See [Writing extensions](docs/EXTENSIONS.md)
+
 **Security**
 
 - Nobody can take a name any more that looks like that of somebody else, for example with a Cyrillic о instead of a Latin o, or a capital I instead of a small l. Reserved names are compared in the same way. Names can't mix Latin, Cyrillic, Greek and other alphabets whose letters look alike, and can't contain invisible letters

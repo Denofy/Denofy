@@ -1,0 +1,7 @@
+{
+  "denofy": 1,
+  "name": "Countdown",
+  "description": "A widget that counts the days to a date.",
+  "version": "0.1.0",
+  "author": ""
+}

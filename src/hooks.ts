@@ -14,6 +14,17 @@ export interface Events {
   "post.published": { topicId: number; postId: number };
   "post.edited": { topicId: number; postId: number; byId: number };
   "topic.solved": { topicId: number; postId: number };
+  /** Others can't see it any more: removed, or hidden after reports. `byId` is null if nobody decided it. */
+  "topic.removed": { topicId: number; postId: number; byId: number | null };
+  "post.removed": { topicId: number; postId: number; byId: number | null };
+  /** It is back after that. */
+  "topic.restored": { topicId: number; postId: number };
+  "post.restored": { topicId: number; postId: number };
+  "topic.moved": { topicId: number; from: number; to: number };
+  /** All posts of a topic are in another one now. */
+  "topic.merged": { topicId: number; into: number };
+  /** `type` is empty if somebody took their reaction back. */
+  "post.reacted": { topicId: number; postId: number; userId: number; type: string };
   "report.created": { postId: number };
   "user.registered": { userId: number };
   /** A file of a version was downloaded. Counts once a day per person, and never for its author. */
@@ -23,9 +34,9 @@ export interface Events {
 export interface Slots {
   "page.top": {}; "page.bottom": {}; "side": {}; "menu": {}; "footer": {};
   "home.top": {}; "home.aside": {}; "home.bottom": {};
-  "forum.top": { forum: Row }; "topic.top": { topic: Row }; "topic.bottom": { topic: Row };
+  "forum.top": { forum: Row }; "forum.bottom": { forum: Row }; "topic.top": { topic: Row }; "topic.bottom": { topic: Row };
   "post.author": { post: Row; topic: Row }; "post.bottom": { post: Row; topic: Row };
-  "member.bottom": { member: Row };
+  "member.top": { member: Row }; "member.bottom": { member: Row };
 }
 /** One question to administrators. The forum builds the form by itself. */
 export interface Setting {
@@ -117,6 +128,36 @@ export function block<K extends keyof Slots>(slot: K, c: Ctx, data: Slots[K]): R
 export function every(minutes: number, fn: Job["fn"], name = "job"): Undo {
   const m = Math.max(1, minutes);
   return put(jobs, { minutes: m, next: Date.now() + m * 60_000, busy: false, fn, name });
+}
+/** What an extension knows about members. The forum asks for it when somebody exports their data, and has it deleted with the account. */
+export interface Personal {
+  /** Everything stored about this member, or nothing. Becomes part of their export as JSON. */
+  export: (userId: number) => unknown;
+  /** Delete it. Can be called again for the same member, so it must not matter if nothing is left. */
+  erase: (userId: number) => void;
+}
+export const personal = new Map<string, Personal>();
+export function addPersonal(id: string, p: Personal): Undo {
+  if (personal.has(id)) throw new Error("personal() can only be called once.");
+  personal.set(id, p);
+  return () => void personal.delete(id);
+}
+/** For the export of a member: an entry for every extension that has something. */
+export function personalData(userId: number): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [id, p] of personal) {
+    try { const x = p.export(userId); if (x !== undefined && x !== null) out[id] = JSON.parse(JSON.stringify(x)); }
+    catch (e) { logError(`Extension ${id}, export of personal data`, e); out[id] = { error: "This part couldn't be read. Please ask the administrators." }; }
+  }
+  return out;
+}
+/** Returns whether it worked everywhere, or in the one extension that is asked for. */
+export function erasePersonal(userId: number, only?: string): boolean {
+  let ok = true;
+  for (const [id, p] of personal) if (!only || id === only) {
+    try { p.erase(userId); } catch (e) { ok = false; logError(`Extension ${id}, deletion of personal data`, e); }
+  }
+  return ok;
 }
 export async function runJobs(now = Date.now()) {
   await Promise.all(jobs.filter((j) => !j.busy && j.next <= now).map(async (j) => {

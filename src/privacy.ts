@@ -5,6 +5,7 @@ import { itemsOf } from "./attached.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { forgetVotes, leaveConversation } from "./forum.ts";
+import { erasePersonal, personalData } from "./hooks.ts";
 import { FRESH } from "./mail.ts";
 import * as search from "./search.ts";
 import { hashPassword } from "./util.ts";
@@ -70,6 +71,7 @@ export function exportUser(u: Row) {
     events: dated(db.all("SELECT title, place, body, starts, ends, repeats, created_at FROM events WHERE user_id = ? ORDER BY id", u.id)),
     answers_to_events: dated(db.all("SELECT e.title, a.day, a.answer, a.created_at FROM event_answers a JOIN events e ON e.id = a.event_id WHERE a.user_id = ? ORDER BY a.day", u.id)),
     contact: dated(db.all("SELECT kind, name, email, category, target, text, created_at, outcome, answer FROM cases WHERE user_id = ? ORDER BY created_at", u.id)),
+    from_extensions: personalData(u.id),
   };
 }
 
@@ -132,4 +134,6 @@ export async function deleteUser(u: Row, withPosts: boolean, withMessages = fals
     for (const p of db.all("SELECT id FROM posts WHERE user_id = ?", u.id)) search.change(p.id, { body: "" });
     db.run("UPDATE posts SET body = '*Removed at the request of the author.*', html = ? WHERE user_id = ?", GONE, u.id);
   });
+  // Afterwards, so that a mistake in an extension never keeps an account alive. Whatever fails here is tried again when that extension starts
+  erasePersonal(u.id);
 }

@@ -116,6 +116,7 @@ get("/member/:id", (c) => {
           ${mine && html`<a class="btn quiet" href="/account">Edit profile</a>`}</div></div>
       ${levelFor(u, all)}<dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Topics</dt><dd>${fmt(started)}</dd></div><div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl></div>
     ${c.access.team("private") && !mine && (u.see_profile !== "all" || u.see_online !== "all") && html`<p class="note">You see more here than others because you're in the team. This member shows ${u.see_profile === "all" ? tr("the last visit") : u.see_online === "all" ? tr("the details") : tr("the details and the last visit")} only to some people.</p>`}
+    ${block("member.top", c, { member: u })}
     <div class="member">${beside.length > 0 && html`<div class="infos">${beside}</div>`}<div class="flow">
     ${!all && html`<p class="empty panel">${tr`${u.username} shows more only to some people.`}</p>`}
     ${all && html`<section class="panel box"><div class="section"><h2>Recent posts</h2>${recent.length > 0 && html`<a href="/search?author=${encodeURIComponent(u.username)}&amp;sort=new">Show all<span class="sr"> ${tr("Posts")}</span></a>`}</div>${recent.length ? html`<ul class="hits">${recent.map((p) => { const n = c.access.nodes.get(p.forum_id)!, text = words(p); return html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
