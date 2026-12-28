@@ -42,7 +42,7 @@ const row = (d: K.Date1) => { const n: number = db.value("SELECT COUNT(*) FROM e
 /** The next events, for the first page. */
 export function nextEvents(c: Ctx, count = 4): Raw {
   // An event that repeats appears once, with its next day
-  const seen = new Set<number>(), list = (K.mayView(c.access) ? K.upcoming(count * 8, 90) : []).filter((d) => !seen.has(d.event.id) && !!seen.add(d.event.id)).slice(0, count);
+  const seen = new Set<number>(), list = (K.mayView(c.access) ? K.upcoming(Infinity, 90) : []).filter((d) => !seen.has(d.event.id) && !!seen.add(d.event.id)).slice(0, count);
   return html`${list.length > 0 && html`<ul class="brief">${list.map((d) => html`<li><div class="leaf" aria-hidden="true"><b>${new Date(d.from).getUTCDate()}</b>${weekday(d.from)}</div><p><a href="${K.link(d)}">${d.event.title}</a><span>${K.spoken(d)}</span></p></li>`)}</ul>`}`;
 }
 
@@ -117,7 +117,7 @@ function read(f: Form): K.EventInput {
 /** Also what the rules of the forum say about texts. A topic only counts if the member can see it. */
 function wrong(c: Ctx, x: K.EventInput, old?: Row): string {
   if (x.topicId && x.topicId !== old?.topic_id) { const t = db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL AND pending = 0", x.topicId); if (!t || !c.access.sees(t)) return "This topic doesn't exist."; }
-  return K.check(x) || (x.body.length > 10_000 ? "The text is too long." : F.checkPictures(x.body, old?.body) || (!c.access.team("fast") && checkText(`${x.title}\n${x.place}\n${x.body}`) ? REFUSED : ""));
+  return K.check(x, old) || (x.body.length > 10_000 ? "The text is too long." : F.checkPictures(x.body, old?.body) || (!c.access.team("fast") && checkText(`${x.title}\n${x.place}\n${x.body}`) ? REFUSED : ""));
 }
 function needAdd(c: Ctx): Row {
   const u = c.needConfirmed();

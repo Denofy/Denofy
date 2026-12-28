@@ -91,8 +91,10 @@ export const over = (d: Date1, now = clock(Date.now())): boolean => (d.event.all
 /** The day asked for, else the next one, else the last. */
 export function dateOf(e: Row, day = ""): Date1 | undefined {
   if (day) return isDay(day) ? datesOf(e, wall(day), wall(day) + DAY).find((d) => d.day === day) : undefined;
-  const now = clock(Date.now()), all = datesOf(e, now - 60 * DAY, now + 5 * 366 * DAY);
-  return all.find((d) => !over(d, now) && !d.off) ?? all.findLast((d) => over(d, now)) ?? datesOf(e, wall(e.starts), wall(e.starts) + DAY)[0];
+  const now = clock(Date.now()), next = datesOf(e, now - 61 * DAY, now + 5 * 366 * DAY).find((d) => !over(d, now) && !d.off); // events last 60 days at most
+  if (next) return next;
+  const past = datesOf(e, wall(e.starts), now).filter((d) => over(d, now));
+  return past.findLast((d) => !d.off) ?? past.at(-1) ?? datesOf(e, wall(e.starts), wall(e.starts) + DAY)[0];
 }
 export const isLong = (d: Date1) => dayOf(d.from) !== dayOf(d.to);
 /** "3 March 2027, 19:00 to 21:00", in the language of whoever reads it. */
@@ -106,14 +108,14 @@ export const link = (d: Date1): string => `/event/${d.event.id}${d.event.repeats
 /* ---------- Writing ---------- */
 
 export const find = (id: number): Row | undefined => db.get("SELECT e.*, u.username, u.avatar_at FROM events e JOIN users u ON u.id = e.user_id WHERE e.id = ?", id);
-/** Returns an error message or an empty string. */
-export function check(x: EventInput): string {
+/** Returns an error message or an empty string. The first day of an event that is already there may be long ago. */
+export function check(x: EventInput, old?: Row): string {
   if (x.title.length < 3) return "The title needs at least 3 characters.";
   const ok = x.allDay ? isDay : isTime;
   if (!ok(x.starts) || !ok(x.ends)) return "Say when it begins and ends.";
   if (wall(x.ends) < wall(x.starts)) return "It can't end before it begins.";
   const long = wall(x.ends) - wall(x.starts), year = Number(x.starts.slice(0, 4)), now = new Date().getUTCFullYear();
-  if (year < now - 1 || year > now + 10) return "Choose a day within the next ten years.";
+  if (x.starts.slice(0, 10) !== old?.starts.slice(0, 10) && (year < now - 1 || year > now + 10)) return "Choose a day within the next ten years.";
   if (long > 60 * DAY) return "An event can last 60 days at most.";
   if (x.repeats && long >= { week: 7, weeks: 14, month: 28, year: 60 }[x.repeats]! * DAY) return "It would begin again before it is over.";
   if (x.until && (!isDay(x.until) || x.until < x.starts.slice(0, 10))) return "The last day of the repetition is before the first.";
@@ -123,16 +125,26 @@ const values = (x: EventInput) => [x.title, x.place, x.body, x.body ? render(x.b
 export const add = (userId: number, x: EventInput): number => db.run(
   "INSERT INTO events (title, place, body, html, starts, ends, all_day, repeats, repeat_until, seats, topic_id, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ...values(x), userId, Date.now()).id;
 
-/** Those who want to come on one of the days that are still ahead, without the one who changes something. */
-const guests = (e: Row, byId: number, day = ""): number[] => db.all(
-  "SELECT DISTINCT user_id FROM event_answers WHERE event_id = ? AND day >= ? AND (? = '' OR day = ?) AND answer <> 'no' AND user_id <> ?", e.id, dayOf(clock(Date.now())), day, day, byId).map((x) => x.user_id);
+/** Those who want to come on one of the days that aren't over yet, without the one who changes something. */
+function guests(e: Row, byId: number, day = ""): number[] {
+  const now = clock(Date.now()), long = wall(e.ends) - wall(e.starts), ahead = new Map<string, boolean>();
+  const isAhead = (d: string) => { if (!ahead.has(d)) { const date = dateOf(e, d); ahead.set(d, !!date && !over(date, now)); } return ahead.get(d)!; };
+  const rows = db.all("SELECT user_id, day FROM event_answers WHERE event_id = ? AND day >= ? AND (? = '' OR day = ?) AND answer <> 'no' AND user_id <> ? ORDER BY day", e.id, dayOf(now - long - DAY), day, day, byId);
+  return [...new Set(rows.filter((x) => isAhead(x.day)).map((x) => x.user_id as number))];
+}
 export function change(e: Row, x: EventInput, byId: number) {
   db.tx(() => {
     const people = guests(e, byId), today = dayOf(clock(Date.now()));
     db.run("UPDATE events SET title = ?, place = ?, body = ?, html = ?, starts = ?, ends = ?, all_day = ?, repeats = ?, repeat_until = ?, seats = ?, topic_id = ?, edited_at = ? WHERE id = ?", ...values(x), Date.now(), e.id);
     const now = find(e.id)!;
-    if (!e.repeats && !now.repeats) db.run("UPDATE event_answers SET day = ?, reminded = 0 WHERE event_id = ?", dayOf(wall(now.starts)), e.id);
-    else for (const { day } of db.all("SELECT DISTINCT day FROM event_answers WHERE event_id = ? AND day >= ?", e.id, today)) if (!dateOf(now, day)) db.run("DELETE FROM event_answers WHERE event_id = ? AND day = ?", e.id, day);
+    if (!now.repeats) {
+      // Only one day is left. It takes the answers with it when it moves, and what was said about other days goes
+      const day = dayOf(wall(now.starts)), before = e.repeats ? day : dayOf(wall(e.starts)), moved = e.starts !== now.starts || e.all_day !== now.all_day;
+      if (offOf(e.id).has(before) && !e.cancelled_at) db.run("UPDATE events SET cancelled_at = ? WHERE id = ?", Date.now(), e.id);
+      db.run("DELETE FROM events_off WHERE event_id = ?", e.id);
+      db.run("DELETE FROM event_answers WHERE event_id = ? AND day <> ?", e.id, before);
+      if (moved) db.run("UPDATE event_answers SET day = ?, reminded = 0 WHERE event_id = ?", day, e.id);
+    } else for (const { day } of db.all("SELECT DISTINCT day FROM event_answers WHERE event_id = ? AND day >= ?", e.id, today)) if (!dateOf(now, day)) db.run("DELETE FROM event_answers WHERE event_id = ? AND day = ?", e.id, day);
     if (["starts", "ends", "all_day", "repeats", "place"].some((k) => e[k] !== now[k])) for (const id of people) alert(id, () => tr`Changed: “${now.title}”. Look at the time and place again.`, `/event/${e.id}`);
   });
 }
@@ -147,7 +159,10 @@ export function callOff(e: Row, byId: number, day = "") {
 }
 export function callOn(e: Row, day = "") {
   if (day) db.run("DELETE FROM events_off WHERE event_id = ? AND day = ?", e.id, day);
-  else db.run("UPDATE events SET cancelled_at = NULL WHERE id = ?", e.id);
+  else db.tx(() => {
+    db.run("UPDATE events SET cancelled_at = NULL WHERE id = ?", e.id);
+    if (!e.repeats) db.run("DELETE FROM events_off WHERE event_id = ?", e.id); // from the time when it still repeated
+  });
 }
 /** Deletes an event. Those who wanted to come hear about it, and the author if it was the team. */
 export function remove(e: Row, byId: number, reason = "") {
@@ -177,11 +192,18 @@ export function answer(d: Date1, userId: number, what: Answer | ""): string {
 /** Tells those who said yes a day before, or shortly before if they decided later than that. */
 export function remindDue(now = Date.now()) {
   const here = clock(now);
-  for (const x of db.all("SELECT a.*, u.group_id FROM event_answers a JOIN users u ON u.id = a.user_id WHERE a.answer = 'yes' AND a.reminded = 0 AND a.day <= ? AND a.day >= ? ORDER BY a.day LIMIT 200", dayOf(here + DAY), dayOf(here - DAY))) {
-    const e = find(x.event_id)!, d = dateOf(e, x.day), left = d ? moment(d.from) - now : -1;
-    if (left > (left + now - x.created_at > DAY ? DAY : SOON)) continue;
-    db.run("UPDATE event_answers SET reminded = 1 WHERE event_id = ? AND day = ? AND user_id = ?", x.event_id, x.day, x.user_id);
-    if (d && !d.off && left > 0 && settings().calendar !== "0") alert(x.user_id, () => tr`Reminder: “${e.title}”, ${spoken(d)}`, link(d), "reminder");
+  let room = 200;
+  for (const { event_id, day } of db.all("SELECT DISTINCT event_id, day FROM event_answers WHERE answer = 'yes' AND reminded = 0 AND day <= ? AND day >= ? ORDER BY day, event_id", dayOf(here + DAY), dayOf(here - DAY))) {
+    const e = find(event_id)!, d = dateOf(e, day), left = d ? moment(d.from) - now : -1;
+    if (left > DAY) continue;
+    // Whoever decided less than a day before only hears shortly before. They must not take the room of those who are due
+    const until = left > SOON ? now + left - DAY : Number.MAX_SAFE_INTEGER;
+    for (const { user_id } of db.all("SELECT user_id FROM event_answers WHERE event_id = ? AND day = ? AND answer = 'yes' AND reminded = 0 AND created_at < ? ORDER BY user_id LIMIT ?", event_id, day, until, room)) {
+      db.run("UPDATE event_answers SET reminded = 1 WHERE event_id = ? AND day = ? AND user_id = ?", event_id, day, user_id);
+      if (d && !d.off && left > 0 && settings().calendar !== "0") alert(user_id, () => tr`Reminder: “${e.title}”, ${spoken(d)}`, link(d), "reminder");
+      room--;
+    }
+    if (room <= 0) return;
   }
 }
 
@@ -199,7 +221,7 @@ const basic = (t: number) => new Date(t).toISOString().replace(/[-:]/g, "").slic
 export function ics(dates: Date1[], name: string): string {
   const host = new URL(config.siteUrl).hostname;
   const lines = dates.flatMap((d) => { const e = d.event; return ["BEGIN:VEVENT", `UID:event-${e.id}-${d.day}@${host}`, `DTSTAMP:${basic(e.edited_at ?? e.created_at)}`,
-    ...(e.all_day ? [`DTSTART;VALUE=DATE:${dayOf(d.from).replaceAll("-", "")}`, `DTEND;VALUE=DATE:${dayOf(d.to + DAY).replaceAll("-", "")}`] : [`DTSTART:${basic(moment(d.from))}`, `DTEND:${basic(moment(d.to))}`]),
+    ...(e.all_day ? [`DTSTART;VALUE=DATE:${dayOf(d.from).replaceAll("-", "")}`, `DTEND;VALUE=DATE:${dayOf(d.to + DAY).replaceAll("-", "")}`] : [`DTSTART:${basic(moment(d.from))}`, ...(d.to > d.from ? [`DTEND:${basic(moment(d.to))}`] : [])]),
     `SUMMARY:${text(e.title)}`, ...(e.place ? [`LOCATION:${text(e.place)}`] : []), ...(e.html ? [`DESCRIPTION:${text(plain(e.html).slice(0, 2000))}`] : []), `URL:${config.siteUrl}${link(d)}`, ...(d.off ? ["STATUS:CANCELLED"] : []), "END:VEVENT"]; });
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Denofy//Calendar//EN", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${text(name)}`, ...lines, "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
 }
