@@ -99,6 +99,7 @@ test("An upload opens a topic in the forum that fits", async () => {
   assert.match(seen, /<strong>bar<\/strong>/); assert.match(seen, /Greets everyone/); assert.match(seen, /own\/extensions\/hello-bar/); assert.match(seen, new RegExp(`/topic/${topic}`));
   assert.match((await guest.get(`/topic/${topic}`)).text, /ad-banner/);
   assert.match((await guest.get(`/forum/${t.forum_id}`)).text, /All plugins at a glance/);
+  const shared = JSON.parse((await guest.get("/plugins/list.json")).text); assert.equal(shared.denofy, 1); assert.deepEqual(shared.items.filter((x: any) => x.id === "hello-bar").map((x: any) => [x.kind, x.version, x.file]), [["plugin", "1.0", undefined]]);
   assert.match((await guest.get("/plugins?q=greet")).text, /Hello bar/); assert.doesNotMatch((await guest.get("/plugins?kind=theme")).text, /Hello bar/);
   assert.match((await guest.get(`/member/${t.user_id}`)).text, /ad-card/);
 });
@@ -209,5 +210,5 @@ test("Entries of the first version get what they are missing", async () => {
 });
 
 test("Everything is translated into German", () => {
-  assert.deepEqual(missingIn("plugin-page", "de"), { missing: [], unused: [], broken: [] });
+  for (const code of ["de", "fr", "es"]) assert.deepEqual(missingIn("plugin-page", code), { missing: [], unused: [], broken: [] }, code);
 });

@@ -51,6 +51,16 @@ export default {
     /* ---------- Looking around ---------- */
 
     api.get("/plugins", (c) => c.html(V.catalogue(c, { kind: KINDS.find((k) => k === c.q("kind")) ?? "", q: (c.q("q") || c.q("f")).slice(0, 60), sort: S.SORTS.slice(1).includes(c.q("sort")) ? c.q("sort") : "" }, ways(c), KINDS.every((k) => forumFor(c, k)), api.option("intro"))));
+    // For other forums, see src/catalogue.ts there. Only what everybody may see, whoever asks
+    api.get("/plugins/list.json", (c) => {
+      const all = S.list(c, {}, 1000).list.flatMap((a) => {
+        const v = S.current(S.versions(a)), open = v?.file && files.mayOpen(c.access, v.file);
+        return v ? [{ kind: a.kind, id: a.folder, name: a.title, summary: a.summary, author: a.username, version: v.name, url: S.href(a), ...(a.kind === "theme" && open ? { file: files.href(v.file!) } : {}) }] : [];
+      });
+      const r = c.json({ denofy: 1, items: all });
+      r.headers["Cache-Control"] = c.user ? "private, no-store" : "public, max-age=600";
+      return r;
+    });
     api.get("/plugins/:id", (c) => { const a = entry(c); S.countView(c, a); return c.html(V.detail(c, a)); });
     api.on("file.downloaded", ({ postId }) => S.countDownload(postId));
     api.block("topic.top", (c, { topic }) => { const a = S.byId(topic.id); return a && S.maySee(c, a) && c.access.nodes.get(topic.forum_id)?.kind !== "downloads" && V.banner(c, a); });

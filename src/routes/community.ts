@@ -3,13 +3,13 @@ import { plain, shorten } from "../seo.ts";
 import { counted, tr, trPairs } from "../i18n.ts";
 import { HttpError, forbidden, get, notFound, post, safePath, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
-import { idList } from "../access.ts";
+import { GUEST, idList, MEMBER } from "../access.ts";
 import * as C from "../community.ts";
 import { config } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import * as F from "../forum.ts";
 import { FORUMS_ONLY } from "../areas.ts";
-import { connect } from "../live.ts";
+import { connect, guestsFull } from "../live.ts";
 import * as P from "../push.ts";
 import { deviceName } from "../auth.ts";
 import { checkText, REFUSED } from "../rules.ts";
@@ -29,7 +29,7 @@ import { crumbs, postOr404, topicOr404 } from "./forums.ts";
 /* ---------- Lists ---------- */
 
 get("/unanswered", (c) => {
-  const where = `${F.wantedTopics(c.access)} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0 AND t.solution_id IS NULL`;
+  const where = `${F.wantedTopics(c.access)} AND ${FORUMS_ONLY} AND ${F.ALONE} AND t.locked = 0 AND t.solution_id IS NULL`;
   const total: number = db.value(`SELECT COUNT(*) FROM topics t WHERE ${where}`);
   const list = F.topicList(c.access, where, "t.id DESC", config.topicsPerPage, (c.page - 1) * config.topicsPerPage);
   return c.html(layout(c, { title: tr("Unanswered topics"), body: html`<h1>Unanswered topics</h1><p>Nobody has replied here yet. Maybe you can help.</p>
@@ -135,6 +135,15 @@ get("/groups", (c) => {
       : html`<form method="post" action="/groups/${g.id}/join">${g.joining === "request" && field({ label: tr("Why would you like to join?"), name: "text", id: `why-${g.id}`, attrs: 'required maxlength="300"' })}<button class="btn">${g.joining === "request" ? tr("Ask to join") : tr("Join")}</button></form>`}</section>`)
     : html`<p class="empty panel">There are no groups to join.</p>`}` }));
 });
+/** Where the mention of a group leads. Who is in it stays with its members and the team. */
+get("/groups/:id", (c) => {
+  const g = db.get("SELECT * FROM groups WHERE id = ?", c.id);
+  if (!g || !(openGroups(c).some((x) => x.id === g.id) || F.mentionable().some((x) => x.id === g.id))) throw notFound("There is no such group.");
+  const inIt = "u.deleted_at IS NULL AND (u.group_id = ?1 OR EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ?1))", sees = !!g.is_staff || c.access.isStaff || (!!c.user && !!db.get(`SELECT 1 FROM users u WHERE ${inIt} AND u.id = ?2`, g.id, c.user.id));
+  const n: number = db.value(`SELECT COUNT(*) FROM users u WHERE ${inIt}`, g.id), list = sees ? db.all(`SELECT u.id, u.username, u.avatar_at FROM users u WHERE ${inIt} ORDER BY u.username_key LIMIT 100`, g.id) : [];
+  return c.html(layout(c, { title: tr(g.name), narrow: true, crumbs: [["/groups", tr("Groups")]], body: html`<h1>${tr(g.name)}</h1><section class="panel form">${g.description && html`<p>${g.description}</p>`}<p class="hint">${plural(n, "member", "members")}</p>
+    ${list.length > 0 && html`<ul class="who">${list.map((u) => html`<li>${avatar(u as any, "s")}${userLink(u.id, u.username)}</li>`)}</ul>`}</section>` }));
+});
 post("/groups/:id/join", async (c) => {
   const u = c.needConfirmed(), g = db.get("SELECT * FROM groups WHERE id = ? AND is_staff = 0 AND areas = '' AND builtin = 0 AND joining IN ('open', 'request')", c.id);
   if (!g) throw notFound("You can't join this group.");
@@ -155,6 +164,7 @@ post("/groups/:id/leave", (c) => {
   return c.redirect("/groups", "Done.");
 });
 
+const MENTIONS: [string, string][] = [["", "Nobody"], ["team", "The team"], ["members", "Its members and the team"], ["all", "Every member"]];
 const JOINING: [string, string][] = [["closed", "Only administrators add members"], ["request", "Members can ask to join"], ["open", "Everyone can join"], ["auto", "Automatically, by the rules below"]];
 const groupOr404 = (c: Ctx) => { c.needAdmin(); const g = db.get("SELECT groups.*, CASE WHEN is_staff = 1 OR areas <> '' THEN 1 ELSE 0 END is_staff FROM groups WHERE id = ?", c.id); if (!g || g.builtin) throw notFound("This group doesn't exist or can't be changed."); return g; };
 get("/admin/groups/:id", (c) => {
@@ -168,6 +178,7 @@ get("/admin/groups/:id", (c) => {
     <form method="post" class="panel form">${field({ label: tr("Name"), name: "name", value: g.name, attrs: 'required maxlength="40"' })}
       ${g.is_staff ? html`<p>This is a team group. It is a member's main group and is set under “Members”.</p>` : html`${field({ label: tr("Description"), name: "description", value: g.description, hint: tr("Shown on the page about groups."), attrs: 'maxlength="300"' })}${select(tr("Joining"), "joining", trPairs(JOINING), g.joining)}
       <fieldset><legend>Rules for automatic membership</legend><div class="inline">${field({ label: tr("Posts"), name: "posts", type: "number", value: g.need_posts, attrs: 'min="0" max="1000000"' })}${field({ label: tr("Days as a member"), name: "days", type: "number", value: g.need_days, attrs: 'min="0" max="10000"' })}${field({ label: tr("Different people who reacted"), name: "reactions", type: "number", value: g.need_reactions, attrs: 'min="0" max="100000"' })}</div><small>All of them have to be met. Everyone can read the rules. Who no longer meets them leaves the group.</small></fieldset>`}
+      ${g.id !== GUEST && g.id !== MEMBER && html`${select(tr("Who may mention this group"), "mentions", trPairs(MENTIONS), g.mentions)}<p class="hint">${F.handleOf(g.name).length < 3 ? tr("The name is too short to be mentioned.") : tr`${"@" + F.handleOf(g.name)} in a post then tells everyone in the group who can read it, up to ${F.MOST_IN_GROUP} people. A member with the same name comes first.`}</p>`}
       <button class="btn">Save group</button></form>
     ${!g.is_staff && html`<p class="hint">Members keep their main group, and this one adds its rights. Groups that people enter on their own, openly or automatically, never give the right to moderate.</p>
     <h3>Members (${fmt(total)})</h3><form method="post" action="/admin/groups/${g.id}/members" class="panel form inline">${field({ label: tr("Name of a member"), name: "name", id: "f-member", attrs: 'required maxlength="40"' })}<button class="btn" name="action" value="add">Add</button></form>
@@ -181,7 +192,7 @@ post("/admin/groups/:id", async (c) => {
   const joining = !g.is_staff && JOINING.some(([v]) => v === f.str("joining")) ? f.str("joining") : "closed";
   const need = [at("posts", 1e6), at("days", 10_000), at("reactions", 100_000)];
   if (joining === "auto" && !need.some(Boolean)) throw new HttpError(422, "Set at least one rule, or everybody would be in the group.");
-  db.run("UPDATE groups SET name = ?, description = ?, joining = ?, need_posts = ?, need_days = ?, need_reactions = ? WHERE id = ?", name, f.str("description", 300), joining, ...need as [number, number, number], g.id);
+  db.run("UPDATE groups SET name = ?, description = ?, joining = ?, need_posts = ?, need_days = ?, need_reactions = ?, mentions = ? WHERE id = ?", name, f.str("description", 300), joining, ...need as [number, number, number], MENTIONS.some(([v]) => v === f.str("mentions")) ? f.str("mentions") : "", g.id);
   if (joining !== "request") db.run("DELETE FROM group_requests WHERE group_id = ?", g.id);
   if (joining === "auto") C.promote();
   F.logAction(c.user!.id, "Group changed", name, `/admin/groups/${g.id}`);
@@ -367,9 +378,11 @@ export const fieldValue = (f: Row) => {
 /* ---------- Live updates and messages from the browser ---------- */
 
 get("/api/live", (c) => {
-  const u = c.need(), topic = c.num("topic");
+  // Guests only hear about the topic they are reading
+  const topic = c.num("topic"), id = c.user || !topic ? c.need().id : 0;
   if (topic) topicOr404(c, topic);
-  return { status: 200, headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" }, body: "", stream: (res) => connect(res, u.id, topic) };
+  if (!id && guestsFull(c.net)) return { status: 204, headers: { "Cache-Control": "no-store" } as Record<string, string>, body: "" }; // the browser doesn't try again then
+  return { status: 200, headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" }, body: "", stream: (res) => connect(res, id, topic, c.net) };
 });
 post("/api/position", async (c) => {
   const u = c.need(), f = await c.form();

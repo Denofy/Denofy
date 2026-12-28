@@ -21,6 +21,11 @@ export async function verifyOld(password: string, stored: string): Promise<boole
   if (kind === "phpbb") return await check(password, p[0]) || (/[&<>"]/.test(password) && check(password.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), p[0]));
   if (kind === "hash") return check(password, p[0]);
   if (kind === "mybb") return same(md5(md5(p[1]).toString("hex") + md5(password).toString("hex")), Buffer.from(p[0], "hex"));
+  if (kind === "vb") return same(md5(md5(password).toString("hex") + p[1]), Buffer.from(p[0], "hex"));
+  // SMF puts the name in front, in small letters.
+  if (kind === "smf") return readable(p[0]) ? check(p[1] + password, p[0]) : same(createHash("sha1").update(p[1] + password).digest(), Buffer.from(p[0], "hex"));
+  // Older versions of WoltLab made the hash of the hash.
+  if (kind === "twice") return readable(p[0]) && bcrypt(await crypt(password, p[0]), p[0]);
   if (kind === "pbkdf2") return new Promise((ok, fail) => pbkdf2(password, p[1], Number(p[2]), 32, "sha256", (e, k) => (e ? fail(e) : ok(same(k, Buffer.from(p[0], "hex"))))));
   return false;
 }
@@ -57,7 +62,9 @@ function pi(): Int32Array {
   const digits = ((16n * arctan(5n) - 4n * arctan(239n) - 3n * one) >> 64n).toString(16).padStart(words * 8, "0");
   return start = Int32Array.from({ length: words }, (_, i) => parseInt(digits.slice(i * 8, i * 8 + 8), 16) | 0);
 }
-export async function bcrypt(password: string, stored: string): Promise<boolean> {
+export const bcrypt = async (password: string, stored: string): Promise<boolean> => same(Buffer.from(await crypt(password, stored)), Buffer.from(stored));
+/** Makes the hash with cost and salt of the stored one. */
+async function crypt(password: string, stored: string): Promise<string> {
   const cost = Number(stored.slice(4, 6)), salt = Buffer.alloc(16), key = Buffer.concat([Buffer.from(password), Buffer.from([0])]).subarray(0, 72);
   for (let i = 0, bits = 0, n = 0, at = 0; at < 16; i++) { bits = (bits << 6 | BASE.indexOf(stored[7 + i])) & 0xffff; n += 6; if (n >= 8) { n -= 8; salt[at++] = bits >> n & 255; } }
   const t = pi().slice(); // P: 0–17, S: from 18
@@ -91,5 +98,5 @@ export async function bcrypt(password: string, stored: string): Promise<boolean>
   }
   let s = "";
   for (let i = 0, bits = 0, n = 0; i < 23; i++) { bits = (bits << 8 | out[i]) & 0xffff; n += 8; while (n >= 6) { n -= 6; s += BASE[bits >> n & 63]; } if (i === 22) s += BASE[bits << 6 - n & 63]; }
-  return same(Buffer.from(s), Buffer.from(stored.slice(29)));
+  return stored.slice(0, 29) + s;
 }

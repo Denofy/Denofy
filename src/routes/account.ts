@@ -2,6 +2,7 @@ import { languages, tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, safePath, type Ctx } from "../http.ts";
 import { checkSignup, checkText, REFUSED } from "../rules.ts";
 import { MAX_SIGNATURE, signatureProblem, signaturesOn } from "../signature.ts";
+import * as Check from "../signup-check.ts";
 import { knownSpammer } from "../spamcheck.ts";
 import { html, raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
@@ -82,14 +83,14 @@ const accountFields = (v: { username?: string; email?: string }) => html`
   ${keyField({ label: tr("Email"), name: "email", type: "email", value: v.email, hint: tr("Only administrators can see this."), attrs: 'required autocomplete="email"' })}
   ${keyField({ label: tr("Password"), name: "password", type: "password", attrs: 'required minlength="10" autocomplete="new-password"' })}`;
 
-const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => layout(c, { title: tr("Sign up"), narrow: true, tight: true, body: html`
+const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => { c.policy = Check.allowed; return layout(c, { title: tr("Sign up"), narrow: true, tight: true, body: html`
   ${keyCard({ sign: "invite", action: "/register", title: html`<h1>Create account</h1>`, lead: i && html`<p><b>${i.username}</b> has invited you.</p>`, error, done: tr("Account created"), own: [settings().name],
     fields: html`${i && html`<input type="hidden" name="invite" value="${i.token}">`}${accountFields(v)}`, rules: keyRules(),
-    rest: html`${settings().signupQuestion && field({ label: settings().signupQuestion, name: "answer", hint: tr("This keeps out automated sign-ups."), attrs: 'required autocomplete="off"' })}
+    rest: html`${Check.around(!!settings().signupQuestion && field({ label: settings().signupQuestion, name: "answer", hint: tr("This keeps out automated sign-ups."), attrs: 'required autocomplete="off"' }))}
       <div class="trap" aria-hidden="true"><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
       ${ageBox()}${agreeBoxes()}
       ${newsBox(!!(v as Row).news)}`, button: html`Create account` })}
-  <p>Already a member? <a href="/login">Log in</a></p>` });
+  <p>Already a member? <a href="/login">Log in</a></p>` }); };
 
 const CLOSED = () => settings().registration === "invite" ? "You need an invitation from a member to sign up here." : "Registration is currently closed.";
 get("/register", (c) => {
@@ -112,19 +113,22 @@ post("/register", async (c) => {
   if (settings().registration !== "1" && !(i && settings().registration === "invite")) throw forbidden(CLOSED());
   const v = { username: f.str("username", 60), email: f.str("email"), news: f.has("news") };
   if (f.str("website")) return c.html(registerPage(c, v, "That didn't work. Try again.", i), 422);
-  const answers = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
-  if (settings().signupQuestion && !answers.includes(f.str("answer").toLowerCase())) return c.html(registerPage(c, v, "The answer to the question isn't right.", i), 422);
+  if (!Check.checkNow() && !(await Check.passes(f.str("answer"), { calc: "", google: "" })).ok) return c.html(registerPage(c, v, "The answer to the question isn't right.", i), 422);
   const open = tooYoung(f) || notAgreed(f);
   if (open) return c.html(registerPage(c, v, open, i), 422);
   if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour.", i), 429);
   const refused = checkSignup(v.username, v.email, c.ip);
   if (refused) return c.html(registerPage(c, v, refused, i), 422);
   const invalid = checkAccount(v.username, v.email) || checkPassword(f.secret("password"), v);
-  const suspect = !invalid && await knownSpammer(c.ip, v.email);
+  if (invalid) return c.html(registerPage(c, v, invalid, i), 422);
+  // Last of all, because an answer from Google only counts once
+  const proof = await Check.passes(f.str("answer"), { calc: f.str("calc"), google: f.str("g-recaptcha-response", 5000) });
+  if (!proof.ok) return c.html(registerPage(c, v, f.str("answer") ? "The answer to the question isn't right." : "We couldn't tell that you're not a program. Try again, or answer the question.", i), 422);
+  const suspect = await knownSpammer(c.ip, v.email);
   if (suspect && settings().spamDb === "refuse") { signups.hit(c.net); return c.html(registerPage(c, v, "Your address or connection is listed in a spam database. If you think this is a mistake, use the contact form.", i), 422); }
   if (i && !C.takeInvite(i.id)) throw notFound(NOT_OPEN);
   const { id, error } = await createUser(v.username, v.email, f.secret("password"));
-  if (!id) { if (i) C.giveBackInvite(i.id); return c.html(registerPage(c, v, error, i), 422); }
+  if (!id) { proof.undo?.(); if (i) C.giveBackInvite(i.id); return c.html(registerPage(c, v, error, i), 422); }
   if (i) {
     db.run("UPDATE users SET invited_by = ? WHERE id = ?", i.user_id, id);
     if (i.group_id) C.joinGroup(id, i.group_id);

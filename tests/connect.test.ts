@@ -315,6 +315,28 @@ test("Connecting an account needs the password, and two-factor login still count
   assert.match((await v.get(await consent(b.Mod, u.pathname + u.search))).location, /^\/login\/code/); assert.equal(v.jar.has("sid"), false);
   db.run("UPDATE users SET totp_at = NULL WHERE username = 'Anna'");
 });
+test("Groups follow the login service, but never into the team", async () => {
+  const C = await import("../src/community.ts"), group = (name: string, more = "") => db.run(`INSERT INTO groups (name${more && ", " + more}) VALUES (?${more && ", 1"})`, name).id;
+  const theirs = group("Theirs"), ours = group("Ours"), byHand = group("By hand"), team = group("Second team", "is_staff");
+  const at = `/admin/logins/services/${service}/groups`, set = (groups: string, claim = "") => admin.post(at, { groups, claim });
+  assert.equal((await b.Mod.post(at, { groups: "" })).status, 403);
+  assert.match((await set("Theirs = Nobody knows")).text, /no group for this line/);
+  for (const g of ["Second team", "Administrators", "Members"]) assert.equal((await set(`Theirs = ${g}`)).status, 422, g);
+  assert.equal(O.mapped(service).length, 0);
+  await set("Theirs = Ours\nTheirs = By hand"); db.run("INSERT INTO service_groups (service_id, theirs, group_id) VALUES (?, 'Theirs', ?)", service, team);
+  C.joinGroup(id("Anna"), byHand);
+  const login = async () => { const v = new Browser(), u = new URL((await v.get(`/login/with/${service}`)).location); assert.match(u.searchParams.get("scope")!, / groups$/); await v.get(await consent(b.Mod, u.pathname + u.search)); assert.ok(v.jar.has("sid")); };
+  const mine = () => C.groupsOf(id("Anna")).map((g) => g.name).sort();
+  await login(); assert.deepEqual(mine(), ["By hand"], "not a member there yet");
+  C.joinGroup(id("Mod"), theirs); await login(); assert.deepEqual(mine(), ["By hand", "Ours"]);
+  assert.match((await admin.get("/admin/logins")).text, /Theirs = Ours/);
+  C.leaveGroup(id("Mod"), theirs); await login(); assert.deepEqual(mine(), ["By hand"], "added by hand stays");
+  C.joinGroup(id("Mod"), theirs); await login(); await set("Theirs = By hand"); assert.deepEqual(mine(), ["By hand"], "a line that is gone takes it back");
+  await set("Theirs = Ours"); await login(); O.forgetGroups(service, id("Anna")); assert.deepEqual(mine(), ["By hand"]);
+  assert.deepEqual(O.groupsIn({ realm_access: { roles: ["a", 5, "b"] } }, "realm_access.roles"), ["a", "b"]); assert.deepEqual(O.groupsIn({ "https://x.example/groups": "a" }, "https://x.example/groups"), ["a"]);
+  assert.equal(O.groupsIn({ sub: "1" }, ""), undefined); assert.equal(O.groupsIn({}, "constructor.name"), undefined);
+  await set(""); db.run(`DELETE FROM groups WHERE id IN (${[theirs, ours, byHand, team].join(",")})`);
+});
 test("This forum as a login for other sites", async () => {
   const redirect = `${config.siteUrl}/login/with/1/done`, verifier = "v".repeat(50), challenge = createHash("sha256").update(verifier).digest("base64url");
   const ask = (x: Record<string, string>) => "/oauth/authorize?" + new URLSearchParams({ client_id: client.id, redirect_uri: redirect, response_type: "code", scope: "openid profile", state: "s", nonce: "n", ...x });

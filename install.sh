@@ -22,7 +22,7 @@ NODE_LINE=latest-v24.x
 # What a forum consists of. tools/release.ts packs the same.
 FILES="package.json package-lock.json node_modules LICENSE CHANGELOG.md Dockerfile compose.yaml .dockerignore install.sh uninstall.sh docs/INSTALL.md docs/BACKUPS.md src public extensions languages themes server"
 # What Denofy brings along. Anything else in these folders is yours and moves to the folder "own".
-BUNDLED="extensions/copy-code extensions/info-box extensions/minecraft extensions/plugin-page extensions/word-filter languages/de.json themes/classic themes/modern"
+BUNDLED="extensions/copy-code extensions/info-box extensions/minecraft extensions/plugin-page extensions/word-filter languages/de.json languages/es.json languages/fr.json themes/classic themes/modern"
 # What earlier versions brought along. It is not yours and isn't kept either.
 FORMER="themes/arcade themes/night themes/paper"
 

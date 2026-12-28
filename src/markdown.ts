@@ -7,7 +7,8 @@ import { highlight } from "./highlight.ts";
  * All repetitions are bounded so long input can't slow things down.
  * public/markdown.js reads the same language in the browser. Change both together.
  */
-export type MentionLookup = (name: string) => { id: number; username: string } | undefined;
+/** A member, or a group that can be mentioned. */
+export type MentionLookup = (name: string) => { id: number; username: string; group?: boolean } | undefined;
 export interface FileInfo { name: string; size: string; image: boolean; video?: boolean; width: number | null; height: number | null }
 /** What the renderer can ask about the world. Everything is optional. */
 export interface Lookups {
@@ -18,13 +19,13 @@ export interface Lookups {
   own?: (url: string) => string;
 }
 /** `bare`: addresses of pictures without a description. Those within quotes don't count, others wrote them. */
-export interface Rendered { html: string; mentions: number[]; files: string[]; links: string[]; bare: string[] }
+export interface Rendered { html: string; mentions: number[]; /** Groups that were mentioned. */ groups: number[]; files: string[]; links: string[]; bare: string[] }
 /** Stands in place of the description of a picture that is only decoration: ![-](/file/…). Screen readers skip it. */
 export const DECORATION = "-";
 /** The name of a file, as cameras and older versions of this forum put it there, describes nothing. */
 export const describes = (s: string) => !!s.trim() && !/\.(?:jpe?g|png|webp|gif|heic|avif)$/i.test(s.trim());
 
-interface State { lookup: MentionLookup; mentions: Set<number>; x: Lookups; files: Set<string>; links: Set<string>; bare: Set<string>; quotes: number }
+interface State { lookup: MentionLookup; mentions: Set<number>; groups: Set<number>; x: Lookups; files: Set<string>; links: Set<string>; bare: Set<string>; quotes: number }
 const FILE = /^\/file\/([\w-]{22})\.[a-z0-9]{1,8}$/;
 
 const URL_PART = String.raw`(?:https?:\/\/|\/(?![\/\\]))(?:[^\s()<>"]|\([^\s()<>"]{0,200}\)){0,1000}`; // brackets only in pairs
@@ -111,7 +112,10 @@ function inline(src: string, st: State, depth = 0): string {
       out += link(url, esc(url.length > 70 ? url.slice(0, 67) + "…" : url)) + esc(tail);
     } else if (m[11] !== undefined) {
       const user = st.lookup(m[11]);
-      if (user) {
+      if (user?.group) {
+        st.groups.add(user.id);
+        out += `<a class="mention" href="/groups/${user.id}">@${esc(user.username)}</a>`;
+      } else if (user) {
         st.mentions.add(user.id);
         out += `<a class="mention" href="/member/${user.id}">@${esc(user.username)}</a>`;
       } else out += esc(m[0]);
@@ -280,7 +284,7 @@ export const textOf = (html: string): string => html
   .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"' })[e] ?? "'");
 
 export function renderMarkdown(src: string, lookup: MentionLookup, x: Lookups = {}): Rendered {
-  const st: State = { lookup, mentions: new Set(), x, files: new Set(), links: new Set(), bare: new Set(), quotes: 0 };
+  const st: State = { lookup, mentions: new Set(), groups: new Set(), x, files: new Set(), links: new Set(), bare: new Set(), quotes: 0 };
   const out = blocks(linesOf(src), st, 0);
-  return { html: out, mentions: [...st.mentions], files: [...st.files], links: [...st.links], bare: [...st.bare] };
+  return { html: out, mentions: [...st.mentions], groups: [...st.groups], files: [...st.files], links: [...st.links], bare: [...st.bare] };
 }

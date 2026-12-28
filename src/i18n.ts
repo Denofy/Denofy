@@ -47,6 +47,8 @@ export function wordsOf(code: string): Record<string, Entry> | undefined {
 
 const current = new AsyncLocalStorage<string>();
 export const language = () => current.getStore() ?? "en";
+/** Whether a language is written from right to left. */
+export const fromRight = (code: string) => /^(ar|he|fa|ur|ps|ckb|sd|ug|yi|dv|azb|syr|nqo)(-(?!Latn|Cyrl)|$)|-(Arab|Hebr)$/.test(code);
 /** Everything inside `fn` speaks this language, also after waiting for something. */
 export const inLanguage = <T>(code: string, fn: () => T): T => current.run(languages.has(code) ? code : "en", fn);
 /** The best match for what a browser asks for, or an empty string. */

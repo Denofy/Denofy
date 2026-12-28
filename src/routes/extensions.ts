@@ -3,24 +3,76 @@ import { readFile } from "node:fs/promises";
 import { cleanSetting, listExtensions, exists, manifest, publicFile, saveOptions, setEnabled, settingsOf, type Setting } from "../extension.ts";
 import { logAction } from "../forum.ts";
 import { html, raw, type Raw } from "../html.ts";
-import { get, notFound, post, type Ctx } from "../http.ts";
+import * as Cat from "../catalogue.ts";
+import { config } from "../config.ts";
+import * as Find from "../find-extension.ts";
+import { saveSettings, settings } from "../settings.ts";
+import { Limiter, MIN, plural } from "../util.ts";
+import { get, HttpError, notFound, post, type Ctx } from "../http.ts";
 import { tr, trPairs } from "../i18n.ts";
-import { field, problem, select } from "../views/layout.ts";
+import { field, problem, select, when } from "../views/layout.ts";
 import { adminPage, forumOptions } from "./admin.ts";
 
+/** Where the catalogue is, when somebody last looked, and whether it happens every day. For extensions and themes. */
+export function cataloguePart(back: string): Raw | false {
+  const s = settings(), at = Number(s.catalogueAt), daily = s.catalogueCheck === "1";
+  return Cat.isOn() && html`<section class="panel form"><h2>Catalogue</h2><p>Plugins and themes from others are on <a href="${config.catalogueUrl}" rel="noopener" lang="">${Cat.host()}</a>. If you want, the forum looks there and tells you about new versions of what you use. That server then sees the address of this one, but nothing about the forum or its members.</p>
+    ${s.catalogueError && html`<p class="note bad">${tr`That didn't work: ${tr(s.catalogueError)}`}</p>`}
+    <div class="row"><form method="post" action="/admin/catalogue/look"><input type="hidden" name="back" value="${back}"><button class="btn quiet">Look now</button></form><form method="post" action="/admin/catalogue/daily"><input type="hidden" name="back" value="${back}"><button class="btn quiet" name="daily" value="${daily ? 0 : 1}">${daily ? tr("Don't look every day") : tr("Look once a day")}</button></form></div>
+    ${at > 0 && html`<p class="hint">Last looked ${when(at)}</p>`}</section>`;
+}
+const backTo = (s: string) => s === "themes" ? "/admin/themes" : "/admin/extensions";
+const often = new Limiter(10, 10 * MIN);
+post("/admin/catalogue/look", async (c) => {
+  const me = c.needAdmin(), f = await c.form();
+  if (!Cat.isOn()) throw notFound();
+  if (often.blocked(String(me.id))) throw new HttpError(429, "Too many attempts. Wait a few minutes.");
+  often.hit(String(me.id));
+  await Cat.look();
+  return c.redirect(backTo(f.str("back")));
+});
+post("/admin/catalogue/daily", async (c) => {
+  const me = c.needAdmin(), f = await c.form(), on = f.str("daily") === "1";
+  saveSettings({ catalogueCheck: on ? "1" : "0" });
+  logAction(me.id, "Settings changed", tr("Catalogue"), backTo(f.str("back")));
+  return c.redirect(backTo(f.str("back")), "Saved.");
+});
+
+/** The search for a broken extension takes several steps, and between them somebody looks at the forum. */
+function searchPart(on: number): Raw | false {
+  const s = Find.search();
+  if (s) return html`<section class="note points"><h2>Looking for the extension that breaks something</h2>
+    <p>${s.on.length ? tr`${s.suspects.length} extensions could still be it. Half of them are on now.` : tr("All extensions are off now.")} Open the page where something went wrong, in another tab, and look whether the problem is still there.</p>
+    <form method="post" action="/admin/extensions/search" class="row"><button class="btn" name="still" value="1">It is still there</button><button class="btn" name="still" value="0">It is gone</button><button class="btn quiet" name="stop" value="1">Stop and switch everything on again</button></form>
+    <p class="hint">${tr`About ${plural(Find.left(s), "more step", "more steps")}. Visitors have to do without some functions meanwhile.`}</p></section>`;
+  return on > 1 && !config.safeMode && html`<form method="post" action="/admin/extensions/search" class="panel form"><h2>Something is broken?</h2><p>The forum can find out which extension it is: it switches all of them off, then on again step by step, and asks you every time whether the problem is still there. Their settings and data stay.</p><button class="btn quiet" name="begin" value="1">Look for the extension</button></form>`;
+}
+post("/admin/extensions/search", async (c) => {
+  const me = c.needAdmin(), f = await c.form(), AT = "/admin/extensions";
+  if (f.has("begin")) { if (!await Find.begin()) throw notFound(); logAction(me.id, "Looking for a broken extension", tr("Extensions"), AT); return c.redirect(AT); }
+  if (!Find.search()) return c.redirect(AT);
+  if (f.has("stop")) { await Find.end(); return c.redirect(AT, "Everything is on again."); }
+  const who = await Find.answer(f.str("still") === "1");
+  if (who === undefined) return c.redirect(AT);
+  if (!who) return c.redirect(AT, "It isn't an extension, because the problem was there without any. All of them are on again.");
+  logAction(me.id, "Extension disabled", who, AT);
+  return c.redirect(AT, tr`It is “${who}”. It stays off, all others that work without it are on again.`);
+});
+
 const list = (c: Ctx, error = "") => {
-  const all = listExtensions();
-  return adminPage(c, "Extensions", html`${problem(error)}<p>Extensions add functions. They live in the folder <code>extensions</code> and have full access to the server, so only enable code from a source you trust.</p>
+  const all = listExtensions(), fresh = new Map(Cat.updates().filter((u) => u.kind === "plugin").map((u) => [u.here, u.offer]));
+  return adminPage(c, "Extensions", html`${problem(error)}<p>Extensions add functions. They live in the folder <code>extensions</code> and have full access to the server, so only enable code from a source you trust.</p>${searchPart(all.filter((x) => x.enabled).length)}
     <h2 class="sr">Installed</h2>${all.length ? html`<ul class="shelf">${all.map((x) => html`<li class="panel"><h3>${tr(x.name)}${x.running && html` <span class="tag good">On</span>`}${x.official && html` <span class="tag" title="Made by Denofy and updated together with it">Official</span>`}</h3><p>${tr(x.description)}</p>
-      <p class="hint">${x.version && tr`Version ${x.version}`}${x.author && tr` by ${x.author}`}${x.homepage && html` · <a href="${x.homepage}" rel="noopener">Website</a>`}</p>${x.error && html`<p class="note bad">${tr(x.error)}</p>`}
+      <p class="hint">${x.version && tr`Version ${x.version}`}${x.author && tr` by ${x.author}`}${x.homepage && html` · <a href="${x.homepage}" rel="noopener">Website</a>`}</p>${fresh.has(x.id) && html`<p class="note"><b>${tr`Version ${fresh.get(x.id)!.version} is available.`}</b> <a href="${fresh.get(x.id)!.url}" rel="noopener">Get it from the catalogue</a></p>`}${x.error && html`<p class="note bad">${tr(x.error)}</p>`}
       <form method="post" action="/admin/extensions/${x.id}" class="row"><button class="btn small${x.enabled ? " quiet" : ""}" name="on" value="${x.enabled ? 0 : 1}">${x.enabled ? tr("Switch off") : tr("Switch on")}<span class="sr">: ${tr(x.name)}</span></button>${x.enabled && !x.running && html`<button class="btn small" name="on" value="1">Try again</button>`}${x.settings && html`<a class="btn quiet small" href="/admin/extensions/${x.id}">Settings<span class="sr">: ${tr(x.name)}</span></a>`}</form></li>`)}</ul>`
     : html`<p class="empty panel">No extensions found.</p>`}
-    <p class="hint">How to write your own is explained in docs/EXTENSIONS.md. If one breaks the forum, start the server with SAFE_MODE=1 and switch it off here.</p>`);
+    ${cataloguePart("extensions")}<p class="hint">How to write your own is explained in docs/EXTENSIONS.md. If one breaks the forum, start the server with SAFE_MODE=1 and switch it off here.</p>`);
 };
 get("/admin/extensions", (c) => { c.needAdmin(); return c.html(list(c)); });
 post("/admin/extensions/:name", async (c) => {
   const me = c.needAdmin(), id = c.params.name, on = (await c.form()).str("on") === "1";
   if (!exists(id)) throw notFound();
+  if (Find.search()) throw new HttpError(409, "Finish the search for the broken extension first.");
   const error = await setEnabled(id, on);
   if (error) return c.html(list(c, error), 422);
   logAction(me.id, on ? "Extension enabled" : "Extension disabled", id, "/admin/extensions");

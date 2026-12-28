@@ -1,0 +1,6 @@
+{
+ "Word filter": "Filtro de palabras",
+ "Replaces unwanted words in titles, posts and messages with asterisks.": "Sustituye las palabras no deseadas en títulos, publicaciones y mensajes por asteriscos.",
+ "Unwanted words, one per line": "Palabras no deseadas, una por línea",
+ "Applies to everything saved from now on. Matches whole words, upper or lower case.": "Vale para todo lo que se guarde a partir de ahora. Cuentan las palabras completas, en mayúsculas o minúsculas."
+}

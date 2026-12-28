@@ -263,6 +263,7 @@
   "/me": {
    "id": "number",
    "name": "string",
+   "bot": "boolean",
    "title": "string",
    "location": "string",
    "about": "string",
@@ -351,6 +352,7 @@
   "/members/:id": {
    "id": "number",
    "name": "string",
+   "bot": "boolean",
    "title": "string",
    "location": "string",
    "about": "string",

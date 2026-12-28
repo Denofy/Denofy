@@ -1,12 +1,13 @@
 /** Following and muting, bookmarks, groups, badges, ranks, profile fields and invitations. */
 import { inLanguage, tr } from "./i18n.ts";
-import { Access } from "./access.ts";
+import { Access, idList } from "./access.ts";
 import { isBanned } from "./auth.ts";
 import { db, type Row } from "./db.ts";
 import { tellUser } from "./live.ts";
 import { place } from "./notices.ts";
 import { languageOf, settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
+import { allNodes, below, upwards } from "./forum-tree.ts";
 import { DAY, newToken } from "./util.ts";
 import { seesProfile } from "./who.ts";
 
@@ -30,20 +31,21 @@ export function watch(userId: number, kind: Kind, ref: number, level: number) {
   else db.run("DELETE FROM watches WHERE user_id = ? AND kind = ? AND ref = ?", userId, kind, ref);
 }
 /**
- * SQL condition for lists: leaves out muted topics, but never those a member follows. A muted forum includes its subforums.
+ * SQL condition for lists: leaves out muted topics, but never those a member follows. A muted forum includes everything below it.
  * Expects the topic as `t`.
  */
 export function notMuted(userId: number): string {
   if (!userId || !db.get("SELECT 1 FROM watches WHERE user_id = ? AND level = -1", userId)) return "";
   const mine = `SELECT ref FROM watches WHERE user_id = ${Number(userId)} AND level = -1 AND kind =`;
+  const nodes = allNodes(), forums = db.all("SELECT ref FROM watches WHERE user_id = ? AND level = -1 AND kind = 'forum'", userId).flatMap((w) => [w.ref as number, ...below(nodes, w.ref).map((n) => n.id as number)]);
   return ` AND (EXISTS (SELECT 1 FROM follows f WHERE f.topic_id = t.id AND f.user_id = ${Number(userId)}) OR NOT (
-    t.forum_id IN (${mine} 'forum') OR (SELECT parent_id FROM nodes WHERE id = t.forum_id) IN (${mine} 'forum') OR t.user_id IN (${mine} 'member')
+    t.forum_id IN ${idList(forums)} OR t.user_id IN (${mine} 'member')
     OR EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id IN (${mine} 'label'))))`;
 }
 /** Everyone who wants to hear about a new topic. */
 export const watchers = (topicId: number): number[] => db.all(
-  `SELECT DISTINCT w.user_id FROM watches w JOIN topics t ON t.id = ? JOIN nodes n ON n.id = t.forum_id WHERE w.level = 1 AND (
-     (w.kind = 'forum' AND w.ref IN (t.forum_id, n.parent_id)) OR (w.kind = 'member' AND w.ref = t.user_id)
+  `SELECT DISTINCT w.user_id FROM watches w JOIN topics t ON t.id = ? WHERE w.level = 1 AND (
+     (w.kind = 'forum' AND w.ref IN ${idList(upwards(allNodes(), db.value("SELECT forum_id FROM topics WHERE id = ?", topicId) ?? null).map((n) => n.id))}) OR (w.kind = 'member' AND w.ref = t.user_id)
      OR (w.kind = 'label' AND w.ref IN (SELECT label_id FROM topic_labels WHERE topic_id = t.id)))`, topicId)
   .map((r) => r.user_id).filter((id) => db.get(`SELECT 1 FROM topics t WHERE t.id = ?${notMuted(id)}`, topicId));
 
@@ -63,11 +65,12 @@ export function remindDue(now = Date.now()) {
 /* ---------- Groups ---------- */
 
 export const groupsOf = (userId: number) => db.all("SELECT g.*, x.auto FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ? ORDER BY g.name", userId);
-export function joinGroup(userId: number, groupId: number, auto = false) {
+/** `auto`: 1 by the rules of the group, 2 because a login service says so, see oidc.ts. */
+export function joinGroup(userId: number, groupId: number, auto = 0) {
   db.tx(() => {
     // Team groups are given by administrators only, as a member's main group.
     if (!db.get("SELECT 1 FROM groups WHERE id = ? AND builtin = 0 AND is_staff = 0 AND areas = ''", groupId)) return;
-    db.run("INSERT OR IGNORE INTO user_groups VALUES (?, ?, ?, ?)", userId, groupId, auto ? 1 : 0, Date.now());
+    db.run("INSERT OR IGNORE INTO user_groups VALUES (?, ?, ?, ?)", userId, groupId, auto, Date.now());
     db.run("DELETE FROM group_requests WHERE user_id = ? AND group_id = ?", userId, groupId);
   });
 }
@@ -76,9 +79,9 @@ const REACTIONS = "(SELECT COUNT(DISTINCT r.user_id) FROM reactions r JOIN posts
 /** Members enter automatic groups when they fulfil the rules, and leave when they no longer do. */
 export function promote(now = Date.now()) {
   for (const g of db.all("SELECT * FROM groups WHERE joining = 'auto' AND is_staff = 0 AND areas = '' AND builtin = 0 ORDER BY id")) {
-    const fits = `u.deleted_at IS NULL AND u.banned_at IS NULL AND u.post_count >= ${g.need_posts} AND u.created_at <= ${now - g.need_days * DAY} AND (${g.need_reactions} = 0 OR ${REACTIONS} >= ${g.need_reactions})`;
+    const fits = `u.deleted_at IS NULL AND u.is_bot = 0 AND u.banned_at IS NULL AND u.post_count >= ${g.need_posts} AND u.created_at <= ${now - g.need_days * DAY} AND (${g.need_reactions} = 0 OR ${REACTIONS} >= ${g.need_reactions})`;
     for (const u of db.all(`SELECT u.id FROM users u WHERE ${fits} AND NOT EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ?) LIMIT 1000`, g.id)) {
-      joinGroup(u.id, g.id, true);
+      joinGroup(u.id, g.id, 1);
       alert(u.id, () => tr`You are now in the group “${g.name}”`, "/groups");
     }
     db.run(`DELETE FROM user_groups WHERE group_id = ? AND auto = 1 AND user_id NOT IN (SELECT u.id FROM users u WHERE ${fits})`, g.id);
@@ -106,7 +109,7 @@ export function giveBadge(userId: number, b: Row, reason = ""): boolean {
 /** Only looks at people who were here lately, so it stays quick in large forums. */
 export function awardBadges(now = Date.now()) {
   for (const b of db.all("SELECT * FROM badges WHERE rule <> '' ORDER BY id")) {
-    const due = db.all(`SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND u.last_seen_at > ? AND NOT EXISTS (SELECT 1 FROM user_badges x WHERE x.user_id = u.id AND x.badge_id = ?) AND ${RULES[b.rule].count.replace(":now", String(Math.trunc(now)))} >= ? LIMIT 1000`, now - 2 * DAY, b.id, b.amount);
+    const due = db.all(`SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND u.is_bot = 0 AND u.last_seen_at > ? AND NOT EXISTS (SELECT 1 FROM user_badges x WHERE x.user_id = u.id AND x.badge_id = ?) AND ${RULES[b.rule].count.replace(":now", String(Math.trunc(now)))} >= ? LIMIT 1000`, now - 2 * DAY, b.id, b.amount);
     for (const u of due) giveBadge(u.id, b);
   }
 }

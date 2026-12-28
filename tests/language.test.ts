@@ -56,13 +56,13 @@ test("Templates are translated with holes, links and attributes in any order", (
 
 test("Browsers say which language they want", () => {
   I.languages.set("yy", { code: "yy", name: "yy", words: {} });
-  assert.deepEqual(["yy-AT,yy;q=0.9,en;q=0.8", "fr, en;q=0.5, yy;q=0.7", "fr", "", "yy;q=0", "en-US"].map(I.fromBrowser), ["yy", "yy", "", "", "", "en"]);
+  assert.deepEqual(["yy-AT,yy;q=0.9,en;q=0.8", "tlh, en;q=0.5, yy;q=0.7", "tlh", "", "yy;q=0", "en-US"].map(I.fromBrowser), ["yy", "yy", "", "", "", "en"]);
 });
 
 const forgotten = (page: string): string[] => {
   const attributes = [...page.matchAll(/\s(?:aria-label|title|placeholder|alt|data-confirm)="([^"]*)"/g)].map((m) => m[1]);
   const body = page.replace(/<(script|style|svg|pre|code|time|textarea)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]*\blang="[^"]*"[^>]*>[^<]*/g, " ").replace(/<\/?(?:a|b|strong|em|i|br|q|mark|abbr)\b[^>]*>/g, "").replace(/<[^>]+>/g, "\n");
-  return [...body.split("\n"), ...attributes].map((t) => t.replace(/⟦[^⟦⟧]*⟧/g, " ").replace(/&#?\w+;/g, " ").replace(/\S*zz\S*|English|Deutsch|\byy\b|\bDenofy\b|\d+\.\d+\.\d+|https?:\/\/\S*|pdf, .*(?:ods|webm)|\b\d+ [kM]B\b|Discord|OpenID|(?:\p{L}+ )?\d{1,2},? \d{4}( at [\d: APM]+)?/giu, " ").trim())
+  return [...body.split("\n"), ...attributes].map((t) => t.replace(/⟦[^⟦⟧]*⟧/g, " ").replace(/&#?\w+;/g, " ").replace(/\S*zz\S*|English|Deutsch|Français|Español|\byy\b|\bDenofy\b|\d+\.\d+\.\d+|https?:\/\/\S*|pdf, .*(?:ods|webm)|\b\d+ [kM]B\b|Discord|OpenID|(?:\p{L}+ )?\d{1,2},? \d{4}( at [\d: APM]+)?/giu, " ").trim())
     .filter((t) => /\p{L}{2}/u.test(t) && !/^\/[a-z]+$/.test(t) && !/^\d{1,2}\.? \p{L}+\.? \d{4}\W*$/u.test(t));
 };
 
@@ -103,8 +103,8 @@ test("No page has a text that can't be translated", async () => {
   assert.deepEqual([...found].map(([t, at]) => `${t}   (${at})`), []);
 });
 
-test("German is complete", () => {
-  const { missing, broken, unused } = review("de");
+for (const [code, name] of [["de", "German"], ["fr", "French"], ["es", "Spanish"]]) test(`${name} is complete`, () => {
+  const { missing, broken, unused } = review(code);
   assert.deepEqual({ missing, broken, unused }, { missing: [], broken: [], unused: [] });
 });
 
@@ -121,7 +121,7 @@ test("Everyone reads the forum in their own language", async () => {
   assert.match((await guest.post("/login", { name: "x", password: "y" })).text, /Name oder Passwort ist falsch\./);
   assert.match((await guest.get("/no-page")).text, /Diese Seite gibt es nicht\./);
   assert.match((await guest.get("/words/de.js")).text, /^window\.words = \{.*"Draft saved":"Entwurf gespeichert"/);
-  assert.equal((await guest.get("/words/fr.js")).status, 404);
+  assert.equal((await guest.get("/words/tlh.js")).status, 404);
   // Members choose in their settings; the browser no longer matters.
   assert.match((await anna.send("GET", "/account", undefined, german)).text, /<h1>Settings/);
   await anna.post("/account", { language: "de", theme: "auto" });

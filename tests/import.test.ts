@@ -108,7 +108,7 @@ INSERT INTO f_attachments (attach_id, post_msg_id, in_message, poster_id, physic
   assert.deepEqual(r.renamed, [["Old Boss", "Old_Boss"], ["boss", "boss_2"]]);
   const t = topic('Hello "world"'), n = (title: string) => db.get("SELECT * FROM nodes WHERE title = ?", title)!;
   assert.deepEqual([t.pinned, t.locked, t.view_count, t.reply_count, t.created_at, t.last_user_id], [1, 1, 55, 1, 1200000100_000, user("Boss").id]);
-  assert.equal(n("Talk & more").description, "All else"); assert.equal(n("Deeper").parent_id, n("Talk & more").id); assert.equal(topic("Without a forum").forum_id, n("Other topics").id);
+  assert.equal(n("Talk & more").description, "All else"); assert.equal(n("Deeper").parent_id, n("Deep").id, "the structure stays"); assert.equal(topic("Without a forum").forum_id, n("Other topics").id);
   assert.match(body(t.id), /^!\[pic\.png\]\(\/file\/[\w-]{22}\.png\) See https:\/\/old\.example\S+ \[here\]\(\/viewtopic\.php\?t=11\)$/);
   assert.match(body(t.id, 1), new RegExp(`^> \\*\\*Old Boss\\*\\* \\[wrote\\]\\(/post/${t.first_post_id}\\)`));
   assert.match(body(topic("Deep down").id), /^\*Written by Visitor\*/);

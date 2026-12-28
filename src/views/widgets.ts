@@ -18,11 +18,11 @@ import { avatar, groupSign, ownLinks, themeOf, userLink, when } from "./layout.t
 
 const people = (staff: boolean, c: Ctx) => db.all(`SELECT u.id, u.username, u.avatar_at, u.group_id, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.last_seen_at > ? AND g.is_staff = ? AND ${seesOnlineSql(c.access)} ORDER BY u.last_seen_at DESC LIMIT 40`, Date.now() - 10 * MIN, staff ? 1 : 0);
 /** Those the forum welcomes: nobody who is held, banned or gone. */
-const newest = (count: number) => db.all("SELECT id, username, avatar_at, created_at FROM users WHERE deleted_at IS NULL AND banned_at IS NULL AND held = 0 ORDER BY id DESC LIMIT ?", count);
+const newest = (count: number) => db.all("SELECT id, username, avatar_at, created_at FROM users WHERE deleted_at IS NULL AND is_bot = 0 AND banned_at IS NULL AND held = 0 ORDER BY id DESC LIMIT ?", count);
 
 function community(c: Ctx): Raw {
   const s = settings(), sum = (what: string) => [...c.access.nodes.values()].filter((n) => c.access.can("view", n.id) && !n.private_topics).reduce((a, n) => a + n[what], 0);
-  const members: number = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL"), [last] = newest(1), most = Number(s.onlineMost);
+  const members: number = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND is_bot = 0"), [last] = newest(1), most = Number(s.onlineMost);
   return html`<dl class="totals">${([["people", tr("Members"), members], ["forums", tr("Topics"), sum("topic_count")], ["replies", tr("Posts"), sum("post_count")]] as const).map(([sign, label, n]) => html`<div>${icon(sign)}<dt>${label}</dt><dd>${fmt(n)}</dd></div>`)}</dl>
     <p class="hint">${last && html`Newest member: ${userLink(last.id, last.username)}`}${most > 1 && html`<br>${tr`Most members at once: ${fmt(most)}, ${shortDate(Number(s.onlineMostAt))}`}`}</p>`;
 }
@@ -43,7 +43,7 @@ const own: Record<string, WidgetType> = {
   topics: { label: "Topics", description: "New topics, those with the most replies, or those without one.", settings: [{ name: "kind", label: "Which", type: "choice", value: "new", choices: KINDS }, count("5"), from],
     heading: (option) => KINDS.find(([k]) => k === option("kind"))![1],
     show: (c, option) => {
-      const kind = option("kind"), open = kind === "open" ? " AND t.reply_count = 0 AND t.locked = 0" : "";
+      const kind = option("kind"), open = kind === "open" ? ` AND ${F.ALONE} AND t.locked = 0` : "";
       return brief(F.topicList(c.access, inForum(c, option("forum")) + open, kind === "replies" ? "t.reply_count DESC, t.id DESC" : "t.id DESC", Number(option("count"))).map(topicLine));
     } },
   trending: { label: "Trending topics", description: "Where most is going on right now.", settings: [count("5"), { name: "days", label: "Of the last days", type: "number", value: "7", min: 1, max: 90, hint: "Counts how many different people wrote or reacted. The fresher, the more it counts." }, from],

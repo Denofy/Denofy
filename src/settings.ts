@@ -42,10 +42,30 @@ const defaults = {
   frontPage: "0",
   /** More entries for the menu, one per line: Label | https://… | symbol */
   menuLinks: "",
+  /** The main menu as it was put together, see menu.ts. Empty = the usual one, with menuLinks at the end. */
+  mainMenu: "",
   /** Footer: a few words about the forum, more links (as in the menu), and profiles elsewhere, one address per line. */
   footerText: "",
   footerLinks: "",
   socialLinks: "",
+  /** The bot, see bot.ts: is it on, and which account is it. */
+  bot: "0",
+  botId: "0",
+  /** Welcome: "" = never, now = right after signing up, post = after the first post. Empty texts = the usual ones. */
+  botWelcome: "",
+  botWelcomeText: "",
+  botWelcomeSince: "0",
+  botTour: "1",
+  /** Days after which members who haven't written get a reminder. 0 = never. */
+  botReminder: "0",
+  botReminderText: "",
+  botReminderSince: "0",
+  botLevel: "0",
+  botLevelText: "",
+  /** Hours after which the bot replies in topics nobody has answered. 0 = never. */
+  botUnanswered: "0",
+  botUnansweredText: "",
+  botUnansweredSince: "0",
   registration: "1",
   /** Visitors can write a reply first and sign up afterwards. */
   guestWriting: "1",
@@ -63,6 +83,12 @@ const defaults = {
   holdLinks: "3",
   /** Asked at sign-up when set. Several answers are separated by commas. */
   signupQuestion: "",
+  /** Time of the newest backup that was copied to another place, see backup.ts. */
+  copiedAt: "0",
+  /** calc or recaptcha, see signup-check.ts. */
+  signupCheck: "",
+  recaptchaKey: "",
+  recaptchaSecret: "",
   signupAnswer: "",
   /** Members who agreed to these pages before this time have to agree again. 0 = nobody. */
   termsSince: "0",
@@ -135,6 +161,18 @@ const defaults = {
   oidcKey: "",
   /** Ask once a day whether there is a new version: "" = nobody has decided yet, then nothing is asked. */
   updateCheck: "",
+  /** The catalogue of plugins and themes, see catalogue.ts. catalogueCheck: "1" = look once a day. catalogueTold: versions the administrators heard of. */
+  catalogueCheck: "",
+  catalogue: "",
+  catalogueAt: "0",
+  catalogueError: "",
+  catalogueTold: "",
+  /** Comments below articles of other websites, see articles.ts. Sites: one origin per line. */
+  articleSites: "",
+  articleForum: "0",
+  articleUser: "0",
+  /** While somebody looks for a broken extension, see find-extension.ts. */
+  extensionSearch: "",
   /** The newest version found (JSON, see updates.ts), when it was looked for, and why that failed. */
   updateFound: "",
   updateAt: "0",
@@ -148,6 +186,9 @@ const defaults = {
   smtpUser: "",
   smtpSecret: "",
   mailFrom: "",
+  /** The secret address where the mail provider reports what came back, see returned.ts, and when it last did. */
+  returnedKey: "",
+  returnedAt: "0",
   /** How emails look, see letter.ts. mailFormat: "" = with design, "text" = only text. mailColors: "" = those of the forum, "own" = the two below. */
   mailFormat: "",
   mailColors: "",

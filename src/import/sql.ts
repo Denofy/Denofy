@@ -100,8 +100,10 @@ export class Dump {
   prefix = "";
   private tables = new Map<string, string[]>();
   private wanted: Record<string, string>;
+  private rename: (table: string) => string;
   /** `wanted` lists the tables without prefix, each with the columns that are needed. Columns with numbers and yes/no end with #. */
-  constructor(path: string, wanted: Record<string, string>) {
+  constructor(path: string, wanted: Record<string, string>, rename: (table: string) => string = (table) => table) {
+    this.rename = rename;
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF");
     this.wanted = wanted;
@@ -130,13 +132,13 @@ export class Dump {
       const sql = s.sql!;
       const create = /^CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`"\w.$-]+)\s*\(/i.exec(sql);
       if (create) {
-        columns.set(plain(create[1]), sql.slice(create[0].length).split(/,\s*\n|\n/).map((l) => /^\s*(?:`([^`]+)`|"([^"]+)"|([a-z_]\w*))\s+\w/i.exec(l)).flatMap((m) => m && !/^(PRIMARY|UNIQUE|KEY|INDEX|CONSTRAINT|FULLTEXT|FOREIGN|CHECK|SPATIAL|EXCLUDE)$/i.test(m[3] ?? "") ? [m[1] ?? m[2] ?? m[3]] : []));
+        columns.set(this.rename(plain(create[1])), sql.slice(create[0].length).split(/,\s*\n|\n/).map((l) => /^\s*(?:`([^`]+)`|"([^"]+)"|([a-z_]\w*))\s+\w/i.exec(l)).flatMap((m) => m && !/^(PRIMARY|UNIQUE|KEY|INDEX|CONSTRAINT|FULLTEXT|FOREIGN|CHECK|SPATIAL|EXCLUDE)$/i.test(m[3] ?? "") ? [m[1] ?? m[2] ?? m[3]] : []));
         continue;
       }
       const c = /^COPY\s+([`"\w.$-]+)\s*\(([^)]*)\)/i.exec(sql);
-      if (c) { copy = target(plain(c[1]), c[2].split(",").map(plain)); continue; }
+      if (c) { copy = target(this.rename(plain(c[1])), c[2].split(",").map(plain)); continue; }
       const insert = /^(?:INSERT(?:\s+IGNORE)?|REPLACE)\s+INTO\s+([`"\w.$-]+)\s*(?:\(([^)]*)\)\s*)?VALUES\s*/i.exec(sql.slice(0, 20_000));
-      const t = insert && target(plain(insert[1]), insert[2]?.split(",").map(plain));
+      const t = insert && target(this.rename(plain(insert[1])), insert[2]?.split(",").map(plain));
       if (t) for (const row of rows(sql, insert![0].length, s.postgres)) put(t, row);
     }
     this.db.exec("COMMIT");

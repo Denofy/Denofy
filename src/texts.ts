@@ -63,7 +63,7 @@ const MORE = ["Guests", "Moderators", "Administrators", "Off topic or repeated p
   "Problem solver", "Wrote a reply that solved a topic", "Expert", "Solved 25 topics", "Appreciated", "Received 50 reactions", "One year", "A member for a year",
   ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed", "labelled"].map((x) => `Topic ${x}`), ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed"].map((x) => `Topic ${x}.`),
   "Group joined", "Group left", "Group request declined", "Badge given", "Badge taken away", "Group icon changed", "Signature removed", "Maintenance mode turned on", "Maintenance mode turned off", "Login service turned on", "Login service turned off", "Member banned", "removed", "kept", "Post restored."];
-const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^LOWER\(|^Authorization,|^Denofy|robots|^OR |^(?:CREATE|ALTER) |^Disallow|^User-agent|^(BEGIN|END|STATUS|VERSION|PRODID|CALSCALE):|^T00:/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/serif$/.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
+const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^LOWER\(|^Authorization,|^Denofy|robots|^OR |^(?:CREATE|ALTER) |^Disallow|^User-agent|^(BEGIN|END|STATUS|VERSION|PRODID|CALSCALE|REFRESH-INTERVAL;VALUE=DURATION):|^T00:/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/serif$/.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
 
 /** The texts in the code of one folder. Words that depend on a number are in `counted`. */
 function textsIn(root: string, skip?: RegExp): { texts: Map<string, string>; counted: Map<string, string> } {
@@ -95,7 +95,8 @@ export function allTexts(): { texts: Map<string, string>; counted: Map<string, s
 type Words = Language["words"];
 const fileOf = (code: string) => existsSync(`${ownLanguages}${code}.json`) ? `${ownLanguages}${code}.json` : `${languageFolder}${code}.json`;
 const read = (code: string): { name: string; words: Words } => JSON.parse(readFileSync(fileOf(code), "utf8"));
-const forms = (code: string) => new Intl.PluralRules(code).resolvedOptions().pluralCategories;
+/** The forms a language needs for everyday numbers. French and Spanish have another one from a million on, for which “other” stands in. */
+const forms = (code: string) => { const rules = new Intl.PluralRules(code); return [...new Set(Array.from({ length: 201 }, (_, n) => rules.select(n)))]; };
 const marks = (s: string) => (s.match(/\{\d+\}|<\/?\d+\/?>/g) ?? []).sort().join(" ");
 interface Review { missing: string[]; unused: string[]; broken: string[] }
 function compare(words: Words, code: string, { texts, counted }: ReturnType<typeof textsIn>): Review {

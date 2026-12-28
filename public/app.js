@@ -495,7 +495,7 @@ for (const box of $$("[data-attach]")) {
 /* One picture of an album: the arrow keys turn the page */
 if (document.querySelector("[data-viewer]")) document.addEventListener("keydown", (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input, textarea, select")) return;
-  const to = { ArrowLeft: "prev", ArrowRight: "next" }[e.key];
+  const to = (document.dir === "rtl" ? { ArrowLeft: "next", ArrowRight: "prev" } : { ArrowLeft: "prev", ArrowRight: "next" })[e.key];
   if (to) document.querySelector(`[data-viewer] a[rel="${to}"]`)?.click();
 });
 
@@ -620,10 +620,10 @@ function makeLarge() {
   foot.append(document.createElement("p"), Object.assign(document.createElement("a"), { textContent: tr("Open original"), target: "_blank", rel: "noopener" }));
   large.append(cards, back, next, button("×", tr("Close"), () => large.close()), foot);
   large.addEventListener("click", (e) => { if (e.target === large) large.close(); });
-  large.addEventListener("keydown", (e) => { const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (step && shots.length > 1) { e.preventDefault(); showShot(shot + step); } });
+  large.addEventListener("keydown", (e) => { const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key] * (document.dir === "rtl" ? -1 : 1); if (step && shots.length > 1) { e.preventDefault(); showShot(shot + step); } });
   let x = null;
   large.addEventListener("touchstart", (e) => { x = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-  large.addEventListener("touchend", (e) => { const d = x === null ? 0 : e.changedTouches[0].clientX - x; if (Math.abs(d) > 60 && shots.length > 1) showShot(shot - Math.sign(d)); }, { passive: true });
+  large.addEventListener("touchend", (e) => { const d = x === null ? 0 : e.changedTouches[0].clientX - x; if (Math.abs(d) > 60 && shots.length > 1) showShot(shot - Math.sign(d) * (document.dir === "rtl" ? -1 : 1)); }, { passive: true });
   document.body.append(large);
 }
 document.addEventListener("click", (e) => {
@@ -681,10 +681,10 @@ if (topicForm) {
   });
 }
 
-/* Times for publishing: people think in their own time zone */
+/* Times for publishing and locking: people think in their own time zone */
 for (const at of $$("input[type=datetime-local][name=at]")) {
   const zone = (d) => { at.form.elements.tz.value = d.getTimezoneOffset(); };
-  at.form.querySelector("label[for=f-at]").textContent = tr("Publish at (your local time)");
+  const label = at.form.querySelector("label[for=f-at]"); label.textContent = label.textContent.replace("UTC", tr("your local time"));
   if (at.value) { const d = new Date(at.value + "Z"); zone(d); at.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
   at.addEventListener("input", () => { if (at.value) zone(new Date(at.value)); });
 }
@@ -747,7 +747,7 @@ for (const box of $$("[data-asset]")) {
     if (!body) return;
     try {
       status.textContent = tr("Uploading…");
-      if (box.dataset.asset === "icon") {
+      if (["icon", "bot"].includes(box.dataset.asset)) {
         const img = await createImageBitmap(body), side = Math.min(img.width, img.height);
         const canvas = Object.assign(document.createElement("canvas"), { width: 512, height: 512 });
         canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 512, 512);
@@ -765,6 +765,13 @@ const pick = document.querySelector(".pick");
 if (pick) {
   const limit = () => { const full = $$("input:checked", pick).length >= 3; for (const i of $$("input[type=checkbox]", pick)) i.disabled = full && !i.checked; };
   pick.addEventListener("change", limit); limit();
+}
+
+/* Prepared replies: choosing one puts it where the caret is */
+for (const list of $$("[data-prepared]")) {
+  const area = list.form.querySelector(".editor textarea");
+  list.form.querySelector("[name=insert]")?.remove();
+  list.addEventListener("change", () => { const { text } = list.selectedOptions[0].dataset; list.value = ""; if (text && area) put(area, text); });
 }
 
 /* Warning: a template fills in the form, but never replaces what somebody wrote */
@@ -791,7 +798,8 @@ for (const button of $$("[data-choose]")) {
 document.addEventListener("focusin", (e) => { if (e.target.matches("input[readonly]")) e.target.select(); });
 
 /* Header counters and new posts. The server says that something changed, then the page asks what. */
-if ("user" in document.body.dataset) {
+// Guests only hear about new posts in the topic they are reading
+if ("user" in document.body.dataset || Number(document.body.dataset.last)) {
   const { topic } = document.body.dataset;
   let last = Number(document.body.dataset.last) || 0; // 0 = not on the last page
   const live = document.querySelector(".live"), list = document.querySelector("main [data-posts]"); // the page itself says with the same word how posts look
@@ -1015,6 +1023,7 @@ if (document.querySelector("[data-updating]")) {
 }
 
 /* Forgotten passwords: what is typed gets an answer at once, and the button tells how far things are */
+for (const box of $$("[data-check]")) import("/static/signup.js").then((m) => m.start(box.closest("form"), box, tr)).catch(() => { /* the question is there */ });
 for (const form of $$("[data-keycard]")) import("/static/password.js").then((m) => m.start(form, tr)).catch(() => { /* the form works without it */ });
 
 /* A card with details at the names and pictures of members */
@@ -1313,7 +1322,7 @@ if (jump) {
 }
 
 /* Rows of tabs that don't fit: the current one is in sight */
-for (const now of $$('.tabs [aria-current], .sub [aria-current], .who [aria-current]')) { const row = now.parentElement.scrollWidth > now.parentElement.clientWidth ? now.parentElement : now.closest(".sub"); if (row) row.scrollLeft += now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 > 0 ? now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 : 0; }
+for (const now of $$('.tabs [aria-current], .sub [aria-current], .who [aria-current]')) { const row = now.parentElement.scrollWidth > now.parentElement.clientWidth ? now.parentElement : now.closest(".sub"); if (row && document.dir === "rtl") row.scrollLeft += Math.min(0, now.getBoundingClientRect().left - row.getBoundingClientRect().left - 24); else if (row) row.scrollLeft += now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 > 0 ? now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 : 0; }
 
 /* Badges: the emblem follows the choices */
 const emblemNow = document.querySelector("[data-emblem]");

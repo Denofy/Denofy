@@ -4,7 +4,9 @@ import { domainToASCII } from "node:url";
 import { config, mailEnabled, mailToFolder, serverMail } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import { logAction } from "../forum.ts";
-import { get, notFound, post, type Ctx, type Form } from "../http.ts";
+import * as R from "../returned.ts";
+import { logError } from "../errors.ts";
+import { get, HttpError, notFound, post, type Ctx, type Form } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { tr, trPairs } from "../i18n.ts";
 import { letterHtml, letterText, logoFits, type LetterLook } from "../letter.ts";
@@ -12,9 +14,9 @@ import { deliver } from "../mail.ts";
 import { sampleLetter } from "../mails.ts";
 import { asset, CORNERS, isColor } from "../style.ts";
 import { mailServer, saveSettings, settings } from "../settings.ts";
-import { fmt } from "../util.ts";
+import { fmt, newToken, sha256 } from "../util.ts";
 import { adminPage } from "../views/admin.ts";
-import { choice, field, problem, select } from "../views/layout.ts";
+import { choice, field, problem, select, when } from "../views/layout.ts";
 
 /** What is wrong and what to do about it, for the errors that happen while setting up. */
 function advice(error: string): string {
@@ -51,8 +53,14 @@ function page(c: Ctx, v = saved(), error = ""): Raw {
       ${!!config.smtpUrl && html`<p class="hint">${now.smtpHost ? tr("Set up on this page.") : tr("Set up where the server runs, with SMTP_URL and MAIL_FROM.")}</p>`}
       <div class="row"><form method="post" action="/admin/mail/test"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>${start && html`<a class="btn" href="/admin/start?step=mail">Back to the first steps</a>`}<a class="btn quiet" href="/admin/mail/design">Email design</a></div>`
     : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email.</p>`}</section>`;
-  if (mailToFolder) return adminPage(c, "Email", html`${problem(error)}${state}<p class="note">MAIL_DIR is set where the server runs, so a mail server can't be chosen here.</p>`);
-  return adminPage(c, "Email", html`${problem(error)}${state}
+  const at = settings().returnedKey, last = Number(settings().returnedAt), back = mailEnabled && html`<section class="panel form"><h2>Emails that come back later</h2>
+    <p>Many providers accept every email first and only find out afterwards that an address doesn't exist or that somebody marked the email as spam. They can report that to your forum. Then it stops writing to addresses that don't exist, and turns off emails for whoever calls them spam.</p>
+    ${at ? html`<div class="field"><label for="f-returned">Address for the reports</label><input id="f-returned" readonly value="${config.siteUrl}/mail/returned/${at}"><small>Enter it at your provider as a webhook for bounces and complaints. It works with Amazon SES, Brevo, Mailgun, Mailjet, Postmark and SendGrid. Keep it secret.</small></div>
+      <p class="hint">${last > 0 ? html`Last report: ${when(last)}` : tr("No report yet.")}</p>
+      <div class="row"><form method="post" action="/admin/mail/returned"><button class="btn quiet">New address</button></form><form method="post" action="/admin/mail/returned"><input type="hidden" name="off" value="1"><button class="btn quiet danger">Turn off</button></form></div>`
+    : html`<form method="post" action="/admin/mail/returned"><button class="btn quiet">Turn on</button></form>`}</section>`;
+  if (mailToFolder) return adminPage(c, "Email", html`${problem(error)}${state}${back}<p class="note">MAIL_DIR is set where the server runs, so a mail server can't be chosen here.</p>`);
+  return adminPage(c, "Email", html`${problem(error)}${state}${back}
     ${!config.baseUrl && html`<p class="note bad">BASE_URL is not set where the server runs. Without it, links in emails would lead nowhere, so set it first and restart the forum.</p>`}
     <form method="post" action="/admin/mail${start && "?from=start"}" class="panel form"><h2>Mail server</h2>
       <p>Your email provider calls this SMTP or outgoing mail.${!now.smtpHost && !!serverMail.url && html` What you save here counts instead of the settings of the server.`}</p>
@@ -120,6 +128,25 @@ post("/admin/mail/remove", (c) => {
   logAction(me.id, "Mail server removed", smtpHost, "/admin/mail");
   return c.redirect("/admin/mail", "Saved.");
 });
+
+/* ---------- Emails that come back later ---------- */
+
+post("/admin/mail/returned", async (c) => {
+  const me = c.needAdmin(), off = (await c.form()).has("off");
+  saveSettings({ returnedKey: off ? "" : newToken(), returnedAt: "0" });
+  logAction(me.id, "Mail server changed", tr("Emails that come back later"), "/admin/mail");
+  return c.redirect("/admin/mail", "Saved.");
+});
+/** From the servers of the provider. The secret in the address is the proof. */
+post("/mail/returned/:key", async (c) => {
+  if (!R.isOn() || sha256(c.params.key) !== sha256(settings().returnedKey)) throw notFound();
+  let body: unknown;
+  try { body = JSON.parse((await c.raw(2_000_000)).toString("utf8")); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, "The report has to be JSON."); }
+  const ask = R.confirmAt(body);
+  if (ask) await fetch(ask, { signal: AbortSignal.timeout(8000), headers: { "User-Agent": "Denofy" }, redirect: "error" }).catch((e) => logError("Emails that come back later", e));
+  R.take(R.read(body));
+  return c.json({ ok: true });
+}, { crossSite: true });
 
 /* ---------- Design ---------- */
 

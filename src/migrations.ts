@@ -583,4 +583,46 @@ export const migrations: Migration[] = [
   /* 10: texts that an AI assistant wrote or changed for a member, see routes/mcp.ts */ `
   ALTER TABLE posts ADD COLUMN assistant INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 11: tools for the team: prepared replies, notes on topics, topics that lock themselves, see prepared.ts and topic-care.ts */ `
+  CREATE TABLE prepared_replies (id ID, title TEXT NOT NULL, body TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE topic_notes (
+    id ID, topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id), text TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX topic_notes_topic ON topic_notes(topic_id);
+  ALTER TABLE topics ADD COLUMN lock_at INTEGER; -- locks itself then
+  ALTER TABLE topics ADD COLUMN lock_days INTEGER NOT NULL DEFAULT 0; -- or after so many days without a reply. 0 = never
+  ALTER TABLE topics ADD COLUMN lock_by INTEGER; -- who wanted that. NULL = nobody, then nothing happens
+  CREATE INDEX topics_lock ON topics(id) WHERE lock_by IS NOT NULL;
+  `,
+  /* 12: solved topics, mentioning groups, a private address for the calendar, reactions and signs of reading in conversations */ `
+  ALTER TABLE users ADD COLUMN mail_solved INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN calendar_key VARCHAR(60); -- part of the private address, NULL = there is none
+  ALTER TABLE users ADD COLUMN show_read INTEGER NOT NULL DEFAULT 0;
+  CREATE UNIQUE INDEX users_calendar_key ON users(calendar_key);
+  ALTER TABLE groups ADD COLUMN mentions VARCHAR(20) NOT NULL DEFAULT ''; -- who may mention it: '' = nobody, team, members, all
+  CREATE TABLE message_reactions (
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id),
+    type VARCHAR(40) NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (message_id, user_id)
+  );
+  CREATE INDEX message_reactions_user ON message_reactions(user_id);
+  `,
+  /* 13: the bot of the forum, see bot.ts */ `
+  ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE topics ADD COLUMN bot_replies INTEGER NOT NULL DEFAULT 0; -- part of reply_count, but no answer from a person
+  CREATE TABLE bot_members (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id), conversation_id INTEGER, welcomed INTEGER NOT NULL DEFAULT 0, reminded INTEGER NOT NULL DEFAULT 0,
+    explained INTEGER NOT NULL DEFAULT 0, tour INTEGER NOT NULL DEFAULT 0, level INTEGER -- the highest one so far, NULL = not looked at yet
+  );
+  `,
+  /* 14: groups that follow a login service, and topics that are comments below an article elsewhere. user_groups.auto = 2 comes from a login service */ `
+  ALTER TABLE login_services ADD COLUMN groups_claim VARCHAR(200) NOT NULL DEFAULT ''; -- where the service names the groups, '' = groups
+  CREATE TABLE service_groups (
+    service_id INTEGER NOT NULL REFERENCES login_services(id) ON DELETE CASCADE, theirs VARCHAR(200) NOT NULL,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, PRIMARY KEY (service_id, theirs, group_id)
+  );
+  CREATE TABLE articles (
+    address_hash VARCHAR(64) PRIMARY KEY, address TEXT NOT NULL, topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE, created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX articles_topic ON articles(topic_id);
+  `,
 ];

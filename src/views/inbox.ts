@@ -18,14 +18,14 @@ interface Entry { at: number; fresh: boolean; sign: Raw; text: Raw; href?: strin
 
 const NOTICE: Record<string, (who: string, title: string) => Raw> = {
   topic: (who, title) => html`${who} started <b>${title}</b>`, mention: (who, title) => html`${who} mentioned you in <b>${title}</b>`, reply: (who, title) => html`${who} replied in <b>${title}</b>`,
-  reaction: (who, title) => html`${who} reacted to your post in <b>${title}</b>`, solution: (who, title) => html`${who} marked your reply as the solution in <b>${title}</b>`,
+  reaction: (who, title) => html`${who} reacted to your post in <b>${title}</b>`, solution: (who, title) => html`${who} marked your reply as the solution in <b>${title}</b>`, solved: (who, title) => html`${who} marked a solution in <b>${title}</b>`,
 };
 /** Several reactions to one post are one entry. `names` starts with the latest. */
 const reacted = (names: string[], title: string): Raw => names.length === 1 ? NOTICE.reaction(names[0], title)
   : names.length === 2 ? html`${names[0]} and ${names[1]} reacted to your post in <b>${title}</b>` : html`${names[0]} and ${names.length - 1} others reacted to your post in <b>${title}</b>`;
 
 const SIGN: Record<string, () => Raw | string> = {
-  topic: () => icon("plus"), mention: () => icon("at"), reply: () => icon("replies"), reaction: () => symbol("heart"), solution: () => icon("check"), version: () => symbol("download"),
+  topic: () => icon("plus"), mention: () => icon("at"), reply: () => icon("replies"), reaction: () => symbol("heart"), solution: () => icon("check"), solved: () => icon("check"), version: () => symbol("download"),
   badge: () => symbol("medal"), reminder: () => symbol("calendar"), decision: () => icon("shield"), name: () => icon("draft"), report: () => icon("shield"), waiting: () => icon("eye"),
 };
 /** A sign in the colour of its kind. */

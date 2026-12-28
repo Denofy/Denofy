@@ -1,8 +1,8 @@
 /** How emails look. The text comes from mails.ts and stays the same: programs that show no design get it as it is. */
 import { config } from "./config.ts";
 import { db } from "./db.ts";
-import { html, raw, type Raw } from "./html.ts";
-import { language, tr } from "./i18n.ts";
+import { html, raw, type Raw, spoken } from "./html.ts";
+import { tr } from "./i18n.ts";
 import { settings, type Settings } from "./settings.ts";
 import { asset, FONTS, lookAsTheme, palette } from "./style.ts";
 import { DEFAULT_THEME, theme, type Colors } from "./themes.ts";
@@ -70,7 +70,7 @@ export function letterHtml(subject: string, text: string, s: LetterLook = settin
 .m-ink { color: ${night.ink} !important; } .m-soft { color: ${night.soft} !important; } .m-line { border-color: ${night.line} !important; } .m-link { color: ${night.accent} !important; }
 .m-bar { background: ${night.bar} !important; } .m-btn { background: ${night.btn} !important; color: ${night.btnink} !important; } }` : "";
   const short = (blocks.find((b) => !/^https?:/.test(b)) ?? "").split("\n")[0].slice(0, 140);
-  return "<!DOCTYPE html>\n" + html`<html lang="${language()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="${scheme ?? (night === day ? "light" : "light dark")}"><title>${subject}</title>
+  return "<!DOCTYPE html>\n" + html`<html ${spoken()}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="${scheme ?? (night === day ? "light" : "light dark")}"><title>${subject}</title>
 <style>${raw(`@media (max-width: 480px) { .m-pad { padding-left: 20px !important; padding-right: 20px !important; } }\n${dark}`)}</style></head>
 <body class="m-page" style="margin:0;padding:0;background:${c.sunk}"><div style="display:none;max-height:0;overflow:hidden">${short}</div>
 <table role="presentation" class="m-page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${c.sunk}"><tr><td align="center" style="padding:24px 12px">

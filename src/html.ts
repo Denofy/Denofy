@@ -1,4 +1,4 @@
-import { translated } from "./i18n.ts";
+import { fromRight, language, translated } from "./i18n.ts";
 
 /** Markup that is already safe and won't be escaped again. */
 export class Raw {
@@ -26,3 +26,5 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Raw {
   for (let i = 0; i < values.length; i++) out += render(values[i]) + strings[i + 1];
   return new Raw(out);
 }
+/** For the first tag of every page: the language, and its direction if it isn't the usual one. */
+export const spoken = () => raw(`lang="${language()}"${fromRight(language()) ? ' dir="rtl"' : ""}`);

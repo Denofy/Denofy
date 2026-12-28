@@ -5,9 +5,11 @@ import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, wordsOf, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
 import { current, TONES } from "../announcements.ts";
+import type { Access } from "../access.ts";
 import type { Ctx } from "../http.ts";
+import { arranged, entries, isMenuAddress, type Item } from "../menu.ts";
 import { db, type Row } from "../db.ts";
-import { esc, html, raw, type Raw } from "../html.ts";
+import { esc, html, raw, type Raw, spoken } from "../html.ts";
 import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
 import { REFUSALS } from "../mail.ts";
@@ -36,7 +38,9 @@ export const symbolPicker = (now: string) => html`<fieldset class="symbols"><leg
 /** What may be stored after a choice: a known symbol, or what was there before. */
 export const chosenSymbol = (value: string, before = ""): string => isSymbol(value) || value === before ? value : "";
 /** A group can give its members' names a colour. */
-export const userLink = (id: number, name: string) => { const color = db.value("SELECT g.color FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", id); return html`<a class="user${color ? ` gc-${color}` : ""}" href="${url("member", id, name)}">${name}</a>`; };
+export const userLink = (id: number, name: string) => { const u = db.get("SELECT g.color, u.is_bot FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", id); return html`<a class="user${u?.color ? ` gc-${u.color}` : ""}" href="${url("member", id, name)}">${name}</a>${u?.is_bot === 1 && html` ${botTag()}`}`; };
+/** Nobody shall take the bot for a person. */
+export const botTag = () => html`<span class="tag bot">Bot</span>`;
 
 /** The sign of a team group: its own picture, the one that was chosen, or a crown for administrators and a shield for everybody else. */
 export function groupSign(id: number): Raw {
@@ -85,13 +89,26 @@ export function themeOf(c: Ctx): string {
   return [trying, own, s.theme].find((x) => x && hasTheme(x)) ?? DEFAULT_THEME;
 }
 
-interface Item { href: string; label: string; icon: string; on: boolean; text?: string; sign?: string; /** For the team: a symbol of its own at the right. */ tool?: number }
 /** The administrators' own entries for the menu. */
 export const ownLinks = (text: string): Item[] => text.split("\n").flatMap((line) => {
   const [label, href = "", sign = ""] = line.split("|").map((x) => x.trim());
-  if (!label || !/^(https?:\/\/[^\s"<>]+|\/(?!\/)[^\s"<>\\]*)$/.test(href) || (sign && !isSymbol(sign))) return [];
+  if (!label || !isMenuAddress(href) || (sign && !isSymbol(sign))) return [];
   return [{ href, label: label.slice(0, 40), sign, icon: href.startsWith("/") ? "dot" : "out", on: false }];
 }).slice(0, 12);
+/** Every entry in its usual place. `place` is the forum one is in. */
+export function usualMenu(a: Access, path: string, place = 0): Item[] {
+  const first = front(a), areas = [...a.nodes.values()].filter((n) => n.menu && n.type === "forum" && a.can("view", n.id));
+  return [
+    ...(first ? [{ key: "home", href: "/", label: tr("Home"), sign: first.icon || "house", icon: "dot", on: path === "/" }] : []),
+    { key: "forums", href: first ? "/forums" : "/", label: tr("Forums"), icon: "forums", on: path === (first ? "/forums" : "/") || (/^\/(forum|topic)\//.test(path) && !areas.some((n) => n.id === place)) },
+    ...areas.map((n) => ({ key: `area:${n.id}`, href: url("forum", n.id, n.title), label: n.title as string, sign: n.icon || "news", icon: "dot", on: n.id === place })),
+    ...inMenu(a).filter((x) => x.id !== first?.id).map((x) => ({ key: `page:${x.id}`, href: pageHref(x), label: x.title, sign: x.icon, icon: "dot", on: path === pageHref(x) })),
+    { key: "new", href: "/new", label: a.user ? tr("New") : tr("Latest"), icon: "news", on: ["/new", "/unanswered", "/highlights"].includes(path) },
+    { key: "members", href: "/members", label: tr("Members"), icon: "people", on: path.startsWith("/member") || path === "/groups" },
+    ...(mayView(a) ? [{ key: "calendar", href: "/calendar", label: tr("Calendar"), sign: "calendar", icon: "dot", on: path.startsWith("/calendar") || path.startsWith("/event/") }] : []),
+    ...navLinks.map((l) => ({ key: `nav:${l.href}`, href: l.href, label: tr(l.label), icon: "dot", on: path === l.href || path.startsWith(l.href + "/") })),
+  ];
+}
 const itemSign = (x: Item) => x.sign ? symbol(x.sign) : icon(x.icon);
 /** Menu and forums at the side. */
 function sidebar(c: Ctx, items: Item[], crumbs: Crumb[] = []): Raw {
@@ -99,7 +116,8 @@ function sidebar(c: Ctx, items: Item[], crumbs: Crumb[] = []): Raw {
   const inside = (parent: number | null) => all.filter((n) => n.parent_id === parent && n.type === "forum" && !n.menu && c.access.can("view", n.id)); // those in the menu are above already
   const list = (forums: Row[]): Raw => html`<ul>${forums.map((n) => { const kids = inside(n.id); return html`<li><a href="${url("forum", n.id, n.title)}"${String(n.id) === here && raw(' aria-current="page"')}>${forumSign(n)}<span>${n.title}</span></a>${kids.length > 0 && list(kids)}</li>`; })}</ul>`;
   const loose = inside(null);
-  return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map((x) => html`<li><a href="${x.href}"${x.on && !(here && x.href === forumsAt(c)) && raw(' aria-current="page"')}>${itemSign(x)}<span>${x.text ?? x.label}</span></a></li>`)}</ul>
+  const entry = (x: Item): Raw => html`<li>${x.href ? html`<a href="${x.href}"${x.on && !(here && x.href === forumsAt(c)) && raw(' aria-current="page"')}>${itemSign(x)}<span>${x.text ?? x.label}</span></a>` : html`<span class="above">${itemSign(x)}<span>${x.label}</span></span>`}${x.subs && html`<ul>${x.subs.map(entry)}</ul>`}</li>`;
+  return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map(entry)}</ul>
     ${loose.length > 0 && list(loose)}${all.filter((n) => n.type === "category").map((n) => { const f = inside(n.id); return f.length > 0 && html`<h2>${n.title}</h2>${list(f)}`; })}${block("side", c, {})}</nav>`;
 }
 
@@ -143,38 +161,35 @@ export function layout(c: Ctx, p: Page): Raw {
   const m = u ? unreadConversations(u.id) : 0;
   const cases = u && c.access.moderatesAny ? openCases(c.access) + lonely(c.access).length : 0;
   const pages = published(), look = styleLink(skin, c.path !== "/admin/style", trying), logo = asset("logo"), icon512 = asset("icon");
-  const first = front(c.access), place = Number(/^\/forum\/(\d+)/.exec(c.path)?.[1] ?? /^\/forum\/(\d+)/.exec(p.crumbs?.at(-1)?.[0] ?? "")?.[1]), areas = [...c.access.nodes.values()].filter((n) => n.menu && n.type === "forum" && c.access.can("view", n.id));
+  const first = front(c.access), place = Number(/^\/forum\/(\d+)/.exec(c.path)?.[1] ?? /^\/forum\/(\d+)/.exec(p.crumbs?.at(-1)?.[0] ?? "")?.[1]);
+  const chosen = entries(), usual = usualMenu(c.access, c.path, place), mainly = chosen.length ? arranged(usual, chosen, c.access, c.path) : [...usual, ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href }))];
   const items: Item[] = [
-    ...(first ? [{ href: "/", label: tr("Home"), sign: first.icon || "house", icon: "dot", on: c.path === "/" }] : []),
-    { href: first ? "/forums" : "/", label: tr("Forums"), icon: "forums", on: c.path === (first ? "/forums" : "/") || (/^\/(forum|topic)\//.test(c.path) && !areas.some((n) => n.id === place)) },
-    ...areas.map((n) => ({ href: url("forum", n.id, n.title), label: n.title, sign: n.icon || "news", icon: "dot", on: n.id === place })),
-    ...inMenu(c.access).filter((x) => x.id !== first?.id).map((x) => ({ href: pageHref(x), label: x.title, sign: x.icon, icon: "dot", on: c.path === pageHref(x) })),
-    { href: "/new", label: u ? tr("New") : tr("Latest"), icon: "news", on: ["/new", "/unanswered", "/highlights"].includes(c.path) },
-    { href: "/members", label: tr("Members"), icon: "people", on: c.path.startsWith("/member") || c.path === "/groups" },
-    ...(mayView(c.access) ? [{ href: "/calendar", label: tr("Calendar"), sign: "calendar", icon: "dot", on: c.path.startsWith("/calendar") || c.path.startsWith("/event/") }] : []),
-    ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
-    ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
+    ...mainly,
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), tool: cases, icon: "shield", on: c.path.startsWith("/mod") }] : []),
     ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), tool: 0, icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
   // What doesn't fit at the top goes to "More", on tablets sooner than on wide screens: about 8 pixels for a letter, 28 around a word.
   // Name, search and signs leave 590 for the menu beside a name of six letters
-  const mainly = items.filter((x) => x.tool === undefined);
-  const fit = (room: number) => { const i = mainly.findIndex((x) => (room -= x.label.length * 8 + 28) < 0); return i < 0 ? mainly.length : i; };
+  const fit = (room: number) => { const i = mainly.findIndex((x) => (room -= x.label.length * 8 + (x.subs ? 44 : 28)) < 0); return i < 0 ? mainly.length : i; };
   const wide = fit(Math.max(280, 656 - s.name.length * 11)), slim = Math.min(wide, fit(360));
   const talk = !p.admin && (TALK.test(c.path) || c.path === forumsAt(c));
-  const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
-  const link = (x: Item, withIcon = false, only = "") => html`<a href="${x.href}"${only && html` class="${only}"`}${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
+  const direct = mainly.filter((x) => x.href), third = chosen.length ? direct[2] : mainly.find((x) => x.key === "members");
+  const quick = chosen.length ? direct.slice(0, 2) : [mainly[0], mainly.find((x) => x.key === (first ? "forums" : "new"))!];
+  const link = (x: Item, withIcon = false, only = "") => html`<a href="${x.href}"${only && html` class="${only}"`}${x.on && raw(' aria-current="page"')}>${withIcon ? html`${itemSign(x)}<span class="label">${x.label}</span>` : x.label}</a>`;
+  // One level: at the top it opens, in lists it stands below
+  const within = (x: Item) => x.on || !!x.subs?.some((s) => s.on);
+  const listed = (x: Item, withIcon = false, only = ""): Raw => x.subs ? html`<div class="${`below ${only}`.trim()}" role="group" aria-label="${x.label}">${x.href ? link(x, withIcon) : html`<span class="above">${withIcon && itemSign(x)}${x.label}</span>`}${x.subs.map((s) => link(s, withIcon, "deep"))}</div>` : link(x, withIcon, only);
+  const atTop = (x: Item, only = ""): Raw => x.subs ? html`<details class="${`menu more ${only}`.trim()}"><summary${within(x) && raw(' class="on"')}>${x.label}</summary><div>${x.href && link(x)}${x.subs.map((s) => link(s))}</div></details>` : link(x, false, only);
   // The member's own menu, behind their picture
   const mine = u ? url("member", u.id, u.username) : "";
   const own = (href: string, sign: string, label: string) => html`<a href="${href}"${c.path === href && raw(' aria-current="page"')}>${icon(sign)}${label}</a>`;
-  return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${lookNow(c)}" data-size="${u?.font_size ?? "m"}">
+  return html`<html ${spoken()} data-accent="${s.accent}" data-theme="${lookNow(c)}" data-size="${u?.font_size ?? "m"}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${p.title === s.name ? p.title : `${p.title} – ${s.name}`}</title>
   ${head(p.title, c.path, c.page, p.meta)}
   ${icon512 ? html`<link rel="icon" href="${icon512}" type="image/png">` : html`<link rel="icon" href="/static/icon.svg" type="image/svg+xml">`}<link rel="apple-touch-icon" href="${icon512 || "/static/icon-192.png"}">
-  <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin, trying)}">
+  <link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="${s.name}"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin, trying)}">
   <link rel="stylesheet" href="${fileLink("style.css")}">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
   ${wordsOf(language()) && html`<script src="/words/${language()}.js" defer></script>`}<script src="${fileLink("app.js")}" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
@@ -187,7 +202,7 @@ export function layout(c: Ctx, p: Page): Raw {
     : html`<form class="find" action="/search" role="search"><label class="sr" for="q">Search</label>${icon("search")}
       <input id="q" name="q" type="search" placeholder="Search" value="${c.path === "/search" ? c.q("q") : ""}"></form>`}
     <nav class="main" aria-label="Main menu">
-      <div class="strip">${mainly.slice(0, wide).map((x, i) => link(x, false, i < slim ? "" : "wide"))}</div>${slim < mainly.length && html`<details class="menu rest${wide === mainly.length ? " slim" : ""}"><summary${mainly.slice(slim).some((x) => x.on) && html` class="on${mainly.slice(wide).some((x) => x.on) ? "" : " early"}"`}>More</summary><div>${mainly.slice(slim).map((x, i) => link(x, false, i + slim < wide ? "slim" : ""))}</div></details>`}
+      <div class="strip">${mainly.slice(0, wide).map((x, i) => atTop(x, i < slim ? "" : "wide"))}</div>${slim < mainly.length && html`<details class="menu rest${wide === mainly.length ? " slim" : ""}"><summary${mainly.slice(slim).some(within) && html` class="on${mainly.slice(wide).some(within) ? "" : " early"}"`}>More</summary><div>${mainly.slice(slim).map((x, i) => listed(x, false, i + slim < wide ? "slim" : ""))}</div></details>`}
     </nav>
     <div class="me">${items.filter((x) => x.tool !== undefined).map((x) => html`<a class="ico tool" href="${x.href}" title="${x.label}" aria-label="${x.label}"${x.on && raw(' aria-current="page"')}>${icon(x.icon)}${!!x.tool && html`<b>${x.tool}</b>`}</a>`)}${u ? html`
       <a class="ico" href="/messages" aria-label="Messages, ${m} unread">${icon("mail")}<b data-count="messages"${!m && raw(" hidden")}>${m}</b></a>
@@ -222,8 +237,8 @@ export function layout(c: Ctx, p: Page): Raw {
   ${!p.admin && s.cookieNotice === "1" && !c.cookie("cookies") && html`<section class="cookies panel" id="cookies" aria-label="${tr("Cookies")}"><p>We only use cookies this forum needs, for example to keep you logged in. No tracking, no advertising.${pages.has("privacy") && html` <a href="/privacy">${tr("Privacy")}</a>`}</p>
     <form method="post" action="/cookies" data-live="#cookies" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn small">Got it</button></form></section>`}
   <nav class="dock" aria-label="Quick menu">${quick.map((x) => link(x, true))}${u ? html`<a href="/new-topic" class="write">${icon("plus")}Write</a>
-    <a href="/notifications"${c.path === "/notifications" && raw(' aria-current="page"')}><span class="ico">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></span>Alerts</a>` : link(items.find((x) => x.href === "/members")!, true)}
-    <details class="menu"><summary>${icon("menu")}Menu</summary><div>${items.filter((x) => !quick.includes(x) && (u || x.href !== "/members")).map((x) => link(x, true))}${!u && html`<a href="/login">Log in</a>${s.registration === "1" && html`<a href="/register">Sign up</a>`}`}</div></details></nav>
+    <a href="/notifications"${c.path === "/notifications" && raw(' aria-current="page"')}><span class="ico">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></span>Alerts</a>` : third && link(third, true)}
+    <details class="menu"><summary>${icon("menu")}Menu</summary><div>${items.filter((x) => x.subs || (!quick.includes(x) && (u || x !== third))).map((x) => listed(x, true))}${!u && html`<a href="/login">Log in</a>${s.registration === "1" && html`<a href="/register">Sign up</a>`}`}</div></details></nav>
 </body></html>`;
 }
 

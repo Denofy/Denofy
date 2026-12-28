@@ -20,7 +20,7 @@ export function sessionUser(token: string): Row | null {
   const now = Date.now();
   const u = db.get(
     "SELECT u.*, s.created_at session_at, s.admin_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", sha256(token), now);
-  if (!u || isBanned(u)) return null;
+  if (!u || u.is_bot || isBanned(u)) return null; // nobody logs in as the bot, not even with a link from the administration
   if (now - u.last_seen_at > MIN) {
     if (u.last_seen_at < midnight(now)) count("active", now);
     db.run("UPDATE users SET last_seen_at = ? WHERE id = ?", now, u.id);

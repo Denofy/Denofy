@@ -50,6 +50,6 @@ export function postJson(p: Row, userId = 0) {
 }
 /** Without `a`, what guests may see. */
 export const memberJson = (u: Row, a = guest(), all = seesProfile(a, u)) => ({
-  id: u.id, name: u.username, title: u.title, location: all ? u.location : "", about: all ? u.bio : "", group: db.value("SELECT name FROM groups WHERE id = ?", u.group_id) as string,
+  id: u.id, name: u.username, bot: !!u.is_bot, title: u.title, location: all ? u.location : "", about: all ? u.bio : "", group: db.value("SELECT name FROM groups WHERE id = ?", u.group_id) as string,
   posts: u.post_count, joined_at: iso(u.created_at), avatar: u.avatar_at ? absolute(`/avatar/${u.id}?v=${u.avatar_at}`) : null, url: absolute(url("member", u.id, u.username)),
 });

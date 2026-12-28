@@ -35,7 +35,7 @@ post("/mod/topics", async (c) => {
   const set = (sql: string, what: string) => (t: Row) => { db.run(`UPDATE topics SET ${sql} WHERE id = ?`, t.id); log(t, what); };
   const log = (t: Row, what: string) => F.logAction(me.id, `Topic ${what}`, t.title, url("topic", t.id, t.title), t.forum_id);
   const each: Record<string, (t: Row) => void> = {
-    lock: set("locked = 1", "locked"), unlock: set("locked = 0", "unlocked"), pin: set("pinned = 1", "pinned"), unpin: set("pinned = 0", "unpinned"),
+    lock: set("locked = 1, lock_at = NULL, lock_days = 0, lock_by = NULL", "locked"), unlock: set("locked = 0", "unlocked"), pin: set("pinned = 1", "pinned"), unpin: set("pinned = 0", "unpinned"),
     move: (t) => { if (t.forum_id !== to) { F.moveTopic(t, to); log(t, "moved"); } },
     label: (t) => { F.setLabels(t.id, f.int("label") ? [f.int("label"), ...F.labelsOf(t.id).map((l) => l.id)] : []); log(t, "labelled"); },
     delete: (t) => { if (!t.deleted_at || t.pending) M.removeTopic(t, me.id, reason); },

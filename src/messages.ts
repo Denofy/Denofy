@@ -2,7 +2,8 @@
  * What members do with private messages after writing them: change, delete and find them, and add people to a conversation.
  * Starting, writing and leaving are in forum.ts. Whoever is added later sees nothing from before: see since_id.
  */
-import type { Access } from "./access.ts";
+import { idList, type Access } from "./access.ts";
+import { alert } from "./community.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { arrive, blockedBy, LISTED, render } from "./forum.ts";
@@ -43,7 +44,25 @@ export function changeMessage(m: Row, body: string) {
 /** Gone for everybody at once. If it was reported, the text stays until the team has looked at it, but only for the team. */
 export function deleteMessage(m: Row) {
   db.run("UPDATE messages SET deleted_at = ?, erase = 1 WHERE id = ?", Date.now(), m.id);
+  db.run("DELETE FROM message_reactions WHERE message_id = ?", m.id);
   eraseMessages();
+}
+
+/* ---------- Reactions ---------- */
+
+export const reactionsTo = (ids: number[]): Map<number, Row[]> => Map.groupBy(db.all(`SELECT r.*, u.username, u.avatar_at FROM message_reactions r JOIN users u ON u.id = r.user_id WHERE r.message_id IN ${idList(ids)} ORDER BY r.created_at, u.id`), (r) => Number(r.message_id));
+/** The same once more takes it back. The author hears about the first one. */
+export function reactTo(m: Row, by: Row, type: string) {
+  db.tx(() => {
+    const old = db.value("SELECT type FROM message_reactions WHERE message_id = ? AND user_id = ?", m.id, by.id);
+    db.run("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?", m.id, by.id);
+    if (old === type) return;
+    db.run("INSERT INTO message_reactions VALUES (?, ?, ?, ?)", m.id, by.id, type, Date.now());
+    const text = () => tr`${by.username} reacted to your message in “${db.value("SELECT title FROM conversations WHERE id = ?", m.conversation_id)}”`, link = `/message/${m.id}`;
+    const known = db.get("SELECT 1 FROM alerts WHERE user_id = ? AND link = ? AND kind = 'reaction' AND SUBSTR(text, 1, CHAR_LENGTH(?3)) = ?3", m.user_id, link, `${by.username} `);
+    const there = db.get("SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?", m.conversation_id, m.user_id);
+    if (!known && there && !blockedBy(m.user_id).has(by.id)) alert(m.user_id, text, link, "reaction");
+  });
 }
 
 /* ---------- People ---------- */

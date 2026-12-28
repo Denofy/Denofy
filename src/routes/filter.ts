@@ -5,12 +5,12 @@ import { html, type Raw } from "../html.ts";
 import { idList } from "../access.ts";
 import { config } from "../config.ts";
 import { db, type Row } from "../db.ts";
-import { lookupUser, topicList } from "../forum.ts";
+import { ALONE, lookupUser, topicList } from "../forum.ts";
 import { DAY } from "../util.ts";
 import { field, select } from "../views/layout.ts";
 
 const SINCE: [string, string][] = [["1", "In the last 24 hours"], ["7", "In the last week"], ["30", "In the last month"], ["90", "In the last 3 months"], ["365", "In the last year"]];
-const STATE: [string, string, string][] = [["unanswered", "Without a reply", "t.reply_count = 0"], ["solved", "Solved", "t.solution_id IS NOT NULL"], ["unsolved", "Without a solution", "t.solution_id IS NULL"]];
+const STATE: [string, string, string][] = [["unanswered", "Without a reply", ALONE], ["solved", "Solved", "t.solution_id IS NOT NULL"], ["unsolved", "Without a solution", "t.solution_id IS NULL"]];
 const ORDER: [string, string, string][] = [["new", "Newest topic first", "t.id DESC"], ["replies", "Most replies first", "t.reply_count DESC, t.last_post_id DESC"], ["old", "Quiet for longest first", "t.last_post_id"]];
 const KEYS = ["since", "author", "state", "order"] as const;
 
