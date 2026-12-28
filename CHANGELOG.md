@@ -4,6 +4,23 @@ What administrators should know before updating. How to update is in [Backups an
 
 The first two numbers name the version. The last one is for repairs. Until 1.0 is out, [the roadmap](ROADMAP.md) shows what is missing for it.
 
+## 0.10.1
+
+Closes weak spots. Please update soon.
+
+**Please check**
+
+- The latest actions of the team under **Admin → Overview** are now only shown to full administrators
+- Extensions no longer get the event `post.edited` for topics that wait for approval or were removed
+- If you use webhooks: have a look at who gets them. Until now, texts of such topics could be among what was sent
+
+**Security**
+
+- Members could stop the forum with many live connections at once, if nothing stood in front of it that ends connections
+- When an administrator changed the address of a member, links sent to the old one still worked, also those for a new password
+- Limited administrators could read and change the questions of forums they can't see, and learned the names of such forums and of topics in them
+- Webhooks for public forums were also sent the text of topics that wait for approval or were removed, when the team changed them
+
 ## 0.10.0
 
 The first public beta.
@@ -134,10 +151,6 @@ The first public beta.
 
 We went through all code. These weak spots are fixed:
 
-- Members could stop the forum with many live connections at once, if nothing stood in front of it that ends connections
-- When an administrator changed the address of a member, links sent to the old one still worked, also those for a new password
-- Limited administrators could read and change the questions of forums they can't see, and learned the names of such forums and of topics in them
-- Webhooks for public forums were also sent the text of topics that wait for approval or were removed, when the team changed them
 - A new forum could be taken over by whoever opened it first. Setting it up now needs a code that only the server shows
 - With IPv6, limits for logins, sign-ups and messages could be avoided by changing the address
 - Guessing the password of one member from many addresses had no limit. Browsers a member already used still get in, so nobody can lock others out
