@@ -191,7 +191,7 @@ api.widget("plant", {
 | --- | --- |
 | `topic.created`, `post.created` | Somebody wrote a topic or a reply, perhaps still waiting for approval |
 | `topic.published`, `post.published` | Others can see it now |
-| `post.edited`, `topic.solved` | A post was changed, a solution was chosen |
+| `post.edited`, `topic.solved` | A post that can be read was changed, a solution was chosen |
 | `report.created` | A post was reported |
 | `user.registered` | There is a new member |
 | `file.downloaded` | Somebody downloaded a file of a version. Counts once a day per person, and never for its author or known programs |

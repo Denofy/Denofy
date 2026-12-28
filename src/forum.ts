@@ -276,7 +276,8 @@ export function editPost(post: Row, topic: Row, editorId: number, body: string, 
     db.run("UPDATE posts SET body = ?, html = ?, edited_at = ?, edited_by = ? WHERE id = ?", body, r.html, now, editorId, post.id);
     S.change(post.id, { body: searchable(post, topic, body) });
     files.bind("post_id", post.id, r.files, editorId);
-    if (!post.deleted_at) { queueLinks(post.id, topic.forum_id, r.links); emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId }); }
+    if (!post.deleted_at) queueLinks(post.id, topic.forum_id, r.links);
+    if (!post.deleted_at && !topic.deleted_at) emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId });
   });
 }
 
@@ -289,7 +290,7 @@ export function editAttached(post: Row, topic: Row, editorId: number, x: Attache
     db.run("UPDATE posts SET edited_at = ?, edited_by = ? WHERE id = ?", Date.now(), editorId, post.id);
     const now = db.get("SELECT p.body, t.summary FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", post.id)!;
     if (post.id === topic.first_post_id) setExtras(topic.id, { summary: now.summary }); // the search finds captions
-    if (!post.deleted_at && now.body === post.body) emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId });
+    if (!post.deleted_at && !topic.deleted_at && now.body === post.body) emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId });
   });
 }
 

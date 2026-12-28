@@ -132,8 +132,12 @@ The first public beta.
 
 **Security**
 
-We went through all code and found no way to read or change what somebody has no right to. These weak spots are fixed:
+We went through all code. These weak spots are fixed:
 
+- Members could stop the forum with many live connections at once, if nothing stood in front of it that ends connections
+- When an administrator changed the address of a member, links sent to the old one still worked, also those for a new password
+- Limited administrators could read and change the questions of forums they can't see, and learned the names of such forums and of topics in them
+- Webhooks for public forums were also sent the text of topics that wait for approval or were removed, when the team changed them
 - A new forum could be taken over by whoever opened it first. Setting it up now needs a code that only the server shows
 - With IPv6, limits for logins, sign-ups and messages could be avoided by changing the address
 - Guessing the password of one member from many addresses had no limit. Browsers a member already used still get in, so nobody can lock others out

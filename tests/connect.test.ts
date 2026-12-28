@@ -191,6 +191,19 @@ test("Webhooks are signed, keep private forums private and try again", async () 
   assert.match((await admin.get(`/admin/webhooks/${w.id}`)).text, /arrived/);
   db.run("DELETE FROM webhooks"); other.close();
 });
+test("Webhooks hear nothing about changes to topics that nobody can read", async () => {
+  const { attachedOf } = await import("../src/attached.ts");
+  db.run("INSERT INTO webhooks (name, url, secret, events, reach, created_at) VALUES ('All', 'https://hook.example/', 's', 'post.edited', 'all', 1)");
+  const row = (t: number) => db.get("SELECT * FROM topics WHERE id = ?", t)!, first = (t: number) => db.get("SELECT * FROM posts WHERE id = ?", row(t).first_post_id)!;
+  const sent = async () => { await new Promise((ok) => setTimeout(ok, 20)); const n: number = db.value("SELECT COUNT(*) FROM deliveries WHERE event = 'post.edited'"); db.run("DELETE FROM deliveries"); return n; };
+  const waiting = F.createTopic(open, id("Anna"), "Still waiting", "x", { pending: true }), removed = F.createTopic(open, id("Anna"), "Removed soon", "x"), shown = F.createTopic(open, id("Anna"), "For everybody", "x");
+  F.setTopicDeleted(row(removed), true, id("Mod")); await sent();
+  for (const t of [waiting, removed]) { F.editPost(first(t), row(t), id("Mod"), "Not for others"); assert.equal(await sent(), 0, row(t).title); }
+  F.editPost(first(shown), row(shown), id("Mod"), "For all"); assert.equal(await sent(), 1);
+  const stars = { ...attachedOf(first(shown).id), stars: 4 };
+  for (const [t, n] of [[waiting, 0], [shown, 1]]) { F.editAttached(first(t), row(t), id("Mod"), stars as any); assert.equal(await sent(), n, `pictures and stars of ${row(t).title}`); }
+  db.run("DELETE FROM webhooks");
+});
 test("Without permission of the operator, nothing on the own network can be reached", async () => {
   config.privateNetwork = false;
   const { send } = await import("../src/fetch.ts");

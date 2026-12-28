@@ -255,6 +255,36 @@ test("Administrators of forums can't open what they can't see", async () => {
   db.run("DELETE FROM nodes WHERE id = ?", n.id);
   await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "members" });
 });
+test("Limited administrators don't learn the names of hidden forums anywhere else", async () => {
+  await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "forums" });
+  db.run("UPDATE permissions SET view = 0 WHERE group_id = ? AND node_id = ?", people, team); setGroup("Lim", people);
+  const questions = `/admin/forums/${team}/questions`, before = db.value("SELECT questions FROM nodes WHERE id = ?", team);
+  assert.equal((await boss.get(questions)).status, 200);
+  assert.deepEqual([(await lim.get(questions)).status, (await lim.post(questions, { text: "Mine", type: "text" })).status, (await lim.post(`${questions}/1/delete`, { was: "x" })).status], [404, 404, 404]);
+  assert.equal(db.value("SELECT questions FROM nodes WHERE id = ?", team), before);
+  assert.equal((await lim.get(`/admin/forums/${open}/questions`)).status, 200);
+
+  const hidden = F.createTopic(team, uid("Boss"), "Secret plans", "x"); F.logAction(uid("Boss"), "Topic locked", "Secret plans", `/topic/${hidden}`, team);
+  assert.match((await boss.get("/admin")).text, /Secret plans/); assert.match((await boss.get("/admin/stats")).text, /Team room/);
+  await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "general" });
+  const first = await lim.get("/admin"); assert.equal(first.status, 200); assert.doesNotMatch(first.text, /Secret plans|Latest actions/);
+  const choices = async (path: string, name: string) => {
+    const mine = await lim.get(path), full = (await boss.get(path)).text;
+    assert.equal(mine.status, 200, path); assert.doesNotMatch(mine.text, /Team room/, path); assert.match(full, /Team room/, path);
+    if (name) assert.match(mine.text, new RegExp(`name="${name}"[^]*?<option value="${open}"`), path);
+  };
+  await choices("/admin/stats", ""); await choices("/admin/settings", "introForum");
+  // What somebody else has chosen isn't lost when they save the page
+  const old = settings().introForum; saveSettings({ introForum: String(team) });
+  const page = (await lim.get("/admin/settings")).text; assert.match(page, new RegExp(`<option value="${team}" selected>A forum that you can(&#39;|')t see<`)); assert.doesNotMatch(page, /Team room/);
+  assert.doesNotMatch((await boss.get("/admin/settings")).text, /A forum that you can/); saveSettings({ introForum: old });
+  await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "looks" });
+  await choices("/admin/home", "newsForum"); await choices("/admin/widgets/new?type=latest", "s-forum");
+  const blocks = { title: "Page", "b0-type": "topics", do: "add-0", add: "text" };
+  const mine = (await lim.post("/admin/pages/own/new", blocks)).text, full = (await boss.post("/admin/pages/own/new", blocks)).text;
+  assert.match(mine, /name="b0-forum"/); assert.doesNotMatch(mine, /Team room/); assert.match(full, /Team room/);
+  F.setTopicDeleted(topic(hidden), true, uid("Boss")); await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "members" });
+});
 test("One full administrator always remains", async () => {
   assert.equal(isLastAdmin(user("Boss")), true);
   setGroup("Second", 4);

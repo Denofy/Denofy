@@ -6,7 +6,7 @@ import { html, raw, type Raw } from "../html.ts";
 import { get, notFound, post, type Ctx } from "../http.ts";
 import { tr, trPairs } from "../i18n.ts";
 import { field, problem, select } from "../views/layout.ts";
-import { adminPage } from "./admin.ts";
+import { adminPage, forumOptions } from "./admin.ts";
 
 const list = (c: Ctx, error = "") => {
   const all = listExtensions();
@@ -34,7 +34,7 @@ export const settingInput = (c: Ctx, s: Setting, value: string): Raw => {
   if (s.type === "yesno") return html`<div class="field"><label><input type="checkbox" name="${name}" value="1"${value === "1" && raw(" checked")}> ${label}</label>${under}</div>`;
   if (s.type === "long") return html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="8" maxlength="${s.max ?? 20_000}"${hint && html` aria-describedby="h-${name}"`}>${"\n"}${value}</textarea>${under}</div>`;
   if (s.type === "choice") return html`${select(label, name, trPairs(s.choices ?? []), value)}${hint && html`<p class="hint">${hint}</p>`}`;
-  if (s.type === "forum") return html`${select(label, name, [["0", tr(s.none ?? "None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [number, string] => [n.id, n.title])], value)}${hint && html`<p class="hint">${hint}</p>`}`;
+  if (s.type === "forum") return html`${select(label, name, forumOptions(c, tr(s.none ?? "None"), value), value)}${hint && html`<p class="hint">${hint}</p>`}`;
   return field({ label, name, value, hint: hint || undefined, type: s.type === "number" ? "number" : "text", attrs: s.type === "number" ? `min="${Number(s.min ?? 0)}" max="${Number(s.max ?? 1_000_000)}" step="any"` : `maxlength="${Number(s.max ?? 300)}"` });
 };
 const known = (c: Ctx) => { const x = settingsOf(c.params.name); if (!x) throw notFound(); return x; };

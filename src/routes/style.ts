@@ -11,6 +11,7 @@ import { fmt } from "../util.ts";
 import { SYMBOLS, symbol } from "../icons.ts";
 import { field, ownLinks, problem, socialLinks, select, themeOf } from "../views/layout.ts";
 import { adminPage, saveBar } from "../views/admin.ts";
+import { forumOptions } from "./admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
 
@@ -102,7 +103,7 @@ const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) =>
     <form method="post"><section class="panel form"><h2>First page</h2>
       ${field({ label: tr("Heading"), name: "tagline", value: v.tagline, attrs: 'maxlength="120"' })}
       ${field({ label: tr("Text below"), name: "bannerText", value: v.bannerText, attrs: 'maxlength="200"' })}
-      ${select(tr("Show the latest news from this forum"), "newsForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [string, string] => [String(n.id), n.title])], v.newsForum)}
+      ${select(tr("Show the latest news from this forum"), "newsForum", forumOptions(c, tr("None"), v.newsForum), v.newsForum)}
       <p class="hint">The newest topic with its first picture, and a link to all of them. Only for those who can see the forum.</p><p class="hint">What stands beside the forums is under <a href="/admin/widgets">Widgets</a>.</p></section>
     <section class="panel form"><h2>Menu</h2>
       ${lines(tr("More entries for the menu"), "menuLinks", tr("One per line: name, address and, if you like, a symbol, with vertical lines between them. Example: Play | https://play.example.org | game"))}

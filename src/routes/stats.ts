@@ -2,7 +2,7 @@ import { get, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { tr } from "../i18n.ts";
 import { DAY, HOUR, MIN, fmt, plural, shortDate, url } from "../util.ts";
-import { adminPage } from "./admin.ts";
+import { adminPage, forumOf } from "./admin.ts";
 import * as S from "../stats.ts";
 import { db } from "../db.ts";
 import { VERSION, mailEnabled } from "../config.ts";
@@ -46,6 +46,7 @@ get("/admin/stats", (c: Ctx) => {
   const ranges = [["30", tr("30 days")], ["90", tr("13 weeks")], ["365", tr("12 months")]];
   const range = ranges.some(([k]) => k === c.q("range")) ? c.q("range") : "30", s = stats(range), e = s.edges;
   const columns: [string, number[]][] = [[tr("Posts"), s.posts], [tr("Topics"), s.topics], [tr("Reactions"), s.reactions], [tr("New members"), s.members], [tr("Active members per day"), s.active], [tr("Pages for members"), s.views], [tr("Pages for guests"), s.guestViews]];
+  const forums = s.forums.filter((f) => forumOf(c, f.id));
   const measured = s.since ? tr`counted since ${shortDate(new Date(`${s.since}T12:00`).getTime())}` : tr("counted from now on"), days = s.active.filter(Boolean);
   return c.html(adminPage(c, "Statistics", html`<nav class="tabs" aria-label="Period">${ranges.map(([k, l]) => html`<a href="?range=${k}"${k === range && raw(' aria-current="page"')}>${l}</a>`)}</nav>
     <h2>Does the community help each other?</h2>
@@ -57,7 +58,7 @@ get("/admin/stats", (c: Ctx) => {
       ${bars(tr("New members"), e, s.members, fmt(sum(s.members)), change(sum(s.members), s.before.members))}${bars(tr("Active members per day"), e, s.active, fmt(days.length ? Math.round(sum(days) / days.length) : 0), measured)}
       ${bars(tr("Pages for members"), e, s.views, fmt(sum(s.views)), measured)}${bars(tr("Pages for guests"), e, s.guestViews, fmt(sum(s.guestViews)), measured)}</div>
     <details class="numbers"><summary>All numbers as a table</summary><div class="panel scroll"><table><thead><tr><th>Period</th>${columns.map(([l]) => html`<th>${l}</th>`)}</tr></thead><tbody>${e.slice(1).map((_, i) => html`<tr><td>${span(e, i)}</td>${columns.map(([, v]) => html`<td>${fmt(v[i])}</td>`)}</tr>`)}</tbody></table></div></details>
-    ${s.forums.length > 0 && html`<h2>Forums</h2><div class="panel scroll"><table><thead><tr><th>Forum</th><th>New topics</th><th>New posts</th></tr></thead><tbody>${s.forums.map((f) => html`<tr><td><a href="${url("forum", f.id, f.title)}">${f.title}</a></td><td>${fmt(f.topics)}</td><td>${fmt(f.posts)}</td></tr>`)}</tbody></table></div>`}
+    ${forums.length > 0 && html`<h2>Forums</h2><div class="panel scroll"><table><thead><tr><th>Forum</th><th>New topics</th><th>New posts</th></tr></thead><tbody>${forums.map((f) => html`<tr><td><a href="${url("forum", f.id, f.title)}">${f.title}</a></td><td>${fmt(f.topics)}</td><td>${fmt(f.posts)}</td></tr>`)}</tbody></table></div>`}
     <p class="hint">Nobody is tracked for this. Page views and active members are stored only as totals per day, without names, addresses, browsers or pages. Known programs aren't counted as guests, but some call themselves browsers.</p>`));
 });
 
@@ -84,7 +85,8 @@ get("/admin", (c: Ctx) => {
   const doors = ([["/admin/forums/new?type=forum", tr("New forum"), "chat"], ["/admin/announcements", tr("Announcements"), "megaphone"], ["/admin/members", tr("Find a member"), "help"], ["/admin/style", tr("Change the look"), "palette"], ["/admin/settings", tr("All settings"), "wrench"]] as [string, string, string][])
     .filter(([href]) => c.access.mayAdmin(areasAt(href.split("?")[0]) as Area[]));
   const fresh = db.all("SELECT u.id, u.username, u.avatar_at, u.created_at, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL ORDER BY u.id DESC LIMIT 4");
-  const log = db.all("SELECT l.action, l.target, l.link, l.created_at, u.id user_id, u.username FROM mod_log l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 5");
+  // The log names topics and forums that limited administrators may not know. /admin/log is closed to them as well.
+  const log = !c.access.isAdmin ? [] : db.all("SELECT l.action, l.target, l.link, l.created_at, u.id user_id, u.username FROM mod_log l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 5");
   return c.html(adminPage(c, "Overview", html`
     <ul class="kpis">${cards.map(([l, n, more, sign, way]) => html`<li class="panel"><p><span>${icon(sign)}${l}</span><b data-roll>${fmt(n)}</b><small>${more}</small></p>${trend(way)}</li>`)}</ul>
     <div class="duo"><section class="panel box todo"><h2>Waiting for you</h2>${todo.length ? html`<ul>${todo.map(([href, text, bad]) => html`<li${bad && raw(' class="bad"')}><a href="${href}">${bad && html`<b>${tr("Important")}:</b> `}${text}</a></li>`)}</ul>` : html`<p class="hint done">${icon("check")}<span>Nothing. Everything is taken care of.</span></p>`}</section>

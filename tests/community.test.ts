@@ -1,6 +1,7 @@
 import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createPublicKey, verify } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { request } from "node:http";
@@ -18,7 +19,7 @@ const { Access } = await import("../src/access.ts");
 const F = await import("../src/forum.ts");
 const C = await import("../src/community.ts");
 const P = await import("../src/push.ts");
-const { news } = await import("../src/live.ts");
+const { closeAll, connect, news, tellUser } = await import("../src/live.ts");
 const { queueDigests, queueWeekly } = await import("../src/mails.ts");
 const { exportUser, deleteUser } = await import("../src/privacy.ts");
 const { signups } = await import("../src/auth.ts");
@@ -453,4 +454,26 @@ test("A new group sees no more than members, and one of the team no more than mo
   for (const g of [1, 2, 3]) db.run("INSERT INTO permissions VALUES (?, ?, 0, 0, 0, 0)", forum, g);
   await admin.post("/admin/groups", { name: "New team", staff: "on" }); await admin.post("/admin/groups", { name: "New members" });
   for (const name of ["New team", "New members"]) assert.equal(db.value("SELECT p.view FROM permissions p JOIN groups g ON g.id = p.group_id WHERE g.name = ? AND p.node_id = ?", name, forum), 0, name);
+});
+
+test("Live connections: an old one that is still closing gets nothing more, and a broken one stops nothing", async () => {
+  // Like a response that waits behind another one: it is ended, but never says that it is closed
+  class Slow extends EventEmitter {
+    ended = false; said = "";
+    write(text: string) { if (this.ended) throw new Error("write after end"); this.said += text; return true; }
+    end() { this.ended = true; }
+    destroy() { this.ended = true; }
+  }
+  const all = Array.from({ length: 10 }, () => new Slow()), who = -1, tick = () => new Promise((ok) => setTimeout(ok, 20));
+  for (const r of all) connect(r as any, who, 0);
+  assert.deepEqual(all.map((r) => r.ended), [true, true, ...Array(8).fill(false)], "eight at a time, the oldest ones go");
+  tellUser(who, false); await tick();
+  assert.deepEqual(all.map((r) => r.said.includes("event: status")), [false, false, ...Array(8).fill(true)]);
+  // Told, and replaced before the news went out
+  tellUser(who, false); const last = new Slow(); connect(last as any, who, 0); await tick();
+  assert.ok(all[2].ended);
+  assert.doesNotThrow(() => all[3].emit("error", new Error("gone")));
+  tellUser(who, false); await tick();
+  assert.ok(all[3].ended); assert.match(last.said, /event: status/);
+  closeAll(); assert.ok(last.ended && all.every((r) => r.ended));
 });
