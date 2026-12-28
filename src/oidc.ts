@@ -4,9 +4,10 @@ import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { isBanned } from "./auth.ts";
 import { send } from "./fetch.ts";
+import { API_RESOURCE, APP_SCOPES, SCOPES as KEY_SCOPES } from "./keys.ts";
 import { absolute } from "./seo.ts";
 import { saveSettings, settings } from "./settings.ts";
-import { HOUR, MIN, newToken, sha256, url } from "./util.ts";
+import { DAY, HOUR, MIN, newToken, sha256, url } from "./util.ts";
 
 const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64url");
 const s256 = (s: string) => createHash("sha256").update(s).digest("base64url");
@@ -90,6 +91,12 @@ export function connect(userId: number, v: Visitor): string {
 /* ---------- Logging in elsewhere with an account of this forum ---------- */
 
 export const SCOPES: Record<string, string> = { openid: "Know that it's you", profile: "See your name and picture", email: "See your email address", groups: "See which groups you belong to" };
+/** What programs can ask for beyond that. "offline_access" is the usual name for staying connected, which every program with access to the API does. */
+export const APP: Record<string, string> = Object.fromEntries(APP_SCOPES.map((s) => [s, KEY_SCOPES[s]]));
+export const OFFLINE = "offline_access";
+export const RESOURCES = [API_RESOURCE];
+/** A connection ends after this many days without use. */
+export const UNUSED_DAYS = 60;
 function key() {
   if (!settings().oidcKey) saveSettings({ oidcKey: JSON.stringify(generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" })) });
   const jwk = JSON.parse(settings().oidcKey);
@@ -102,7 +109,7 @@ export function signToken(claims: Row): string {
 }
 export const description = () => ({
   issuer: config.siteUrl, authorization_endpoint: absolute("/oauth/authorize"), token_endpoint: absolute("/oauth/token"), userinfo_endpoint: absolute("/oauth/userinfo"), jwks_uri: absolute("/oauth/keys"),
-  scopes_supported: Object.keys(SCOPES), response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"],
+  scopes_supported: [...Object.keys(SCOPES), ...APP_SCOPES, OFFLINE], response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code", "refresh_token"], authorization_response_iss_parameter_supported: true, subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"],
   token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"], code_challenge_methods_supported: ["S256"],
   claims_supported: ["sub", "name", "preferred_username", "picture", "profile", "email", "email_verified", "groups"],
 });
@@ -116,10 +123,15 @@ export const goodRedirect = (s: string) => {
   const u = new URL(s);
   return u.protocol === "https:" || (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname));
 };
-export function addClient(name: string, redirects: string[], secret: boolean): { id: string; secret: string } {
+export function addClient(name: string, redirects: string[], secret: boolean, api = false): { id: string; secret: string } {
   const id = newToken().slice(0, 20), s = secret ? newToken() : "";
-  db.run("INSERT INTO clients VALUES (?, ?, ?, ?, ?)", id, name, s ? sha256(s) : null, redirects.join("\n"), Date.now());
+  db.run("INSERT INTO clients (id, name, secret_hash, redirects, created_at, api) VALUES (?, ?, ?, ?, ?, ?)", id, name, s ? sha256(s) : null, redirects.join("\n"), Date.now(), api ? 1 : 0);
   return { id, secret: s };
+}
+/** Whether it may ask members to use the API in their name. Turning that off ends all connections. */
+export function setApi(id: string, on: boolean) {
+  db.run("UPDATE clients SET api = ? WHERE id = ?", on ? 1 : 0, id);
+  if (!on) { db.run("DELETE FROM client_refresh WHERE client_id = ?", id); db.run("DELETE FROM client_tokens WHERE client_id = ? AND resource <> ''", id); }
 }
 export const claimsOf = (u: Row, scope: string[]): Row => ({
   sub: String(u.id),
@@ -128,33 +140,64 @@ export const claimsOf = (u: Row, scope: string[]): Row => ({
   ...(scope.includes("groups") ? { groups: db.all("SELECT g.name FROM groups g WHERE g.id = ?1 OR g.id IN (SELECT group_id FROM user_groups WHERE user_id = ?2) ORDER BY g.name", u.group_id, u.id).map((g) => g.name) } : {}),
 });
 export const grantOf = (userId: number, clientId: string): string[] => (db.value("SELECT scope FROM client_grants WHERE user_id = ? AND client_id = ?", userId, clientId) ?? "").split(" ").filter(Boolean);
-export const grantsOf = (userId: number) => db.all("SELECT c.id, c.name, g.scope, g.created_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY c.name", userId);
+export const grantsOf = (userId: number) => db.all("SELECT c.id, c.name, g.scope, g.created_at, g.used_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY c.name", userId);
 export function grant(userId: number, clientId: string, scope: string[]) {
-  db.run("INSERT INTO client_grants VALUES (?, ?, ?, ?) ON CONFLICT (user_id, client_id) DO UPDATE SET scope = excluded.scope, created_at = excluded.created_at", userId, clientId, scope.join(" "), Date.now());
+  db.run("INSERT INTO client_grants (user_id, client_id, scope, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, client_id) DO UPDATE SET scope = excluded.scope, created_at = excluded.created_at", userId, clientId, scope.join(" "), Date.now());
 }
 export function revoke(userId: number, clientId: string) {
-  for (const t of ["client_grants", "client_codes", "client_tokens"]) db.run(`DELETE FROM ${t} WHERE user_id = ? AND client_id = ?`, userId, clientId);
+  for (const t of ["client_grants", "client_codes", "client_tokens", "client_refresh"]) db.run(`DELETE FROM ${t} WHERE user_id = ? AND client_id = ?`, userId, clientId);
 }
-export function createCode(u: Row, r: { client: string; redirect: string; scope: string[]; nonce: string; challenge: string }): string {
+export function createCode(u: Row, r: { client: string; redirect: string; scope: string[]; nonce: string; challenge: string; resource: string }): string {
   const code = newToken();
   db.run("DELETE FROM client_codes WHERE expires_at < ?", Date.now());
-  db.run("INSERT INTO client_codes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sha256(code), r.client, u.id, r.redirect, r.scope.join(" "), r.nonce, r.challenge, u.session_at ?? Date.now(), Date.now() + 2 * MIN);
+  db.run("INSERT INTO client_codes (code_hash, client_id, user_id, redirect, scope, nonce, challenge, auth_at, expires_at, resource) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", sha256(code), r.client, u.id, r.redirect, r.scope.join(" "), r.nonce, r.challenge, u.session_at ?? Date.now(), Date.now() + 2 * MIN, r.resource);
   return code;
 }
-/** Exchanges the code for tokens. Every code works once, whether or not the rest is right. */
-export function redeem(clientId: string, secret: string, form: { code: string; redirect: string; verifier: string }, now = Date.now()): Row {
+/** The program behind a request for tokens, if its secret is right. */
+function proven(clientId: string, secret: string): Row | undefined {
   const c = client(clientId);
-  if (!c || (c.secret_hash && !timingSafeEqual(Buffer.from(sha256(secret)), Buffer.from(c.secret_hash)))) return { error: "invalid_client" };
-  const found = db.get("SELECT * FROM client_codes WHERE code_hash = ? AND client_id = ?", sha256(form.code), clientId), k = found && db.run("DELETE FROM client_codes WHERE code_hash = ?", found.code_hash).changes ? found : undefined;
-  const u = k && db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", k.user_id);
-  if (!k || !u || isBanned(u) || k.expires_at < now || k.redirect !== form.redirect || (k.challenge ? s256(form.verifier) !== k.challenge : !c.secret_hash)) return { error: "invalid_grant" };
-  const token = newToken(), scope = k.scope.split(" "), seconds = Math.floor(now / 1000);
+  return c && (!c.secret_hash || timingSafeEqual(Buffer.from(sha256(secret)), Buffer.from(c.secret_hash))) ? c : undefined;
+}
+const active = (userId: number) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", userId); return u && !isBanned(u) ? u : undefined; };
+/** Tokens that only say who somebody is have no resource and can't be renewed. The others belong to a connection, the family. */
+function issue(c: Row, u: Row, scope: string, resource: string, family: string, now: number, renewable = scope): Row {
+  const token = (resource ? "dna_" : "") + newToken(), next = resource ? `dnr_${newToken()}` : "";
   db.run("DELETE FROM client_tokens WHERE expires_at < ?", now);
-  db.run("INSERT INTO client_tokens VALUES (?, ?, ?, ?, ?)", sha256(token), clientId, u.id, k.scope, now + HOUR);
-  return { access_token: token, token_type: "Bearer", expires_in: HOUR / 1000, scope: k.scope,
-    id_token: signToken({ iss: config.siteUrl, aud: clientId, iat: seconds, exp: seconds + HOUR / 1000, auth_time: Math.floor(k.auth_at / 1000), ...(k.nonce ? { nonce: k.nonce } : {}), ...claimsOf(u, scope) }) };
+  db.run("INSERT INTO client_tokens (token_hash, client_id, user_id, scope, expires_at, resource, family) VALUES (?, ?, ?, ?, ?, ?, ?)", sha256(token), c.id, u.id, scope, now + HOUR, resource, family);
+  if (next) {
+    db.run("DELETE FROM client_refresh WHERE expires_at < ?", now);
+    db.run("INSERT INTO client_refresh (token_hash, client_id, user_id, scope, resource, family, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)", sha256(next), c.id, u.id, renewable, resource, family, now + UNUSED_DAYS * DAY);
+  }
+  return { access_token: token, token_type: "Bearer", expires_in: HOUR / 1000, scope, ...(next ? { refresh_token: next } : {}) };
+}
+/** Exchanges the code for tokens. Every code works once, whether or not the rest is right. */
+export function redeem(clientId: string, secret: string, form: { code: string; redirect: string; verifier: string; resource?: string }, now = Date.now()): Row {
+  const c = proven(clientId, secret);
+  if (!c) return { error: "invalid_client" };
+  const found = db.get("SELECT * FROM client_codes WHERE code_hash = ? AND client_id = ?", sha256(form.code), clientId), k = found && db.run("DELETE FROM client_codes WHERE code_hash = ?", found.code_hash).changes ? found : undefined;
+  const u = k && active(k.user_id);
+  if (!k || !u || k.expires_at < now || k.redirect !== form.redirect || (k.challenge ? s256(form.verifier) !== k.challenge : !c.secret_hash) || (k.resource && !c.api)) return { error: "invalid_grant" };
+  if (k.resource && form.resource && form.resource !== k.resource) return { error: "invalid_target" };
+  const scope = k.scope.split(" "), seconds = Math.floor(now / 1000);
+  return { ...issue(c, u, k.scope, k.resource, k.resource ? newToken() : "", now), ...(scope.includes("openid") ? {
+    id_token: signToken({ iss: config.siteUrl, aud: clientId, iat: seconds, exp: seconds + HOUR / 1000, auth_time: Math.floor(k.auth_at / 1000), ...(k.nonce ? { nonce: k.nonce } : {}), ...claimsOf(u, scope) }) } : {}) };
+}
+/** Exchanges the token for renewing. Each works once: a second use means that somebody has a copy, and nobody knows who is the right one. */
+export function renew(clientId: string, secret: string, form: { token: string; scope?: string; resource?: string }, now = Date.now()): Row {
+  const c = proven(clientId, secret);
+  if (!c) return { error: "invalid_client" };
+  const t = db.get("SELECT * FROM client_refresh WHERE token_hash = ? AND client_id = ? AND expires_at > ?", sha256(form.token), clientId, now), u = t && active(t.user_id);
+  const copied = () => { for (const table of ["client_refresh", "client_tokens"]) db.run(`DELETE FROM ${table} WHERE family = ? AND client_id = ?`, t!.family, clientId); return { error: "invalid_grant" }; };
+  if (t?.used_at) return copied();
+  if (!t || !u || !c.api) return { error: "invalid_grant" };
+  if (form.resource && form.resource !== t.resource) return { error: "invalid_target" };
+  // Less than before is possible, more needs the member again
+  const had: string[] = t.scope.split(" "), wanted = (form.scope ?? "").split(/\s+/).filter(Boolean);
+  if (wanted.some((s) => !had.includes(s))) return { error: "invalid_scope" };
+  if (!db.run("UPDATE client_refresh SET used_at = ? WHERE token_hash = ? AND used_at IS NULL", now, t.token_hash).changes) return copied();
+  return issue(c, u, wanted.length ? had.filter((s) => wanted.includes(s)).join(" ") : t.scope, t.resource, t.family, now, t.scope);
 }
 export function userinfo(token: string): Row | undefined {
-  const t = db.get("SELECT * FROM client_tokens WHERE token_hash = ? AND expires_at > ?", sha256(token), Date.now()), u = t && db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", t.user_id);
-  return t && u && !isBanned(u) ? claimsOf(u, t.scope.split(" ")) : undefined;
+  const t = db.get("SELECT * FROM client_tokens WHERE token_hash = ? AND expires_at > ?", sha256(token), Date.now()), u = t && active(t.user_id), scope = t?.scope.split(" ") ?? [];
+  return u && scope.includes("openid") ? claimsOf(u, scope) : undefined;
 }

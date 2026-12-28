@@ -153,7 +153,7 @@ export async function setPassword(userId: number, password: string) {
   db.tx(() => {
     db.run("UPDATE users SET pass_hash = ?, no_password = 0 WHERE id = ?", hash, userId);
     // Whoever knew the old password could have made one
-    for (const t of ["api_keys", "client_codes", "client_tokens"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, userId);
+    for (const t of ["api_keys", "client_codes", "client_tokens", "client_refresh"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, userId);
     db.run("DELETE FROM password_resets WHERE user_id = ?", userId);
     db.run("DELETE FROM email_tokens WHERE user_id = ? AND email <> (SELECT email FROM users WHERE id = ?)", userId, userId);
     db.run("DELETE FROM login_challenges WHERE user_id = ?", userId);

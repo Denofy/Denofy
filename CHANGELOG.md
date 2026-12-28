@@ -62,6 +62,7 @@ The first public beta.
 - **Merge posts** by the same author, mark a reply as the **official answer**, and publish replies later
 - **Private messages** can be changed as long as own posts can, and deleted at any time. Everybody sees that a message was changed or deleted. What was reported stays as it was for the team until the report is closed. Messages from before the update can be deleted, but not changed
 - **Search in your own messages,** and **add people** to a conversation you started, up to ten. They see only what is written from then on, and everybody sees who was added
+- **Apps** can ask members for permission instead of a copied key: with OAuth 2, on a page of the forum. An administrator adds the app under **Admin → Logins** and allows access to the API there. That is off for sites you already have. Members decide about private messages separately, and disconnect apps under **Settings → Security**
 - **API:** `PATCH` and `DELETE /message/:id` for one's own messages, and messages now say `edited` and `deleted`
 - **Report** private messages and events. The team sees only the reported message. **Leave** a conversation
 - **Reactions** of your own, and **polls** in which votes can be changed, names are visible or results wait

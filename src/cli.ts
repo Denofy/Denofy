@@ -91,9 +91,9 @@ const commands: Record<string, Command> = {
     db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, u.id);
     note("Group changed", `${u.username}: ${g.name}`, `/member/${u.id}`); out(`${u.username} is now in the group ${g.name}.`);
   } },
-  "member:logout": { usage: "member:logout <name>", text: "Log a member out everywhere and delete their API keys", run([name]) {
+  "member:logout": { usage: "member:logout <name>", text: "Log a member out everywhere, delete their API keys and disconnect their apps", run([name]) {
     const u = member(name);
-    for (const t of ["sessions", "api_keys", "client_tokens"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, u.id);
+    for (const t of ["sessions", "api_keys", "client_codes", "client_tokens", "client_refresh"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, u.id);
     note("Logged out everywhere", u.username, `/member/${u.id}`); out(`${u.username} is logged out everywhere.`);
   } },
   "member:reset-2fa": { usage: "member:reset-2fa <name>", text: "Turn off two-factor login for somebody who lost their device", run([name]) {
