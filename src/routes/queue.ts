@@ -38,8 +38,8 @@ interface Again { error: string; v: { action?: string; warn?: boolean; type?: nu
 
 const waitingCard = (c: Ctx, w: Row, about: About, several = false, again?: Again) => html`<article class="panel form report" id="waits-${w.id}">${problem(again?.error)}<h3>${several && html`<input type="checkbox" name="post" value="${w.id}" form="chosen" aria-label="Choose ${w.title}"> `}<a href="/post/${w.id}">${w.title}</a></h3>
   <p class="hint">${userLink(w.user_id, w.username)}, ${when(w.created_at)}</p>${standing(c, about.get(w.user_id))}<div class="prose">${raw(w.html)}</div>${attachedTo(c, w.id)}${teamBox(c, `post:${w.id}`)}
-  <form method="post" action="/mod/posts">${showField(c)}<input type="hidden" name="post" value="${w.id}"><button class="btn" name="action" value="approve">Approve</button></form>
-  <details class="reject"${!!again && raw(" open")}><summary>Reject</summary><form method="post" action="/mod/posts">${showField(c)}<input type="hidden" name="post" value="${w.id}">${reasonFields(`post-${w.id}`, w.username, again?.v)}<button class="btn danger" name="action" value="reject">Reject</button></form></details></article>`;
+  <div class="verdict"><form method="post" action="/mod/posts">${showField(c)}<input type="hidden" name="post" value="${w.id}"><button class="btn" name="action" value="approve">Approve</button></form>
+  <details class="reject"${!!again && raw(" open")}><summary>Reject</summary><form method="post" action="/mod/posts">${showField(c)}<input type="hidden" name="post" value="${w.id}">${reasonFields(`post-${w.id}`, w.username, again?.v)}<button class="btn danger" name="action" value="reject">Reject</button></form></details></div></article>`;
 
 /** Rejecting something that is hidden or waits is part of approving. */
 const mayRemove = (c: Ctx, r: Row) => c.access.can("remove", r.forum_id) || !!r.hidden;
