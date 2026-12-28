@@ -44,6 +44,14 @@ export const render = (body: string) => renderMarkdown(body, lookupUser, { card:
   const f = files.byKey(key);
   return f && { name: f.name, size: files.size(f.size), image: files.isImage(f), video: files.isVideo(f), width: f.width, height: f.height };
 } });
+/** Pictures of a text that say nothing to people who can't see them. */
+const bare = (body: string): string[] => /\]\(/.test(body) ? renderMarkdown(body, () => undefined, { file: (key) => { const f = files.byKey(key); return f && { name: f.name, size: "", image: files.isImage(f), video: files.isVideo(f), width: null, height: null }; } }).bare : [];
+/** Where descriptions are required, every new picture needs one. Those that were in the text `before` may stay as they are. */
+export function checkPictures(body: string, before = ""): string {
+  if (settings().describePictures !== "1") return "";
+  const list = bare(body), old = list.length ? bare(before) : [];
+  return list.some((x) => !old.includes(x)) ? "A picture in your text has no description. Click it and say what it shows, for people who can't see it, or tick “Only decoration”. In the plain text, the description stands between the brackets: ![What it shows](…), or ![-](…) for decoration." : "";
+}
 /** Shows newly found link titles in a post that is already there. */
 export function renderAgain(postId: number) {
   const p = db.get("SELECT body FROM posts WHERE id = ?", postId);

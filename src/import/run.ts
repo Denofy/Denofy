@@ -158,7 +158,7 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
     const topic = topics.get(p.topic);
     if (!topic) continue;
     const owner = users.get(p.user) ?? former(), mine = uploads.get(p.id) ?? [], stored = new Map<Upload, Row | undefined>();
-    const markdown = (f: Upload) => { if (!stored.has(f)) stored.set(f, store(f, owner)); const s = stored.get(f); return s ? files.markdown(s) : f.name ? `(${f.name.replace(/[\[\]()\n]/g, "")})` : ""; };
+    const markdown = (f: Upload) => { if (!stored.has(f)) stored.set(f, store(f, owner)); const s = stored.get(f); return s ? files.markdown(s, s.name) : f.name ? `(${f.name.replace(/[\[\]()\n]/g, "")})` : ""; };
     let body: string;
     try {
       body = p.text({ post: (x) => posts.get(Number(x)), topicPost: (t, n) => numbers.get(`${t}:${n}`), file: (x, name) => { const f = mine.find((f) => f.id === x && (!name || f.name === name)) ?? mine.find((f) => !!name && f.name === name) ?? mine.find((f) => f.id === x); return f ? markdown(f) : ""; } });

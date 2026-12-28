@@ -117,7 +117,7 @@ function read(f: Form): K.EventInput {
 /** Also what the rules of the forum say about texts. A topic only counts if the member can see it. */
 function wrong(c: Ctx, x: K.EventInput, old?: Row): string {
   if (x.topicId && x.topicId !== old?.topic_id) { const t = db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL AND pending = 0", x.topicId); if (!t || !c.access.sees(t)) return "This topic doesn't exist."; }
-  return K.check(x) || (x.body.length > 10_000 ? "The text is too long." : !c.access.team("fast") && checkText(`${x.title}\n${x.place}\n${x.body}`) ? REFUSED : "");
+  return K.check(x) || (x.body.length > 10_000 ? "The text is too long." : F.checkPictures(x.body, old?.body) || (!c.access.team("fast") && checkText(`${x.title}\n${x.place}\n${x.body}`) ? REFUSED : ""));
 }
 function needAdd(c: Ctx): Row {
   const u = c.needConfirmed();

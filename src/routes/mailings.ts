@@ -60,7 +60,7 @@ function read(f: Form): Draft {
   return { way: f.str("way") === "email" ? "email" : "message", kind: f.str("kind"), title: f.str("title", 400), body: f.text("body"),
     filter: { groups: f.ints("group").slice(0, 100), seenIn: n("seenIn"), notSeen: n("notSeen"), joinedIn: n("joinedIn"), memberFor: n("memberFor"), minPosts: n("minPosts"), maxPosts: f.str("maxPosts") === "" ? null : n("maxPosts") } };
 }
-const wrong = (v: Draft) => !["news", "notice"].includes(v.kind) ? "Choose whether these are news or an important notice." : v.way === "email" && !mailEnabled ? "Email is not set up." : F.checkTitle(v.title) || F.checkBody(v.body);
+const wrong = (v: Draft) => !["news", "notice"].includes(v.kind) ? "Choose whether these are news or an important notice." : v.way === "email" && !mailEnabled ? "Email is not set up." : F.checkTitle(v.title) || F.checkBody(v.body) || F.checkPictures(v.body);
 
 get("/admin/mailings/new", (c) => { c.needAdmin(); return c.html(writePage(c, { way: "message", kind: "", title: "", body: "", filter: L.NOBODY_LEFT_OUT })); });
 post("/admin/mailings/new", async (c) => {

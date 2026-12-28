@@ -8,6 +8,7 @@ import * as X from "./attached.ts";
 import * as F from "./forum.ts";
 import { HttpError } from "./http.ts";
 import { refusal } from "./hooks.ts";
+import { describes } from "./markdown.ts";
 import { answersProblem, type Question } from "./questions.ts";
 import { checkText, REFUSED } from "./rules.ts";
 import { settings } from "./settings.ts";
@@ -67,13 +68,18 @@ export const duration = (min: number) => min < 60 ? plural(min, "minute", "minut
 
 export { questionsOf, withAnswers } from "./questions.ts";
 
-/** What is wrong with pictures, files or a version. `before` are the files that were there already. */
-export function attachedProblem(a: Access, forumId: number, kind: string, x: X.Attached, before: string[] = []): string {
+/** Where descriptions are required, every picture of an album needs a caption, or the note that it is only decoration. */
+function undescribed(items: X.Item[], bare: string[]): string {
+  const i = settings().describePictures === "1" && items.find((i) => !describes(i.note) && !bare.includes(i.key));
+  return i ? tr`“${files.byKey(i.key)!.name}” has no description. Say what the picture shows, for people who can't see it, or tick “Only decoration”.` : "";
+}
+/** What is wrong with pictures, files or a version. `before` are the files that were there already, `bare` those that may stay without a description. */
+export function attachedProblem(a: Access, forumId: number, kind: string, x: X.Attached, before: string[] = [], bare: string[] = []): string {
   const items = x.items ?? [], list = items.map((i) => files.byKey(i.key)), fresh = items.filter((i) => !before.includes(i.key));
   if (list.some((f) => !f || f.big_id) || fresh.some((i) => files.byKey(i.key)!.user_id !== a.user?.id)) return "One of the files doesn't exist any more, or isn't yours. Add it again.";
   if (fresh.length && !a.fine("attach", forumId)) return "You can't attach files here.";
   if (items.some((i) => i.note.length > X.MAX_NOTE)) return tr`A caption can have at most ${X.MAX_NOTE} characters.`;
-  if (kind !== "downloads") return !items.length && kind ? "An album needs at least one picture." : items.length > X.MAX_PICTURES ? tr`An album can have at most ${X.MAX_PICTURES} pictures.` : kind && fresh.some((i) => !files.isImage(files.byKey(i.key)!)) ? "Only pictures fit into an album." : "";
+  if (kind !== "downloads") return !items.length && kind ? "An album needs at least one picture." : items.length > X.MAX_PICTURES ? tr`An album can have at most ${X.MAX_PICTURES} pictures.` : kind && fresh.some((i) => !files.isImage(files.byKey(i.key)!)) ? "Only pictures fit into an album." : kind ? undescribed(items, bare) : "";
   const v = x.version ?? { name: "", link: "" };
   if (!v.name) return "Enter the version, for example 1.0.";
   if (v.name.length > X.MAX_NAME) return tr`The version can have at most ${X.MAX_NAME} characters.`;
@@ -97,24 +103,24 @@ export interface NewTopic { forum?: number; title: string; body: string; labels:
 const textProblem = (kind: string | undefined, s: string) => kind === "gallery" && !s ? "" : F.checkBody(s);
 const kindOf = (a: Access, forumId = 0): string => a.nodes.get(forumId)?.kind ?? "";
 export const topicProblem = (a: Access, v: NewTopic, full: string, questions: Question[]): string =>
-  F.checkTitle(v.title) || longSummary(v.summary) || textProblem(kindOf(a, v.forum), v.body) || textProblem(kindOf(a, v.forum), full) || refused(a, allText(v, full)) || (v.poll ? (a.fine("poll", v.forum) ? F.checkPoll(v.poll) : NO_POLL) : "") || filesRefused(a, allText(v, full), v.forum) || tooMany(v.labels) || (needsFiles(kindOf(a, v.forum)) ? attachedProblem(a, v.forum!, kindOf(a, v.forum), v.attached ?? {}) : "")
+  F.checkTitle(v.title) || longSummary(v.summary) || textProblem(kindOf(a, v.forum), v.body) || textProblem(kindOf(a, v.forum), full) || F.checkPictures(full) || refused(a, allText(v, full)) || (v.poll ? (a.fine("poll", v.forum) ? F.checkPoll(v.poll) : NO_POLL) : "") || filesRefused(a, allText(v, full), v.forum) || tooMany(v.labels) || (needsFiles(kindOf(a, v.forum)) ? attachedProblem(a, v.forum!, kindOf(a, v.forum), v.attached ?? {}) : "")
   || answersProblem(questions, v.answers);
 export const allText = (v: NewTopic, full: string) => `${v.title} ${full} ${v.question} ${v.options.join(" ")} ${extraText(v.summary, v.values)} ${X.attachedText(v.attached ?? {})}`;
 
 export function replyProblem(a: Access, t: Row, body: string): string {
   const wait = slowFor(a, t);
-  return F.checkBody(body) || refused(a, body) || filesRefused(a, body, t.forum_id) || (wait ? tr`This topic is in slow mode. You can write again in ${duration(wait)}.` : "");
+  return F.checkBody(body) || F.checkPictures(body) || refused(a, body) || filesRefused(a, body, t.forum_id) || (wait ? tr`This topic is in slow mode. You can write again in ${duration(wait)}.` : "");
 }
 const sameVersion = (t: Row, name: string) => X.versionsOf(t.id).some((v) => v.name.toLowerCase() === name.toLowerCase()) ? "This version already exists. Give the new one another name." : "";
 /** For a new version of a download. */
-export const versionProblem = (a: Access, t: Row, notes: string, x: X.Attached): string => F.checkBody(notes) || attachedProblem(a, t.forum_id, "downloads", x)
+export const versionProblem = (a: Access, t: Row, notes: string, x: X.Attached): string => F.checkBody(notes) || F.checkPictures(notes) || attachedProblem(a, t.forum_id, "downloads", x)
   || sameVersion(t, x.version!.name)
   || refused(a, `${notes} ${X.attachedText(x)}`) || filesRefused(a, notes, t.forum_id);
 export function editProblem(a: Access, p: Row, t: Row, title: string | undefined, text: string, labels: number[], x: { summary?: string; values?: Values; attached?: X.Attached } = {}): string {
   const kind = kindOf(a, t.forum_id), first = p.id === t.first_post_id, old = X.attachedOf(p.id), now = x.attached;
   const more = `${extraText(x.summary, x.values)}\n${X.attachedText(now ?? old)}`, all = `${text} ${more}`, before = p.id === t.first_post_id ? `${p.body} ${storedText(t.id)} ${X.attachedText(old)}` : `${p.body} ${X.attachedText(old)}`;
   const added = F.outsideLinks(all).some((l) => !before.includes(l));
-  return (title !== undefined && F.checkTitle(title)) || longSummary(x.summary) || textProblem(first ? kind : "", text) || (now?.items ? attachedProblem(a, t.forum_id, now.version ? "downloads" : first && kind === "gallery" && (old.items!.length || now.items.length) ? kind : "", now, old.items!.map((i) => i.key)) : "") || (now?.version && now.version.name.toLowerCase() !== old.version?.name.toLowerCase() ? sameVersion(t, now.version.name) : "") || tooMany(labels) || refused(a, `${title ?? ""} ${all}`) || filesRefused(a, all, t.forum_id, before)
+  return (title !== undefined && F.checkTitle(title)) || longSummary(x.summary) || textProblem(first ? kind : "", text) || F.checkPictures(text, p.body) || (now?.items ? attachedProblem(a, t.forum_id, now.version ? "downloads" : first && kind === "gallery" && (old.items!.length || now.items.length) ? kind : "", now, old.items!.map((i) => i.key), old.items!.filter((i) => !describes(i.note)).map((i) => i.key)) : "") || (now?.version && now.version.name.toLowerCase() !== old.version?.name.toLowerCase() ? sameVersion(t, now.version.name) : "") || tooMany(labels) || refused(a, `${title ?? ""} ${all}`) || filesRefused(a, all, t.forum_id, before)
     || (!a.can("free", t.forum_id) && trustOf(a.user!) < REGULAR && checkText(all) === "hold" && checkText(before) !== "hold" ? "A moderator has to look at this text first. Write it as a new post instead." : "")
     || (added && F.linksHeld(a, t.forum_id, all) ? "New members can't add links to a post afterwards. Write a new post instead, a moderator will review it." : "");
 }

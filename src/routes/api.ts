@@ -148,7 +148,7 @@ call({ method: "GET", path: "/topics", about: "Topics, those with the latest rep
   } });
 call({ method: "GET", path: "/topics/:id", about: "One topic, without its posts", gives: "A topic", fn: (c) => topicJson(one(c, topicOr404(c, c.id).id), c.access) });
 const EXTRAS: Fields = { summary: ["string", "A few sentences about an article or blog entry, up to 300 characters"], fields: ["object", "For databases: names or numbers of the fields with their values. See the call for one forum"] };
-const SHELF: Fields = { files: ["array", "For albums and downloads: keys of uploaded files, in their order"], captions: ["array", "Texts below the pictures of an album, in the same order"], version: ["string", "For downloads: the version, for example 1.0"], link: ["string", "For downloads: where the files lie, if not here"] };
+const SHELF: Fields = { files: ["array", "For albums and downloads: keys of uploaded files, in their order"], captions: ["array", "What the pictures of an album show, in the same order. - marks one that is only decoration. The forum can require a text for every picture"], version: ["string", "For downloads: the version, for example 1.0"], link: ["string", "For downloads: where the files lie, if not here"] };
 /** Pictures of an album, or a version with its files. */
 function attachedFrom(f: Input, kind: string, before?: X.Attached): X.Attached | undefined {
   if (!needsFiles(kind)) return undefined;

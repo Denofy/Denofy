@@ -7,6 +7,8 @@ import { needsFiles } from "../areas.ts";
 import * as X from "../attached.ts";
 import * as files from "../files.ts";
 import * as F from "../forum.ts";
+import { settings } from "../settings.ts";
+import { DECORATION } from "../markdown.ts";
 import * as P from "../posting.ts";
 import { symbol } from "../icons.ts";
 import { pictureOf, plain, shorten } from "../seo.ts";
@@ -109,17 +111,17 @@ export function onlyBy(n: Row, by: number): Raw {
  * Without it, the latest files that aren't used anywhere can be ticked.
  */
 export function itemsField(c: Ctx, kind: string, items: X.Item[] = []): Raw {
-  const album = kind === "gallery", max = album ? X.MAX_PICTURES : X.MAX_FILES, all = items.map((i) => ({ i, f: files.byKey(i.key) })).filter((x) => x.f);
+  const album = kind === "gallery", must = settings().describePictures === "1", max = album ? X.MAX_PICTURES : X.MAX_FILES, all = items.map((i) => ({ i, f: files.byKey(i.key) })).filter((x) => x.f);
   const free = c.user ? db.all(`SELECT * FROM files f WHERE user_id = ? AND big_id IS NULL ${album ? "AND mime LIKE 'image/%' " : ""}AND NOT EXISTS (SELECT 1 FROM file_uses u WHERE u.file_id = f.id) ORDER BY id DESC LIMIT 40`, c.user.id).filter((f) => !items.some((i) => i.key === f.key)) : [];
   const small = (f: Row) => X.smallHref({ ...f, small: db.value("SELECT key || '.' || ext FROM files WHERE big_id = ?", f.id) });
-  const caption = (key: string, name: string, note = "") => album && html`<input name="note-${key}" value="${note}" maxlength="${X.MAX_NOTE}" placeholder="${tr("Caption (optional)")}" aria-label="${tr`Caption of ${name}`}">`;
+  const caption = (key: string, name: string, note = "") => album && html`<input name="note-${key}" value="${note === DECORATION ? "" : note}" maxlength="${X.MAX_NOTE}" placeholder="${must ? tr("What the picture shows") : tr("Caption (optional)")}" aria-label="${tr`Caption of ${name}`}"><label class="check"><input type="checkbox" name="plain-${key}"${note === DECORATION && raw(" checked")}> ${tr("Only decoration")}</label>`;
   const row = (key: string, name: string, src: string, note: string, place: number) => html`<li>${src ? html`<img src="${src}" alt="">` : html`<span class="kind">${/[^.]*$/.exec(name)![0].slice(0, 5)}</span>`}<div><b>${name}</b><input type="hidden" name="item" value="${key}">
     ${caption(key, name, note)}<label class="check"><input type="checkbox" name="drop" value="${key}"> Take out</label><noscript><label>${tr("Position")} <input type="number" name="at-${key}" value="${place}" min="1" max="${max}"></label></noscript></div></li>`;
   return html`<fieldset class="attach" data-attach="${album ? "pictures" : "files"}" data-max="${max}"><legend>${album ? tr("Pictures") : tr("Files")}</legend>
     <ul>${all.map(({ i, f }, n) => row(f!.key, f!.name, files.isImage(f!) ? small(f!) : "", i.note, n + 1))}</ul>
     ${c.noFiles || !c.access.fileMb ? html`<p class="hint">${tr("You can't attach files here.")}</p>` : html`<div class="drop" hidden><button type="button" class="btn quiet" data-add>${icon("plus")}${album ? tr("Add pictures") : tr("Add files")}</button><span>or drag them here</span></div><p class="hint" role="status" data-status></p>
     <noscript>${free.length > 0 && html`<p>Your latest files that aren't used anywhere:</p>${free.map((f) => html`<label class="check"><input type="checkbox" name="item" value="${f.key}"> ${f.name} <span class="hint">${files.size(f.size)}</span></label>${caption(f.key, f.name)}`)}`}<p><a href="/files">Upload files</a> first, then choose them here.</p></noscript>
-    <small>${tr`Up to ${c.access.fileMb} MB each.`} ${album ? tr("The first picture stands for the album. Place, time and camera are removed from photos.") : files.fileTypes().length ? tr`Allowed are images, ${files.fileTypes().join(", ")}.` : tr("Allowed are images.")}</small>`}</fieldset>`;
+    <small>${tr`Up to ${c.access.fileMb} MB each.`} ${album ? (must ? tr("Every picture needs a caption that also tells people who can't see it what it shows.") + " " : "") + tr("The first picture stands for the album. Place, time and camera are removed from photos.") : files.fileTypes().length ? tr`Allowed are images, ${files.fileTypes().join(", ")}.` : tr("Allowed are images.")}</small>`}</fieldset>`;
 }
 /** What albums and downloads ask for besides title and text. */
 export function attachedFields(c: Ctx, kind: string, x: X.Attached = {}): Raw {
@@ -132,7 +134,7 @@ export function readAttached(kind: string, f: Form): X.Attached | undefined {
   const out = new Set(f.all("drop")), keys = [...new Set(f.all("item"))].filter((k) => /^[\w-]{22}$/.test(k));
   // Without JavaScript the order comes as numbers. What was moved goes in front of what stood there, or behind it on the way down
   const place = (key: string, i: number) => { const at = f.int(`at-${key}`); return at > 0 ? at + Math.sign(at - i - 1) / 2 : i + 1; };
-  const items = keys.map((key, i) => ({ key, note: f.str(`note-${key}`, 400), at: place(key, i) })).filter((x) => !out.has(x.key)).sort((a, b) => a.at - b.at).map(({ key, note }) => ({ key, note }));
+  const items = keys.map((key, i) => ({ key, note: f.has(`plain-${key}`) ? DECORATION : f.str(`note-${key}`, 400), at: place(key, i) })).filter((x) => !out.has(x.key)).sort((a, b) => a.at - b.at).map(({ key, note }) => ({ key, note }));
   return kind === "downloads" ? { items, version: { name: f.str("version", 100), link: f.str("link", 600) } } : { items };
 }
 

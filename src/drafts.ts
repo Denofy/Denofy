@@ -66,7 +66,7 @@ export function publish(s: Row): number {
     return 0;
   }
   const x = extrasOf(s), kind: string = a.nodes.get(s.forum_id)?.kind ?? "";
-  if ((x.poll && !a.fine("poll", s.forum_id)) || filesRefused(a, s.body, s.forum_id) || (needsFiles(kind) && !!attachedProblem(a, s.forum_id, kind, x.attached ?? {}))) {
+  if ((x.poll && !a.fine("poll", s.forum_id)) || filesRefused(a, s.body, s.forum_id) || (needsFiles(kind) && !!attachedProblem(a, s.forum_id, kind, x.attached ?? {}, [], (x.attached?.items ?? []).map((i) => i.key)))) {
     db.run("UPDATE scheduled SET error = 'Polls or files are no longer allowed for you there. Open the topic and take them out.' WHERE id = ?", s.id);
     return 0;
   }

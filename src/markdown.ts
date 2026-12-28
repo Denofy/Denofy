@@ -17,9 +17,14 @@ export interface Lookups {
   /** Title of a topic in this forum. */
   own?: (url: string) => string;
 }
-export interface Rendered { html: string; mentions: number[]; files: string[]; links: string[] }
+/** `bare`: addresses of pictures without a description. Those within quotes don't count, others wrote them. */
+export interface Rendered { html: string; mentions: number[]; files: string[]; links: string[]; bare: string[] }
+/** Stands in place of the description of a picture that is only decoration: ![-](/file/…). Screen readers skip it. */
+export const DECORATION = "-";
+/** The name of a file, as cameras and older versions of this forum put it there, describes nothing. */
+export const describes = (s: string) => !!s.trim() && !/\.(?:jpe?g|png|webp|gif|heic|avif)$/i.test(s.trim());
 
-interface State { lookup: MentionLookup; mentions: Set<number>; x: Lookups; files: Set<string>; links: Set<string> }
+interface State { lookup: MentionLookup; mentions: Set<number>; x: Lookups; files: Set<string>; links: Set<string>; bare: Set<string>; quotes: number }
 const FILE = /^\/file\/([\w-]{22})\.[a-z0-9]{1,8}$/;
 
 const URL_PART = String.raw`(?:https?:\/\/|\/(?![\/\\]))[^\s()<>"]{0,1000}`;
@@ -43,6 +48,11 @@ function link(href: string, inner: string): string {
   return `<a href="${esc(href)}"${external ? ' rel="nofollow ugc noopener" target="_blank"' : ""}>${inner}</a>`;
 }
 
+/** Whether a picture is only decoration. Notes those that should have a description and don't. */
+function decoration(href: string, label: string, st: State): boolean {
+  if (!describes(label) && !st.quotes) st.bare.add(href);
+  return label.trim() === DECORATION;
+}
 /** An uploaded file: images and videos are shown, everything else becomes a link with name and size. */
 function fileLink(href: string, label: string, st: State): string {
   const key = FILE.exec(href)?.[1];
@@ -51,7 +61,8 @@ function fileLink(href: string, label: string, st: State): string {
   st.files.add(key);
   if (f.video) return `<video class="clip" src="${esc(href)}" title="${esc(label || f.name)}" controls playsinline preload="metadata"><a href="${esc(href)}">${esc(label || f.name)}</a></video>`;
   if (!f.image) return `<a class="file" href="${esc(href)}">${esc(label || f.name)} <small>${esc(f.size)}</small></a>`;
-  return `<a class="pic" href="${esc(href)}"><img src="${esc(href)}" alt="${esc(label)}"${f.width ? ` width="${f.width}" height="${f.height}"` : ""} loading="lazy"></a>`;
+  const plain = decoration(href, label, st), img = `<img src="${esc(href)}" alt="${plain ? "" : esc(label || f.name)}"${f.width ? ` width="${f.width}" height="${f.height}"` : ""} loading="lazy">`;
+  return plain ? img : `<a class="pic" href="${esc(href)}">${img}</a>`; // a link needs a name, and decoration has none
 }
 
 /** Videos are only linked. The script turns the link into a player after a click, so nobody is tracked before. */
@@ -86,7 +97,7 @@ function inline(src: string, st: State, depth = 0): string {
       const file = m[5].startsWith("/file/") ? fileLink(m[5], m[4], st) : "";
       if (file) out += file;
       else if (m[3] && m[5].startsWith("https://")) {
-        out += `<img src="${esc(m[5])}" alt="${esc(m[4])}" loading="lazy" referrerpolicy="no-referrer">`;
+        out += `<img src="${esc(m[5])}" alt="${decoration(m[5], m[4], st) ? "" : esc(m[4])}" loading="lazy" referrerpolicy="no-referrer">`;
       } else out += link(m[5], m[4] ? inlineNoLinks(m[4]) : esc(m[5]));
     } else if (m[6] !== undefined) out += `<strong>${inline(m[6], st, depth + 1)}</strong>`;
     else if (m[7] !== undefined) out += `<del>${inline(m[7], st, depth + 1)}</del>`;
@@ -154,7 +165,9 @@ function blocks(lines: string[], st: State, depth: number): string {
       const quote: string[] = [];
       for (; i < lines.length && /^ {0,3}>/.test(lines[i]); i++) quote.push(lines[i].replace(/^ {0,3}> ?/, ""));
       i--;
+      st.quotes++;
       out += `<blockquote>${blocks(quote, st, depth + 1)}</blockquote>\n`;
+      st.quotes--;
       continue;
     }
 
@@ -221,7 +234,7 @@ export const textOf = (html: string): string => html
   .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"' })[e] ?? "'");
 
 export function renderMarkdown(src: string, lookup: MentionLookup, x: Lookups = {}): Rendered {
-  const st: State = { lookup, mentions: new Set(), x, files: new Set(), links: new Set() };
+  const st: State = { lookup, mentions: new Set(), x, files: new Set(), links: new Set(), bare: new Set(), quotes: 0 };
   const out = blocks(src.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"), st, 0);
-  return { html: out, mentions: [...st.mentions], files: [...st.files], links: [...st.links] };
+  return { html: out, mentions: [...st.mentions], files: [...st.files], links: [...st.links], bare: [...st.bare] };
 }

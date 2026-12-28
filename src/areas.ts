@@ -71,7 +71,7 @@ export function readValues(fields: DataField[], get: (f: DataField) => string): 
 /** Everything besides title and text, for rules against spam and for the search. */
 export const extraText = (summary = "", values: Values = {}) => [summary, ...Object.values(values).filter((v) => v !== "1")].filter(Boolean).join("\n");
 /** With the captions of the pictures. */
-export const storedText = (topicId: number): string => extraText(db.value("SELECT summary FROM topics WHERE id = ?", topicId) ?? "", valuesOf([topicId]).get(topicId)) + db.all("SELECT a.note FROM attachments a JOIN topics t ON t.first_post_id = a.post_id WHERE t.id = ? AND a.note <> '' ORDER BY a.position", topicId).map((a) => `\n${a.note}`).join("");
+export const storedText = (topicId: number): string => extraText(db.value("SELECT summary FROM topics WHERE id = ?", topicId) ?? "", valuesOf([topicId]).get(topicId)) + db.all("SELECT a.note FROM attachments a JOIN topics t ON t.first_post_id = a.post_id WHERE t.id = ? AND a.note NOT IN ('', '-') ORDER BY a.position", topicId).map((a) => `\n${a.note}`).join("");
 
 export const MAX_SUMMARY = 300;
 /** Stores what is missing in `x` as it was. Inside a transaction of the caller. */

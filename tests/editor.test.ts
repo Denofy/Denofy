@@ -29,7 +29,7 @@ const SAMPLES = [
   "# One\n\n## Two\n\n#### Four", "- a\n- b\n    - c\n        - d\n- e", "1. a\n2. b", "4. four\n5. five", "- a\n  second line\n- b", "- a\n    1. b\n    2. c",
   "> quote\n>\n> - list\n>\n> > deeper", "> @Ben [wrote](/post/3):\n>\n> text", "```js\nconst a = '**x**';\n\n  indented\n```", "---", "text\n\n---\n\ntext",
   "::: spoiler My title\nhidden **text**\n\n::: spoiler\ninner\n:::\n:::", "| a | b |\n| --- | ---: |\n| **1** | x \\| y |\n| 2 | `c` |",
-  "![A cat](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "![x](https://pics.example/a_b.png) and [a link](https://a.example/x_y_z?a=1&b=2)", "https://a.example/x_y*z", "See https://a.example/a_b_c.",
+  "![A cat](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "![-](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "![](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "![x](https://pics.example/a_b.png) and [a link](https://a.example/x_y_z?a=1&b=2)", "https://a.example/x_y*z", "See https://a.example/a_b_c.",
   "@Ben_the_2nd hello @ab", "\\*not italic\\* \\# \\_x\\_", "\\# no heading", "\\- no list", "1\\. no list", "\\+ no list", "\\::: spoiler", "a | b\n\\| - | - |", "2 * 3 * 4 = 24", "snake_case_name", "a*b*c", "<script>alert(1)</script> & <b>",
   "C:\\path\\*", "a\\\\b", "(a) [b] [c](d)", "**[link](https://a.example)**", "*[link](/topic/3)* after", "Ünïcödé **fëtt** 🎉", "- [ ] task", "**a** **b**", "**~~*all*~~**",
 ];

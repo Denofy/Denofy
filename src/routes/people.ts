@@ -228,7 +228,7 @@ post("/messages/new", async (c) => {
   const f = await c.form();
   const v = { to: f.str("to", 400), title: f.str("title", 400), body: f.text("body") };
   const { ids, error: who } = recipients(c, v.to);
-  const error = who || (ids.length > Msg.MOST ? "Ten recipients at most." : F.checkTitle(v.title) || F.checkBody(v.body) || refused(c, `${v.title} ${v.body}`) || filesRefused(c.access, v.body));
+  const error = who || (ids.length > Msg.MOST ? "Ten recipients at most." : F.checkTitle(v.title) || F.checkBody(v.body) || F.checkPictures(v.body) || refused(c, `${v.title} ${v.body}`) || filesRefused(c.access, v.body));
   if (error) return c.html(newPage(c, v, error), 422);
   pmThrottle(c);
   dropDraft(u.id, "new-message");
@@ -304,7 +304,7 @@ function changeable(c: Ctx): Row {
 /** Changes a message by the rules for new ones. Returns an error message or an empty string. */
 function change(c: Ctx, m: Row, body: string): string {
   c.needConfirmed();
-  const error = messageProblem(c, { id: m.conversation_id }, body);
+  const error = messageProblem(c, { id: m.conversation_id }, body, m.body ?? "");
   if (error) return error;
   pmThrottle(c);
   Msg.changeMessage(m, body);
@@ -335,13 +335,13 @@ post("/messages/:id/leave", (c) => {
   F.leaveConversation(x.id, c.user!.id);
   return c.redirect("/messages", tr`You left “${x.title}”.`);
 });
-function messageProblem(c: Ctx, x: Row, body: string): string {
+function messageProblem(c: Ctx, x: Row, body: string, before = ""): string {
   const others = members(x.id).filter((m) => m.id !== c.user!.id);
   if (!others.length && db.get("SELECT 1 FROM conversation_left WHERE conversation_id = ?", x.id)) return "Everyone else has left this conversation.";
   // Whoever wrote here before wants an answer, whatever their settings say. A block still counts.
   const [other] = others, talks = () => !!db.get("SELECT 1 FROM messages WHERE conversation_id = ? AND user_id = ? LIMIT 1", x.id, other.id);
   const blocker = others.length === 1 && (F.blockedBy(other.id).has(c.user!.id) ? other.username : !talks() && refusing(c.access, [other.id]));
-  return blocker ? tr`${blocker} doesn't accept messages from you.` : F.checkBody(body) || refused(c, body) || filesRefused(c.access, body);
+  return blocker ? tr`${blocker} doesn't accept messages from you.` : F.checkBody(body) || F.checkPictures(body, before) || refused(c, body) || filesRefused(c.access, body);
 }
 /** The same for the API. Returns the number of the new message. */
 export function sendTo(c: Ctx, x: Row, body: string): number {
