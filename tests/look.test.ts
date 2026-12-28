@@ -200,3 +200,10 @@ test("Quotation marks at the start hang outside", () => {
   assert.match(render('> "Measure twice"').html, /<p class="hang">&quot;/); assert.doesNotMatch(render("“Not in a quote”").html, /hang/);
   assert.equal(String(hang("“Yes”")), ' class="hang"'); assert.equal(hang("No “quote”"), false);
 });
+
+test("A topic has one menu, and only the team finds the tools to moderate in it", async () => {
+  const id = F.createTopic(open, uid("Anna"), "One menu", "Text"), title = async (x: Browser) => /<div class="title">[\s\S]*?<div class="thread/.exec((await x.get(`/topic/${id}`)).text)![0];
+  const forTeam = await title(admin), forAnna = await title(b.Anna);
+  for (const html of [forTeam, forAnna]) { assert.equal(html.match(/<details class="menu">/g)?.length, 1); assert.match(html, new RegExp(`/topic/${id}/print`)); }
+  assert.match(forTeam, new RegExp(`action="/topic/${id}/moderate"`)); assert.doesNotMatch(forAnna, /\/moderate"/);
+});
