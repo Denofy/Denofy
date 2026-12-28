@@ -478,8 +478,9 @@ main.tight.wrap { max-width: 460px !important; padding-top: clamp(28px, 7vh, 72p
 
 /* One member: cover, picture, name and numbers in one piece, below it what is known beside the latest posts */
 .profile { position: relative; margin-bottom: 20px; }
-:is(.profile, .hover-card, .post > header) .cover { position: relative; margin: 0; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; -webkit-mask-image: var(--fade); mask-image: var(--fade); --fade: linear-gradient(#000 55%, #000d 68%, #0008 82%, #0003 93%, #0000); }
-:is(.profile, .hover-card, .post > header) .cover.none { height: 120px; aspect-ratio: auto; background: radial-gradient(70% 170% at 100% 0, color-mix(in srgb, var(--btn) 80%, #fff), transparent 65%), linear-gradient(120deg, var(--bar), color-mix(in srgb, var(--btn) 70%, #000)); }
+/* Not in one :is(): it would weigh as much as .post > header and win over the rules for the card and for phones below. */
+.profile .cover, .hover-card .cover, .post > header .cover { position: relative; margin: 0; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; -webkit-mask-image: var(--fade); mask-image: var(--fade); --fade: linear-gradient(#000 55%, #000d 68%, #0008 82%, #0003 93%, #0000); }
+.profile .cover.none, .hover-card .cover.none, .post > header .cover.none { height: 120px; aspect-ratio: auto; background: radial-gradient(70% 170% at 100% 0, color-mix(in srgb, var(--btn) 80%, #fff), transparent 65%), linear-gradient(120deg, var(--bar), color-mix(in srgb, var(--btn) 70%, #000)); }
 .hover-card .cover { width: calc(100% + 32px); max-width: none; margin: -16px -16px 0; } .hover-card .cover.none { height: 64px; }
 /* The colours of the cover, blurred. Faint enough that text stays readable on any picture. */
 .glow { position: absolute; inset: 0; overflow: hidden; border-radius: calc(var(--radius) - 1px); opacity: .16; pointer-events: none; -webkit-mask-image: linear-gradient(#000 60%, #0000); mask-image: linear-gradient(#000 60%, #0000); } .glow img { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); max-width: none; filter: blur(32px) saturate(1.4); }
