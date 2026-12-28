@@ -18,9 +18,11 @@ export const seesProfile = (a: Access, u: Row) => within(a, u.id, u.see_profile)
 export const seesOnline = (a: Access, u: Row) => within(a, u.id, u.see_online);
 /** Only for starting a conversation: whoever was written to can always answer. */
 export const mayWrite = (a: Access, u: Row) => !!a.user && within(a, u.id, u.may_write);
-/** The same as seesOnline for lists, with the member as `u`. */
-export const seesOnlineSql = (a: Access): string => a.team("private") ? "1 = 1" : !a.user ? "u.see_online = 'all'"
-  : `(u.see_online IN ('all', 'members') OR u.id = ${Number(a.user.id)} OR (u.see_online = 'follow' AND EXISTS (SELECT 1 FROM watches w WHERE w.user_id = u.id AND w.kind = 'member' AND w.ref = ${Number(a.user.id)} AND w.level = 1)))`;
+/** The same as within() for lists, with the member as `u`. */
+const withinSql = (a: Access, column: "see_profile" | "see_online"): string => a.team("private") ? "1 = 1" : !a.user ? `u.${column} = 'all'`
+  : `(u.${column} IN ('all', 'members') OR u.id = ${Number(a.user.id)} OR (u.${column} = 'follow' AND EXISTS (SELECT 1 FROM watches w WHERE w.user_id = u.id AND w.kind = 'member' AND w.ref = ${Number(a.user.id)} AND w.level = 1)))`;
+export const seesProfileSql = (a: Access) => withinSql(a, "see_profile");
+export const seesOnlineSql = (a: Access) => withinSql(a, "see_online");
 /** Once a minute: remembers when the most members were here at the same time. Only the number, not who. */
 export function countOnline(now = Date.now()) {
   const n: number = db.value("SELECT COUNT(*) FROM users WHERE last_seen_at > ? AND deleted_at IS NULL", now - 10 * 60_000);
