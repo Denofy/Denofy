@@ -114,7 +114,11 @@ export function allowReplies(s: Row, byId: number) {
 export function removePost(post: Row, topic: Row, byId: number, reason: string) {
   db.tx(() => {
     setPostDeleted(post, topic, byId, true);
-    if (post.user_id === byId) return;
+    if (post.user_id === byId) {
+      // Nothing is left to decide, but the team can still see what happened
+      if (closeReports("post_id = ?", post.id, byId).changes) logAction(byId, "Reported post deleted by its author", topic.title, `/post/${post.id}`, topic.forum_id);
+      return;
+    }
     decide({ userId: post.user_id, byId, kind: "post", reason, postId: post.id });
     closeReports("post_id = ?", post.id, byId);
     logAction(byId, "Post deleted", `${topic.title}: ${reason}`, `/post/${post.id}`, topic.forum_id);
@@ -213,20 +217,26 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
 
 /* ---------- What is waiting ---------- */
 
-const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("approve"))}`;
+/** What was removed meanwhile needs no decision. Nobody but an administrator handles a report about themselves, or sees who sent it. */
+const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("approve"))} AND (p.deleted_at IS NULL OR p.pending = 2) AND (t.deleted_at IS NULL OR t.pending = 2)${a.isAdmin ? "" : ` AND p.user_id <> ${Number(a.user!.id)}`}`;
+/** Whether this member may bring back a post that was hidden after reports. */
+export const mayKeep = (a: Access, authorId: number) => a.isAdmin || a.user!.id !== authorId;
 /** From the few that wait to their posts: the other way round, MySQL would go through all posts. */
 const WAITING = "(SELECT id FROM posts WHERE pending = 1 UNION SELECT first_post_id FROM topics WHERE pending = 1) x JOIN posts p ON p.id = x.id JOIN topics t ON t.id = p.topic_id";
 const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("approve"))}
   AND ((p.pending = 1 AND t.deleted_at IS NULL) OR (t.pending = 1 AND p.id = t.first_post_id))`;
-export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ? AND ${reportWhere(a)}`, id);
+const REPORTS = "reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id";
+export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FROM ${REPORTS} WHERE r.id = ? AND ${reportWhere(a)}`, id);
+/** The first open report about a post, which stands for all of them. */
+export const reportAbout = (a: Access, postId: number): number | undefined => db.value(`SELECT MIN(r.id) FROM ${REPORTS} WHERE r.post_id = ? AND ${reportWhere(a)}`, postId) ?? undefined;
 export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM ${WAITING} WHERE p.id = ? AND ${waitingWhere(a)}`, id);
 export const openReports = (a: Access) => db.all(
-  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id
+  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM ${REPORTS}
    JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)} ORDER BY r.id LIMIT 100`);
 export const waitingPosts = (a: Access) => db.all(
   `SELECT p.id, p.html, p.created_at, p.user_id, u.username, t.id topic_id, t.title, t.pending topic_pending FROM ${WAITING} JOIN users u ON u.id = p.user_id
    WHERE ${waitingWhere(a)} ORDER BY p.id LIMIT 50`);
 export const openCases = (a: Access): number =>
-  db.value(`SELECT COUNT(DISTINCT r.post_id) FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE ${reportWhere(a)}`) +
+  db.value(`SELECT COUNT(DISTINCT r.post_id) FROM ${REPORTS} WHERE ${reportWhere(a)}`) +
   db.value(`SELECT COUNT(*) FROM ${WAITING} WHERE ${waitingWhere(a)}`) +
   db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`) + waitingCount(a) + openCount(a);

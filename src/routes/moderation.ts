@@ -50,7 +50,9 @@ post("/member/:id/warn", async (c) => {
   const v = { type: type?.id ?? 0, reason, points: f.has("points") ? within(f.int("points"), 0, 100) : type?.points, days: f.has("days") ? within(f.int("days"), 0, 3650) : type?.days };
   if (!type || !reason) return c.html(warnPage(c, u, p, "Choose what happened and give a reason.", v), 422);
   const banned = M.warn(u, c.user!.id, { title: type.title, points: v.points, days: v.days }, reason, p?.id ?? null);
-  return c.redirect(home(u), banned ? tr`${u.username} was warned and is now banned, following the rules for points.` : tr`${u.username} was warned.`);
+  const said = banned ? tr`${u.username} was warned and is now banned, following the rules for points.` : tr`${u.username} was warned.`, report = p && M.reportAbout(c.access, p.id);
+  // A warning doesn't say what happens to the post
+  return report ? c.redirect(`/mod#report-${report}`, `${said} ${tr("The report about the post still waits for your decision.")}`) : c.redirect(home(u), said);
 });
 post("/member/:id/ban", async (c) => {
   const u = target(c, "ban");

@@ -284,6 +284,7 @@ post("/mod/report/:id", async (c) => {
   const r = db.get("SELECT r.*, t.title, t.forum_id, p.topic_id FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ?", c.id);
   if (!r || !c.access.can("approve", r.forum_id)) throw notFound("This report doesn't exist.");
   if (r.handled_at) return c.redirect("/mod", "Someone else was faster. This report is already closed.");
+  if (!M.mayHandleReport(c.access, r.id)) throw notFound("This report doesn't exist.");
   M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", r.post_id)!, db.get("SELECT * FROM topics WHERE id = ?", r.topic_id)!, u.id, (await c.form()).str("note", 300));
   return c.redirect("/mod", tr`Report closed. ${db.value("SELECT username FROM users WHERE id = ?", r.user_id)} will be told.`);
 });

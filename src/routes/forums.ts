@@ -557,6 +557,7 @@ post("/topic/:id/follow", async (c) => {
   F.follow(u.id, t.id, on);
   return c.redirect(url("topic", t.id, t.title), on ? "You're following this topic and will hear about new replies." : "You're no longer following this topic.");
 });
+const OWN_REPORT = "Somebody else in the team has to decide about reports of your own posts.";
 post("/topic/:id/moderate", async (c) => {
   const u = c.need();
   const t = topicOr404(c, c.id);
@@ -577,7 +578,7 @@ post("/topic/:id/moderate", async (c) => {
       M.removeTopic(t, u.id, reason);
     }],
     slow: ["slow mode changed", () => db.run("UPDATE topics SET slow_minutes = ? WHERE id = ?", SLOW.find(([n]) => n === f.int("slow"))?.[0] ?? 0, t.id)],
-    restore: ["restored", () => { if (t.pending === 2) return M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!, t, u.id); F.setTopicDeleted(t, false); M.restored("topic", t.id); }],
+    restore: ["restored", () => { if (t.pending === 2 && !M.mayKeep(c.access, t.user_id)) throw forbidden(OWN_REPORT); if (t.pending === 2) return M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!, t, u.id); F.setTopicDeleted(t, false); M.restored("topic", t.id); }],
     move: ["moved", () => {
       if (!c.access.can("move", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
       if (F.reveals(t, { forum_id: f.int("forum") }) && !f.has("reveal")) throw new HttpError(422, F.REVEALS);
@@ -675,7 +676,10 @@ async function setDeleted(c: Ctx, deleted: boolean) {
     const reason = (await c.form()).text("reason").slice(0, 1000);
     if (!reason && p.user_id !== u.id) throw new HttpError(422, "Give a reason. The author will read it.");
     M.removePost(p, t, u.id, reason);
-  } else if (p.pending === 2) M.keepPost(p, t, u.id);
+  } else if (p.pending === 2) {
+    if (!M.mayKeep(c.access, p.user_id)) throw forbidden(OWN_REPORT);
+    M.keepPost(p, t, u.id);
+  }
   else {
     F.setPostDeleted(p, t, u.id, false);
     M.restored("post", p.id);
