@@ -32,6 +32,7 @@ const SAMPLES = [
   "![A cat](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "![-](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "![](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "![x](https://pics.example/a_b.png) and [a link](https://a.example/x_y_z?a=1&b=2)", "https://a.example/x_y*z", "See https://a.example/a_b_c.",
   "@Ben_the_2nd hello @ab", "\\*not italic\\* \\# \\_x\\_", "\\# no heading", "\\- no list", "1\\. no list", "\\+ no list", "\\::: spoiler", "a | b\n\\| - | - |", "2 * 3 * 4 = 24", "snake_case_name", "a*b*c", "<script>alert(1)</script> & <b>",
   "C:\\path\\*", "a\\\\b", "(a) [b] [c](d)", "**[link](https://a.example)**", "*[link](/topic/3)* after", "Ünïcödé **fëtt** 🎉", "- [ ] task", "**a** **b**", "**~~*all*~~**",
+  "*a \\* b*", "*\\*grins\\**", "_a \\_ b_", "~~a \\~ b~~", "[Foo](https://en.wikipedia.org/wiki/Foo_(bar))", "![x](https://a.example/b_(c).png)", "See https://en.wikipedia.org/wiki/Foo_(bar), ok",
 ];
 
 test("Writing it back gives the same post", () => {
@@ -68,7 +69,7 @@ test("Bold signs that would become something else lose their looks, not their wo
 test("Thousands of random texts keep their words, and the two readers agree", () => {
   let seed = 7;
   const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
-  const BITS = ["**", "*", "_", "~~", "`", " ", " ", "\n", "\n\n", "a", "b c", "word", "- ", "    ", "1. ", "> ", "# ", "| ", " | ", "---", "```", "\\", "[x](/y)", "![p](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "https://a.example/_b", "@Ben", ":::", "::: spoiler t", "ü", "!", "(", "]", "\n- ", "\n  ", "\n| - | - |\n"];
+  const BITS = ["**", "*", "_", "~~", "`", " ", " ", "\n", "\n\n", "a", "b c", "word", "- ", "    ", "1. ", "> ", "# ", "| ", " | ", "---", "```", "\\", "[x](/y)", "![p](/file/AAAAAAAAAAAAAAAAAAAAAA.png)", "https://a.example/_b", "@Ben", ":::", "::: spoiler t", "ü", "!", "(", "]", "\n- ", "\n  ", "\n| - | - |\n", "\\*", "[z](/y_(z))"];
   let kept = 0;
   const N = 6000;
   for (let n = 0; n < N; n++) {

@@ -23,8 +23,18 @@ export interface Meta {
 }
 
 const ENTITY: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+/** Our own rendered HTML without spoilers, and without quotes if they should go, too. Each up to its own end: another one can be inside. */
+function without(markup: string, quotes: boolean): string {
+  let out = "", last = 0, open = 0;
+  for (const m of markup.matchAll(/<(\/?)(details|blockquote)\b[^>]*>/g)) {
+    if (m[2] === "blockquote" && !quotes) continue;
+    if (open) { if (!m[1]) open++; else if (!--open) last = m.index + m[0].length; }
+    else if (m[0] === "<blockquote>" || m[0] === '<details class="spoiler">') { out += markup.slice(last, m.index) + " "; open = 1; }
+  }
+  return open ? out : out + markup.slice(last);
+}
 /** Text of our own rendered HTML. Quotes from others are left out. */
-export const plain = (markup: string): string => markup.replace(/<blockquote>[\s\S]*?<\/blockquote>|<details class="spoiler">[\s\S]*?<\/details>/g, " ").replace(/<[^>]*>/g, " ")
+export const plain = (markup: string): string => without(markup, true).replace(/<[^>]*>/g, " ")
   .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ENTITY[e]).replace(/\s+/g, " ").trim();
 export function shorten(s: string, max = 160): string {
   if (s.length <= max) return s;
@@ -32,7 +42,7 @@ export function shorten(s: string, max = 160): string {
   return cut.slice(0, cut.lastIndexOf(" ") > max / 2 ? cut.lastIndexOf(" ") : max - 1).replace(/[\s,;:.–-]+$/, "").toWellFormed() + "…";
 }
 /** The first picture of a post that isn't inside a spoiler. */
-export const pictureOf = (markup: string): string | undefined => /<img src="([^"]+)"/.exec(markup.replace(/<details class="spoiler">[\s\S]*?<\/details>/g, ""))?.[1]?.replaceAll("&amp;", "&");
+export const pictureOf = (markup: string): string | undefined => /<img src="([^"]+)"/.exec(without(markup, false))?.[1]?.replaceAll("&amp;", "&");
 export const absolute = (path: string) => config.siteUrl + path;
 /** Data inside a script element: no sequence may end the element early. */
 const embed = (data: unknown) => raw(JSON.stringify(data).replace(/[<>&\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")));
