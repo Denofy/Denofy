@@ -68,6 +68,8 @@ const defaults = {
   termsSince: "0",
   rulesSince: "0",
   privacySince: "0",
+  /** Members may connect programs that nobody has added, see programs.ts. */
+  programs: "0",
   /** Let search engines list public topics. */
   indexing: "1",
   /** Ask programs that collect text for AI training to stay away, and refuse the known ones. */

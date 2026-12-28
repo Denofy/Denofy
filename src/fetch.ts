@@ -28,7 +28,7 @@ export const guarded = (allowed: (ip: string) => boolean): LookupFunction => (ho
 export interface Fetched { status: number; type: string; body: Buffer; url: string; etag: string; modified: string }
 export interface FetchRules { allowed?: (ip: string) => boolean; ports?: string[] }
 /** Any address, also from strangers: every step of a redirect is checked again, and size and time are limited. */
-export async function fetchFile(address: string, o: FetchRules & { max: number; time?: number; headers?: Record<string, string> }): Promise<Fetched> {
+export async function fetchFile(address: string, o: FetchRules & { max: number; time?: number; follow?: boolean; headers?: Record<string, string> }): Promise<Fetched> {
   const allowed = o.allowed ?? publicAddress, signal = AbortSignal.timeout(o.time ?? 10_000);
   for (let hops = 0, at = address; hops < 5; hops++) {
     const u = new URL(at), host = u.hostname.replace(/^\[|\]$/g, "");
@@ -38,7 +38,7 @@ export async function fetchFile(address: string, o: FetchRules & { max: number; 
         const { statusCode: status = 0, headers: h } = res, chunks: Buffer[] = [];
         const done = (body: Buffer, to?: string) => ok({ status, type: h["content-type"] ?? "", body, url: u.href, etag: h.etag ?? "", modified: h["last-modified"] ?? "", to });
         const stop = (e: Error) => { fail(e); req.destroy(); };
-        if ([301, 302, 303, 307, 308].includes(status) && h.location) { done(Buffer.alloc(0), h.location); req.destroy(); return; }
+        if ([301, 302, 303, 307, 308].includes(status) && h.location && o.follow !== false) { done(Buffer.alloc(0), h.location); req.destroy(); return; }
         if (Number(h["content-length"]) > o.max) return stop(new Error("The answer is too large"));
         if (h["content-encoding"] && h["content-encoding"] !== "identity") return stop(new Error("The answer is compressed in a way that wasn't asked for"));
         let size = 0;

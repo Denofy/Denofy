@@ -56,7 +56,7 @@ export function exportUser(u: Row) {
     messages_to_many: db.all("SELECT m.title, m.way, p.sent_at FROM mailing_people p JOIN mailings m ON m.id = p.mailing_id WHERE p.user_id = ? AND p.state = 1", u.id).map((m) => ({ title: m.title, way: m.way, sent_at: iso(m.sent_at) })),
     api_keys: dated(db.all("SELECT name, scopes, created_at FROM api_keys WHERE user_id = ? ORDER BY created_at", u.id)),
     logins_with_other_accounts: dated(db.all("SELECT s.name service, i.subject, i.created_at FROM identities i JOIN login_services s ON s.id = i.service_id WHERE i.user_id = ? ORDER BY i.created_at", u.id)),
-    sites_with_access: dated(db.all("SELECT c.name, g.scope, g.created_at, g.used_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY g.created_at", u.id)).map((s: Row) => ({ ...s, used_at: s.used_at ? iso(s.used_at) : null })),
+    sites_with_access: dated(db.all("SELECT c.name, c.url address, g.scope, g.created_at, g.used_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY g.created_at", u.id)).map((s: Row) => ({ ...s, used_at: s.used_at ? iso(s.used_at) : null })),
     devices: db.all("SELECT device, created_at, used_at, admin_at FROM sessions WHERE user_id = ? ORDER BY created_at", u.id).map((s) => ({ device: s.device, logged_in_at: iso(s.created_at), last_used_at: iso(s.used_at), ...(s.admin_at ? { administration_used_at: iso(s.admin_at) } : {}) })),
     failed_logins: dated(db.all("SELECT step, device, created_at FROM failed_logins WHERE user_id = ? ORDER BY id", u.id)),
     blocked_members: db.all("SELECT u.id, u.username name FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ?", u.id),

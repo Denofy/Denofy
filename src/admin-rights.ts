@@ -2,7 +2,7 @@
  * What limited administrators may hand out: never more than they have themselves.
  * Full administrators aren't held back by anything here, and limited ones can't touch them.
  */
-import { ADMIN, Access, FINE, GUEST, LABELS, MEMBER, MOD, NEVER, RIGHTS, TEAM, isFine, isMod, isPower, isRight, isTeam, type AnyRight, type Fine, type Mod, type Right, type Team } from "./access.ts";
+import { ADMIN, Access, FINE, GUEST, LABELS, MEMBER, MOD, NEVER, RIGHTS, TEAM, isFine, isGeneral, isMod, isPower, isRight, isTeam, type AnyRight, type Fine, type Mod, type Right, type Team } from "./access.ts";
 import { AREAS, isArea } from "./admin-menu.ts";
 import { db, type Row } from "./db.ts";
 import { forbidden } from "./http.ts";
@@ -68,7 +68,7 @@ export function takeOver(nodeId: number) {
   db.run("UPDATE nodes SET inherit = 1 WHERE id = ?", nodeId);
 }
 
-export const fineNames = (place: number): Fine[] => (Object.keys(FINE) as Fine[]).filter((x) => !place || x !== "message");
+export const fineNames = (place: number): Fine[] => (Object.keys(FINE) as Fine[]).filter((x) => !place || !isGeneral(x));
 export const modNames = Object.keys(MOD) as Mod[], teamNames = Object.keys(TEAM) as Team[];
 /** What can be set in this place: what the team does with members only counts everywhere. */
 export const namesFor = (place: number): AnyRight[] => [...BASE, ...fineNames(place), ...modNames, ...(place ? [] : teamNames)];
