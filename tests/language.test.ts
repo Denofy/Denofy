@@ -16,7 +16,7 @@ const I = await import("../src/i18n.ts");
 const { html } = await import("../src/html.ts");
 const { allTexts, review } = await import("../src/texts.ts");
 const { signups } = await import("../src/auth.ts");
-const { queueDigests } = await import("../src/mails.ts");
+const { confirmEmail, queueDigests, sampleLetter, sendRecoveryUsed } = await import("../src/mails.ts");
 const { ago, fmt, fullDate, plural } = await import("../src/util.ts");
 const { saveSettings } = await import("../src/settings.ts");
 
@@ -140,6 +140,25 @@ test("What others cause arrives in the reader's language", async () => {
   F.createReply(db.get("SELECT * FROM topics WHERE id = 1")!, uid("zzBen"), "@zzAnna zzHello");
   queueDigests(Date.now() + 3 * 60_000);
   assert.match(JSON.stringify(db.get("SELECT * FROM mail_queue WHERE user_id = ?", uid("zzAnna"))), /zzBen hat dich in zzTopic erwähnt.*Hallo zzAnna,/);
+});
+
+test("Emails are in the language of the member from the subject on", async () => {
+  const id = uid("zzAnna"), u = () => db.get("SELECT * FROM users WHERE id = ?", id)!, subject = () => db.value("SELECT subject FROM mail_queue WHERE user_id = ? ORDER BY id DESC LIMIT 1", id);
+  db.run("DELETE FROM mail_queue"); db.run("UPDATE notifications SET read_at = 1");
+  for (const t of ["zzOne", "zzTwo"]) F.createReply(db.get("SELECT * FROM topics WHERE id = ?", F.createTopic(2, uid("zzBen"), t, "zz"))!, uid("zzBen"), "@zzAnna zz");
+  queueDigests(Date.now() + 3 * 60_000); assert.equal(subject(), "2 neue Benachrichtigungen bei zzName");
+  assert.equal(I.inLanguage("de", () => sampleLetter(u(), "news").subject), "3 neue Benachrichtigungen bei zzName");
+  sendRecoveryUsed(u(), 5); assert.equal(subject(), "Ein Wiederherstellungscode wurde benutzt");
+  // Confirmed in a browser that speaks English
+  assert.equal(confirmEmail({ ...u(), new_email: "zznew@mail.example" }), ""); assert.match(subject(), /^Deine E-Mail-Adresse/); assert.match(db.value("SELECT body FROM mail_queue WHERE user_id = ? ORDER BY id DESC LIMIT 1", id), /^Hallo zzAnna/);
+});
+
+test("Scripts have their words from the page", async () => {
+  F.createReply(db.get("SELECT * FROM topics WHERE id = ?", F.createTopic(2, uid("zzBen"), "zzWobbly table", "zz"))!, uid("zzBen"), "zz");
+  const note = async (b: Browser) => JSON.parse((await b.get("/api/similar?q=zzWobbly+table")).text)[0].note;
+  assert.deepEqual([await note(anna), await note(ben)], ["1 Antwort", "1 reply"]);
+  db.run("UPDATE topics SET solution_id = last_post_id WHERE title = 'zzWobbly table'"); assert.deepEqual([await note(anna), await note(ben)], ["gelöst, 1 Antwort", "solved, 1 reply"]);
+  const words = (await guest.get("/words/de.js")).text; for (const t of ["Notifications, {0} unread", "Messages, {0} unread"]) assert.ok(words.includes(`"${t}":`), t);
 });
 
 test("Dates and numbers follow the language", () => {

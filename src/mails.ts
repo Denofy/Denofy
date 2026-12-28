@@ -29,11 +29,12 @@ const confirmLetter = (u: Row, token: string) => ({
     tr("The link is valid for 48 hours. If you didn't sign up or change your address, you can ignore this email.")),
 });
 const mailChoices = (stop: string) => tr`Choose which emails you get: ${link("/account/notifications")}\nTurn them all off: ${stop}`;
+const manyNews = (n: number) => { const news = plural(n, "new notification", "new notifications"); return tr`${news} on ${settings().name}`; };
 /** Two typical emails for the preview of the design. Their links lead nowhere. */
 export function sampleLetter(u: Row, kind: string): { subject: string; text: string } {
   if (kind !== "news") return confirmLetter(u, "example");
   const topic = tr("A topic as an example");
-  return { subject: `${plural(3, "new notification", "new notifications")} on ${settings().name}`, text: letter(u,
+  return { subject: manyNews(3), text: letter(u,
     ...["reply", "mention", "reaction"].map((k) => `${LINE[k]("Anna", topic)}\n${link("/post/0")}`), mailChoices(link("/unsubscribe/example"))) };
 }
 export const confirmation = (token: string) =>
@@ -46,10 +47,10 @@ export function confirmEmail(u: Row): string {
     db.run("DELETE FROM email_tokens WHERE user_id = ?", u.id);
     if (u.new_email !== u.email) {
       db.run("DELETE FROM password_resets WHERE user_id = ?", u.id); // reset links sent to the old address must stop working
-      if (u.email_verified_at) enqueue(u.id, {
+      if (u.email_verified_at) inLanguage(languageOf(u), () => enqueue(u.id, {
         to: u.email, subject: tr`Your email address for ${settings().name} was changed`,
         text: letter(u, tr("the email address of your account was changed. This address will no longer receive any mail from us."), tr("If this wasn't you, contact the administrators of the forum right away.")),
-      });
+      }));
     }
     return "";
   });
@@ -85,7 +86,7 @@ export const sendNewDevice = (u: Row, device: string) => inLanguage(languageOf(u
   tr`someone just logged in to your account from a device we haven't seen before${device ? ` (${device})` : ""}.`, tr("If this was you, there is nothing to do."), ...NOT_YOU()));
 export const sendTwoFactor = (u: Row, on: boolean) => inLanguage(languageOf(u), () => alert(u, on ? tr("Two-factor login turned on") : tr("Two-factor login turned off"),
   on ? tr("two-factor login was just turned on for your account.") : tr("two-factor login was just turned off for your account."), ...NOT_YOU()));
-export const sendRecoveryUsed = (u: Row, left: number) => inLanguage(languageOf(u), () => alert(u, "A recovery code was used",
+export const sendRecoveryUsed = (u: Row, left: number) => inLanguage(languageOf(u), () => alert(u, tr("A recovery code was used"),
   tr`a recovery code for your account was just used. ${plural(left, "code is", "codes are")} left.`, ...NOT_YOU()));
 export const sendNewCodes = (u: Row) => inLanguage(languageOf(u), () => alert(u, tr("New recovery codes"), tr("new recovery codes were created for your account. The old ones no longer work."), ...NOT_YOU()));
 export const sendNewLogin = (u: Row, what: string) => inLanguage(languageOf(u), () => alert(u, tr("New way to log in"), tr`you can now log in to your account with ${what}.`, ...NOT_YOU()));
@@ -174,7 +175,7 @@ export function queueDigests(now = Date.now()) {
     const unsubscribe = unsubscribeLink(u);
     enqueue(u.id, {
       to: u.email, unsubscribe,
-      subject: items.length === 1 ? items[0][0] : `${plural(items.length, "new notification", "new notifications")} on ${settings().name}`,
+      subject: items.length === 1 ? items[0][0] : manyNews(items.length),
       text: letter(u, ...items.slice(0, 20).map((i) => i.join("\n")), ...(items.length > 20 ? [tr`and ${items.length - 20} more: ${link("/notifications")}`] : []),
         mailChoices(unsubscribe)),
     });
