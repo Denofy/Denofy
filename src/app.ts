@@ -40,6 +40,7 @@ import "./routes/developers.ts";
 import "./routes/connect.ts";
 import "./routes/language.ts";
 import "./routes/texts.ts";
+import "./routes/services.ts";
 import "./routes/style.ts";
 import "./routes/widgets.ts";
 import "./routes/themes.ts";

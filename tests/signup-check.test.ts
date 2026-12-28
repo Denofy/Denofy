@@ -79,6 +79,18 @@ test("reCAPTCHA only on the page for signing up, and the secret stays here", asy
   assert.equal(await signUp("Emil", { "g-recaptcha-response": "good" }), 422, "If Google can't be reached, the question is left");
 });
 
+test("Turnstile by Cloudflare works the same way", async () => {
+  assert.equal((await admin.post("/admin", { ...SET, signupCheck: "turnstile", turnstileKey: "cf-key" })).status, 422);
+  await admin.post("/admin", { ...SET, signupCheck: "turnstile", turnstileKey: "cf-key", turnstileSecret: "the-secret" });
+  const page = await new Browser().get("/register");
+  assert.match(page.text, /data-check="turnstile" data-task="cf-key"/);
+  assert.match(String(page.headers["content-security-policy"]), /script-src 'self' https:\/\/challenges\.cloudflare\.com;.*frame-src 'self' https:\/\/challenges\.cloudflare\.com /);
+  Check.CLOUDFLARE.url = `http://127.0.0.1:${(google.address() as AddressInfo).port}/`;
+  assert.equal(await signUp("Finn", { "cf-turnstile-response": "bad" }), 422);
+  assert.equal(await signUp("Finn", { "cf-turnstile-response": "good" }), 303);
+  assert.match(starter("privacy", "en"), /Turnstile by Cloudflare/);
+});
+
 test("The page gives the calculation its task, and asks the question if no answer comes", async (t) => {
   const el = (x: object = {}) => ({ dataset: {} as Record<string, string>, hidden: true, setAttribute() {}, addEventListener() {}, append() {}, remove() {}, replaceChildren() {}, focus() {}, ...x });
   const sent: string[] = [], made: { onmessage?: (e: { data: string }) => void }[] = [], old = { document: (globalThis as any).document, Worker: (globalThis as any).Worker };

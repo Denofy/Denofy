@@ -1,11 +1,11 @@
-// At sign-up, instead of the question: a calculation beside the page, or the box by Google. If neither works, the question comes back.
+// At sign-up, instead of the question: a calculation beside the page, or the box by Google or Cloudflare. If neither works, the question comes back.
 export function start(form, box, tr) {
   const question = box.querySelector("[data-question]"), input = question.querySelector("input"), kind = box.dataset.check;
   const line = document.createElement("p"), proof = Object.assign(document.createElement("input"), { type: "hidden", name: "calc" });
   line.className = "hint"; line.setAttribute("role", "status");
   const ask = (yes) => { question.hidden = !yes; input.required = yes; input.disabled = !yes; };
   function giveUp() { ask(true); line.remove(); form.ready = undefined; }
-  function link() { const b = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: tr("Answer a question instead") }); b.addEventListener("click", () => { giveUp(); clearTimeout(late); worker?.terminate(); instead?.(); frame?.remove(); input.focus(); }); return b; }
+  function link() { const b = Object.assign(document.createElement("button"), { type: "button", className: "plain link", textContent: tr("Answer a question instead") }); b.addEventListener("click", () => { giveUp(); clearTimeout(late); worker?.terminate(); instead?.(); frame?.remove(); input.focus(); }); return b; }
   let frame, worker, late, instead;
 
   if (kind === "calc") {
@@ -28,10 +28,11 @@ export function start(form, box, tr) {
   }
   frame = document.createElement("div"); frame.className = "captcha";
   box.append(frame, line);
+  const cloudflare = kind === "turnstile";
   window.denofyCaptcha = () => {
-    try { const id = grecaptcha.render(frame, { sitekey: box.dataset.task, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" }); form.again = () => { if (question.hidden) grecaptcha.reset(id); }; ask(false); line.replaceChildren(link()); } catch { giveUp(); }
+    try { const api = cloudflare ? turnstile : grecaptcha, id = api.render(frame, { sitekey: box.dataset.task, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" }); form.again = () => { if (question.hidden) api.reset(id); }; ask(false); line.replaceChildren(link()); } catch { giveUp(); }
   };
-  const script = Object.assign(document.createElement("script"), { src: `https://www.google.com/recaptcha/api.js?onload=denofyCaptcha&render=explicit&hl=${document.documentElement.lang}`, async: true });
+  const script = Object.assign(document.createElement("script"), { src: cloudflare ? "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=denofyCaptcha&render=explicit" : `https://www.google.com/recaptcha/api.js?onload=denofyCaptcha&render=explicit&hl=${document.documentElement.lang}`, async: true });
   script.onerror = giveUp;
   document.head.append(script);
 }

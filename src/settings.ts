@@ -71,6 +71,21 @@ const defaults = {
   guestWriting: "1",
   /** Tell every browser once that the forum only uses necessary cookies. */
   cookieNotice: "1",
+  /** Statistics and ads by others, see services.ts: which are on, whether visitors are asked about those without cookies, and what each needs. */
+  services: "",
+  servicesAsk: "1",
+  gaId: "",
+  matomoUrl: "",
+  matomoSite: "",
+  plausibleUrl: "",
+  umamiUrl: "",
+  umamiSite: "",
+  cloudflareToken: "",
+  adsId: "",
+  adsLabel: "",
+  adsenseId: "",
+  adsenseSlot: "",
+  adsensePlace: "bottom",
   /** What new members hear about from the start, see notices.ts: kinds that are off, as here:… mail:… push:… */
   noticesOff: "push:decision",
   /** How many approved posts a member needs before new ones appear right away. 0 = off. */
@@ -85,10 +100,12 @@ const defaults = {
   signupQuestion: "",
   /** Time of the newest backup that was copied to another place, see backup.ts. */
   copiedAt: "0",
-  /** calc or recaptcha, see signup-check.ts. */
+  /** calc, recaptcha or turnstile, see signup-check.ts. */
   signupCheck: "",
   recaptchaKey: "",
   recaptchaSecret: "",
+  turnstileKey: "",
+  turnstileSecret: "",
   signupAnswer: "",
   /** Members who agreed to these pages before this time have to agree again. 0 = nobody. */
   termsSince: "0",

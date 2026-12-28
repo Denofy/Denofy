@@ -5,13 +5,13 @@ import { problem } from "./layout.ts";
 
 interface Card {
   sign: "key" | "mail" | "lock" | "invite" | "gear" | "shield"; action?: string; title: Raw; lead?: Raw; error?: string; /** Below the error, such as a link to the reason. */ more?: Raw | string | false;
-  /** The fields in the box, and what the password has to be. */ fields: Raw; rules?: Raw; /** Between the box and the button. */ rest?: unknown;
+  /** The fields in the box, and what the password has to be. */ fields?: Raw; rules?: Raw; /** Between the box and the button. */ rest?: unknown;
   button: Raw; /** What the button says when it worked. */ done: string; /** Words that are too easy to guess here. */ own?: string[]; /** Whoever does this every day doesn't wait for a long goodbye. */ quick?: boolean;
 }
 export const keyCard = (k: Card) => html`<form method="post"${k.action && html` action="${k.action}"`} class="panel form key-card" data-keycard="${k.sign}" data-done="${k.done}"${k.quick && raw(" data-quick")}${k.own && html` data-own="${k.own.join("\n")}"`}>
   <div class="key-top"><span class="key-sign" aria-hidden="true">${k.sign === "key" ? symbol("key") : icon(k.sign)}</span>${k.title}${k.lead}</div>
   <div class="key-note">${problem(k.error)}${k.more}</div>
-  <div class="key-box"><div class="key-fields">${k.fields}</div>${k.rules}</div>
+  ${k.fields && html`<div class="key-box"><div class="key-fields">${k.fields}</div>${k.rules}</div>`}
   ${k.rest}<button class="btn"><span class="face">${k.button}</span></button></form>`;
 
 /** The label lies in the empty field and moves up as soon as there is something in it. */

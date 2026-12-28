@@ -7,7 +7,7 @@ const TICK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path cla
 
 export function start(form, tr) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const button = form.querySelector(".btn"), { password: first, again } = form.elements, fields = [...form.querySelectorAll(".key-field input")];
+  const button = form.querySelector(".btn"), { again } = form.elements, first = form.elements.password ?? form.elements.current, fields = [...form.querySelectorAll(".key-field input")];
   const label = button.textContent, quick = "quick" in form.dataset, note = form.querySelector(".key-note");
   /** Words that are easy to guess here: the name of the forum, and what was entered above. */
   const own = () => [...(form.dataset.own ?? "").split("\n"), form.elements.username?.value.trim(), form.elements.email?.value.trim(), form.elements.email?.value.trim().split("@")[0]].filter(Boolean);
@@ -120,6 +120,8 @@ export function start(form, tr) {
       await pause(calm.matches ? 0 : 240);
       location.href = answer.to; return;
     }
+    const next = r.ok && !answer.querySelector("[data-keycard]") && answer.querySelector("main");
+    if (next) { document.querySelector("main").replaceWith(next); document.title = answer.title; next.querySelector(".btn")?.focus(); return; } // a page of its own, such as one that sends what was waiting
     form.ariaBusy = "false"; face(label); status.textContent = "";
     form.again?.(answer);
     const said = answer.querySelector(".key-note");

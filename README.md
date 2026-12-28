@@ -25,7 +25,7 @@ Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no fram
 
 - **It is all there.** Forums, articles, blogs, a gallery, downloads, small databases and your own pages use the same members, permissions, search and moderation. What you don't need never appears.
 - **It is easy to run.** Your whole forum is one database and a folder with uploads. It runs with PostgreSQL, MySQL or MariaDB, and the installer can set one up. No cache server, and only the two packages that talk to the databases. Backups are made and checked every day, and encrypted copies can go to another place.
-- **It respects people.** No trackers, no cookies except for the login and notices, nothing loaded from other servers by the forum itself. Members can take their data with them, or have it deleted.
+- **It respects people.** No trackers, no cookies except for the login and notices, nothing loaded from other servers by the forum itself. If you need analytics or ads, you turn them on yourself, and visitors are asked first. Members can take their data with them, or have it deleted.
 - **It is fair.** Whoever is moderated sees why, and can object. Even while banned.
 - **It works for everyone.** On a phone, with a keyboard, with a screen reader, and without JavaScript.
 
@@ -118,7 +118,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 - Cases the team shares and discusses where only it can read
 - A bin from which everything removed can come back, merging of posts, official answers
 - Trusted members can improve wiki posts, and their reports hide a post until a moderator decides
-- Against spam: a question or a small calculation at sign-up, reCAPTCHA if you want it, rules for words, links, names and address ranges, a spammer removed in one step
+- Against spam: a question or a small calculation at sign-up, reCAPTCHA or Cloudflare Turnstile if you want it, rules for words, links, names and address ranges, a spammer removed in one step
 </details>
 
 <details>

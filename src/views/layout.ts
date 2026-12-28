@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import * as Services from "../services.ts";
 import { mayView } from "../calendar.ts";
 import { SYMBOLS, TEAM_SIGNS, icon, isSymbol, site, symbol, teamSign } from "../icons.ts";
 import { asset, barColor, fileLink, layoutOf, postsOf, styleLink } from "../style.ts";
@@ -141,7 +143,7 @@ function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
     <nav aria-label="About this forum">
       ${forums.length > 0 && list(tr("Forums"), forums.map((n) => a(url("forum", n.id, n.title), n.title)), "only-wide")}
       ${list(tr("Community"), [a("/new", c.user ? tr("New") : tr("Latest")), a("/highlights", tr("Highlights")), a("/members", tr("Members")), a("/search", tr("Search")), !c.user && s.registration === "1" && a("/register", tr("Sign up")), ...own.map((l) => a(l.href, l.label))])}
-      ${list(tr("Help and legal"), [pages.has("terms") && a("/terms", tr("Terms of use")), pages.has("rules") && a("/rules", tr("Rules")), a("/contact", tr("Contact")), a("/report", tr("Report illegal content")), pages.has("privacy") && a("/privacy", tr("Privacy")), pages.has("imprint") && a("/imprint", tr("Imprint")), a("/developers", tr("For developers"))])}</nav></div>
+      ${list(tr("Help and legal"), [pages.has("terms") && a("/terms", tr("Terms of use")), pages.has("rules") && a("/rules", tr("Rules")), a("/contact", tr("Contact")), a("/report", tr("Report illegal content")), pages.has("privacy") && a("/privacy", tr("Privacy")), pages.has("imprint") && a("/imprint", tr("Imprint")), a("/developers", tr("For developers")), Services.askedFor(c).length > 0 && a("/cookies", tr("Cookie settings"))])}</nav></div>
     ${block("footer", c, {})}
     <div class="base"><span>© ${new Date().getFullYear()} ${s.name}</span><span>Powered by <a href="https://denofy.com" rel="noopener">Denofy</a>, free software under the MIT License</span>
     ${theme(themeOf(c)).scheme === "both" && html`<form method="post" action="/look" class="looks"><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}">${Object.entries(LOOKS).map(([k, label]) => html`<button name="look" value="${k}" aria-pressed="${String(lookNow(c) === k)}" title="${tr(label)}" aria-label="${tr("Appearance")}: ${tr(label)}">${icon(k === "auto" ? "device" : k === "light" ? "sun" : "moon")}</button>`)}</form>`}
@@ -156,6 +158,12 @@ const lookNow = (c: Ctx): string => c.user?.theme ?? (isLook(c.cookie("look")) ?
 export function layout(c: Ctx, p: Page): Raw {
   const s = settings();
   const u = c.user;
+  // Statistics and ads by others, if this visitor may have them here
+  const others = p.admin ? [] : Services.loaded(c, !!p.meta && !p.meta.hide), nonce = others.includes("adsense") ? randomBytes(16).toString("base64") : "", once = nonce && html` nonce="${nonce}"`, joined = others.length > 0 && c.cookie("joined") === "1";
+  if (others.length) { const before = c.policy ?? String; c.policy = (csp) => Services.policy(before(csp), others, nonce); }
+  if (joined) c.setCookie("joined", "", 0);
+  const ad = (place: string) => nonce && s.adsenseSlot && [place, "both"].includes(s.adsensePlace) && html`<aside class="ad-space" aria-label="Advertisement"><small>Advertisement</small><ins class="adsbygoogle" data-ad-client="${s.adsenseId}" data-ad-slot="${s.adsenseSlot}" data-ad-format="auto" data-full-width-responsive="true"></ins></aside>`;
+  const asked = p.admin ? [] : Services.askedFor(c);
   const skin = themeOf(c), t = theme(skin), at = p.admin ? "side" : layoutOf(t), trying = c.access.areas.has("looks") && !!c.cookie("try") && c.cookie("try") === skin;
   const n = u ? unreadNotices(c.access) : 0;
   const m = u ? unreadConversations(u.id) : 0;
@@ -191,7 +199,8 @@ export function layout(c: Ctx, p: Page): Raw {
   ${icon512 ? html`<link rel="icon" href="${icon512}" type="image/png">` : html`<link rel="icon" href="/static/icon.svg" type="image/svg+xml">`}<link rel="apple-touch-icon" href="${icon512 || "/static/icon-192.png"}">
   <link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="${s.name}"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin, trying)}">
   <link rel="stylesheet" href="${fileLink("style.css")}">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
-  ${wordsOf(language()) && html`<script src="/words/${language()}.js" defer></script>`}<script src="${fileLink("app.js")}" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
+  ${wordsOf(language()) && html`<script src="/words/${language()}.js"${once} defer></script>`}<script src="${fileLink("app.js")}"${once} defer></script>${scripts.map((x) => html`<script src="${x}"${once} defer></script>`)}
+  ${others.length > 0 && html`<script src="${fileLink("services.js")}"${once} defer data-services="${Services.forScript(others, joined)}"></script>`}${nonce && html`<meta name="referrer" content="strict-origin-when-cross-origin">`}${!p.admin && Services.active().includes("adsense") && html`<meta name="google-adsense-account" content="${s.adsenseId}">`}
 </head>
 <body data-layout="${at}" data-posts="${postsOf(t)}"${p.admin && raw(' data-area="admin"')}${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${u && settings().describePictures === "1" && raw(" data-describe")}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
@@ -231,10 +240,12 @@ export function layout(c: Ctx, p: Page): Raw {
     ${c.access.paused && c.path !== "/account/2fa" && html`<p class="note bad">Your team rights are on hold until you set up two-factor login. <a href="/account/security">Set it up now</a></p>`}
     ${!p.admin && current(c.access, c.cookie("closed"), c.path).map((a) => html`<section class="note announce${a.tone && ` ${a.tone}`}" id="announce-${a.id}" aria-label="Announcement"><div class="prose">${urgency(a.tone)}${raw(a.html)}</div><form method="post" action="/announcement/${a.id}/close" data-live="#announce-${a.id}" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="ico" title="${tr("Close")}" aria-label="${tr("Close")}">${icon("close")}</button></form></section>`)}
     ${c.flash && html`<p class="note ok" role="status" data-flash${c.done && raw('="done"')}>${c.flash}</p>`}
-    ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
+    ${block("page.top", c, {})}${ad("top")}${p.body}${ad("bottom")}${block("page.bottom", c, {})}
   </main></div>
   ${!p.admin && foot(c, s, pages)}
-  ${!p.admin && s.cookieNotice === "1" && !c.cookie("cookies") && html`<section class="cookies panel" id="cookies" aria-label="${tr("Cookies")}"><p><span>We only use cookies this forum needs, for example to keep you logged in.</span> <span class="rest">No tracking, no advertising.</span>${pages.has("privacy") && html` <a href="/privacy">${tr("Privacy")}</a>`}</p>
+  ${asked.length > 0 ? Services.open(c) && c.path !== "/cookies" && html`<section class="cookies panel ask" id="cookies" aria-label="${tr("Cookies")}"><p>${tr`May we use ${asked.map((id) => Services.nameOf(id)).join(", ")} for statistics or advertising? You can change your mind at any time.`} <a href="/cookies">${tr("Cookie settings")}</a>${pages.has("privacy") && html` · <a href="/privacy">${tr("Privacy")}</a>`}</p>
+    <form method="post" action="/cookies"><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn small" name="all" value="0">Only necessary ones</button><button class="btn small" name="all" value="1">Allow all</button></form></section>`
+  : !p.admin && s.cookieNotice === "1" && !c.cookie("cookies") && html`<section class="cookies panel" id="cookies" aria-label="${tr("Cookies")}"><p><span>We only use cookies this forum needs, for example to keep you logged in.</span>${!Services.active().length && html` <span class="rest">No tracking, no advertising.</span>`}${pages.has("privacy") && html` <a href="/privacy">${tr("Privacy")}</a>`}</p>
     <form method="post" action="/cookies" data-live="#cookies" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn small">Got it</button></form></section>`}
   <nav class="dock" aria-label="Quick menu">${quick.map((x) => link(x, true))}${u ? html`<a href="/new-topic" class="write">${icon("plus")}Write</a>
     <a href="/notifications"${c.path === "/notifications" && raw(' aria-current="page"')}><span class="ico">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></span>Alerts</a>` : third && link(third, true)}

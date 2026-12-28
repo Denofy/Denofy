@@ -4,6 +4,7 @@
  */
 import { db } from "./db.ts";
 import { checkNow } from "./signup-check.ts";
+import { active, SERVICES, type ServiceId } from "./services.ts";
 import { settings } from "./settings.ts";
 
 const TEXTS: Record<string, Record<string, string>> = {
@@ -85,12 +86,18 @@ We need this data to run the forum for you (Art. 6(1)(b) GDPR) and to keep it sa
 
 ## Cookies
 
-We only use cookies the forum needs: \`sid\` keeps you logged in, \`dev\` recognises your browser so that we can warn you about unknown logins, \`mfa\`, \`trip\` and \`visitor\` are used for some minutes while you log in, \`lang\`, \`look\`, \`folded\`, \`closed\` and \`cookies\` remember the language you chose, light or dark, the parts of the first page you folded up, the announcements you closed and that you have read the notice about cookies, \`text\` keeps a reply you wrote before signing up for a day, and \`flash\` shows short messages. There is no tracking and no advertising.
+We only use cookies the forum needs: \`sid\` keeps you logged in, \`dev\` recognises your browser so that we can warn you about unknown logins, \`mfa\`, \`trip\` and \`visitor\` are used for some minutes while you log in, \`lang\`, \`look\`, \`folded\`, \`closed\` and \`cookies\` remember the language you chose, light or dark, the parts of the first page you folded up, the announcements you closed and that you have read the notice about cookies, \`text\` keeps a reply you wrote before signing up for a day, and \`flash\` shows short messages. {{quiet|There is no tracking and no advertising.}}{{consent|With your consent, {{consent}} are added. They may set further cookies, for example \`_ga\`, \`_gcl_au\` or \`__gads\`. You can withdraw your consent at any time with “Cookie settings” at the bottom of every page.}}
 
 ## Who else gets data
 
 [[Hosting provider and email provider, with address. Is there a data processing agreement?]]
 
+{{counted}}For statistics about visits, your browser loads {{counted}}. That service gets your IP address, information about your browser and which public pages you open. [[Address of the provider, legal basis, how long the data is kept]]
+{{counted}}
+{{advertised}}For advertising, your browser loads {{advertised}} from Google. Google gets your IP address, information about your browser and which public pages you open. The ads are not personalised. [[Address of the provider, legal basis, how long the data is kept]]
+{{advertised}}
+{{turnstile}}On the page for signing up, your browser loads Turnstile by Cloudflare, which tells people from programs. For that, Cloudflare gets your IP address and information about your browser. If you don't want that, turn off JavaScript for this page and answer the question instead.
+{{turnstile}}
 {{captcha}}On the page for signing up, your browser loads reCAPTCHA by Google, which tells people from programs. For that, Google gets your IP address and information about your browser and what you do on that page. If you don't want that, turn off JavaScript for this page and answer the question instead.
 {{captcha}}
 {{spam}}When you sign up, we ask the database of stopforumspam.com whether your connection is known for spam. For that, your IP address and a hash of your email address are sent there.
@@ -203,12 +210,18 @@ Wir brauchen diese Daten, um dir das Forum bereitzustellen (Art. 6 Abs. 1 Buchst
 
 ## Cookies
 
-Wir verwenden nur Cookies, die das Forum braucht: \`sid\` hält dich angemeldet, \`dev\` erkennt deinen Browser wieder, damit wir dich vor unbekannten Anmeldungen warnen können, \`mfa\`, \`trip\` und \`visitor\` werden einige Minuten lang beim Anmelden gebraucht, \`lang\`, \`look\`, \`folded\`, \`closed\` und \`cookies\` merken sich deine Sprache, Hell oder Dunkel, eingeklappte Teile der Startseite, geschlossene Ankündigungen und dass du den Hinweis zu Cookies gelesen hast, \`text\` bewahrt einen Tag lang eine Antwort auf, die du vor der Registrierung geschrieben hast, und \`flash\` zeigt kurze Meldungen an. Es gibt kein Tracking und keine Werbung.
+Wir verwenden nur Cookies, die das Forum braucht: \`sid\` hält dich angemeldet, \`dev\` erkennt deinen Browser wieder, damit wir dich vor unbekannten Anmeldungen warnen können, \`mfa\`, \`trip\` und \`visitor\` werden einige Minuten lang beim Anmelden gebraucht, \`lang\`, \`look\`, \`folded\`, \`closed\` und \`cookies\` merken sich deine Sprache, Hell oder Dunkel, eingeklappte Teile der Startseite, geschlossene Ankündigungen und dass du den Hinweis zu Cookies gelesen hast, \`text\` bewahrt einen Tag lang eine Antwort auf, die du vor der Registrierung geschrieben hast, und \`flash\` zeigt kurze Meldungen an. {{quiet|Es gibt kein Tracking und keine Werbung.}}{{consent|Mit deiner Einwilligung kommen {{consent}} dazu. Sie können weitere Cookies setzen, zum Beispiel \`_ga\`, \`_gcl_au\` oder \`__gads\`. Deine Einwilligung kannst du jederzeit über „Cookie-Einstellungen“ unten auf jeder Seite widerrufen.}}
 
 ## Wer sonst noch Daten bekommt
 
 [[Hosting-Anbieter und E-Mail-Anbieter mit Anschrift. Gibt es einen Vertrag zur Auftragsverarbeitung?]]
 
+{{counted}}Für Statistiken über Besuche lädt dein Browser {{counted}}. Dieser Dienst bekommt deine IP-Adresse, Angaben über deinen Browser und welche öffentlichen Seiten du öffnest. [[Anschrift des Anbieters, Rechtsgrundlage, Speicherdauer]]
+{{counted}}
+{{advertised}}Für Werbung lädt dein Browser {{advertised}} von Google. Google bekommt deine IP-Adresse, Angaben über deinen Browser und welche öffentlichen Seiten du öffnest. Die Werbung ist nicht personalisiert. [[Anschrift des Anbieters, Rechtsgrundlage, Speicherdauer]]
+{{advertised}}
+{{turnstile}}Auf der Seite für die Registrierung lädt dein Browser Turnstile von Cloudflare, das Menschen von Programmen unterscheidet. Dafür bekommt Cloudflare deine IP-Adresse und Angaben über deinen Browser. Wenn du das nicht möchtest, schalte JavaScript für diese Seite aus und beantworte stattdessen die Frage.
+{{turnstile}}
 {{captcha}}Auf der Seite für die Registrierung lädt dein Browser reCAPTCHA von Google, das Menschen von Programmen unterscheidet. Dafür bekommt Google deine IP-Adresse und Angaben über deinen Browser und dein Verhalten auf dieser Seite. Wenn du das nicht möchtest, schalte JavaScript für diese Seite aus und beantworte stattdessen die Frage.
 {{captcha}}
 {{spam}}Bei der Registrierung fragen wir die Datenbank von stopforumspam.com, ob deine Verbindung für Spam bekannt ist. Dafür werden deine IP-Adresse und ein Hash deiner E-Mail-Adresse dorthin geschickt.
@@ -248,8 +261,9 @@ Behörden und Nutzer erreichen uns unter der E-Mail-Adresse oben, auf [[Sprachen
 function facts(): Record<string, string> {
   const s = settings(), services = db.all("SELECT name FROM login_services WHERE active = 1 ORDER BY name").map((x) => x.name).join(", "), yes = (x: unknown) => x ? "1" : "";
   const days = (n: string) => Number(n) > 0 ? n : "";
+  const on = active(), named = (ids: ServiceId[]) => ids.map((x) => SERVICES[x].name).join(", ");
   return {
-    minAge: days(s.minAge), age: days(s.minAge), noage: yes(!days(s.minAge)), calendar: yes(s.calendar !== "0"), spam: yes(s.spamDb !== "0"), captcha: yes(checkNow() === "recaptcha"), login: services, services,
+    minAge: days(s.minAge), age: days(s.minAge), noage: yes(!days(s.minAge)), calendar: yes(s.calendar !== "0"), spam: yes(s.spamDb !== "0"), captcha: yes(checkNow() === "recaptcha"), turnstile: yes(checkNow() === "turnstile"), quiet: yes(!on.length), counted: named(on.filter((x) => SERVICES[x].kind === "count")), advertised: named(on.filter((x) => SERVICES[x].kind === "ads")), consent: named(on.filter((x) => "cookies" in SERVICES[x] || s.servicesAsk !== "0")), login: services, services,
     ip: yes(db.get("SELECT 1 FROM rules WHERE kind = 'ip' LIMIT 1")), hooks: yes(db.get("SELECT 1 FROM webhooks WHERE active = 1 LIMIT 1")),
     proxy: yes(s.outsidePictures === "1"), direct: yes(s.outsidePictures !== "1"),
     unused: days(s.unusedDays), unusedDays: s.unusedDays, unconfirmed: days(s.unconfirmedDays), unconfirmedDays: s.unconfirmedDays, log: days(s.logDays), logDays: s.logDays,
