@@ -203,6 +203,7 @@ What the comparison of December 2026 showed to be missing, the most useful first
 
 **Other programs**
 - [x] Programs act for a member after asking for permission on a page of the forum, instead of with a key that has to be copied
+- [x] Programs that nobody has added introduce themselves with their own address, if the administration allows it
 - [ ] AI assistants read and write as the member who connected them (Model Context Protocol), with exactly that member's rights. Off at first, and every member decides alone. Builds on the point before
 
 ### Calendar and order in detail

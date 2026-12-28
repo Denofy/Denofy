@@ -99,7 +99,7 @@ footer.wrap { padding-block: 40px 32px; color: var(--soft); font-size: var(--t3)
 .btn:hover { background: color-mix(in srgb, var(--btn) 88%, #000); } .btn .icon { width: 17px; height: 17px; stroke-width: 2.1; } .btn[aria-busy="true"] { opacity: .6; pointer-events: none; }
 .btn.quiet { background: var(--panel); color: var(--ink); border-color: color-mix(in srgb, var(--line) 60%, var(--edge)); } .btn.quiet:hover { background: var(--sunk); border-color: var(--edge); }
 .btn.light { background: var(--join, var(--btn)); color: var(--joinink, var(--btnink)) !important; } .btn.danger { background: var(--panel); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--panel)); } .btn.danger:hover { background: var(--badwash); } .btn.small { min-height: 32px; padding: 4px 12px; font-size: var(--t3); }
-.note { padding: 12px 16px; border-radius: var(--radius); margin: 0 0 16px; background: var(--wash); overflow-wrap: anywhere; } .note p { margin: 0; }
+.note { padding: 12px 16px; border-radius: var(--radius); margin: 0 0 16px; background: var(--wash); overflow-wrap: anywhere; } .note p { margin: 0; } .note .origin { font-size: var(--t6); }
 .note.bad { background: var(--badwash); color: var(--bad); } .solution .icon { width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
 .tag { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; padding: 1px 8px; border-radius: var(--small); background: var(--wash); color: var(--accent); font-size: var(--t1); font-weight: 500; line-height: 1.65; }
 .tag .icon { width: 13px; height: 13px; stroke-width: 2.4; } .tag.bad { background: var(--badwash); color: var(--bad); } .tag.team { background: var(--accent); color: var(--panel); }

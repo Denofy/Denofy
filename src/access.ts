@@ -9,8 +9,8 @@ export type Right = "view" | "topic" | "reply" | "moderate";
 export type Rights = Record<Right, boolean>;
 export const RIGHTS: Record<Right, string> = { view: "Read", topic: "Start topics", reply: "Reply", moderate: "Moderate" };
 /** Finer rights about one's own things. Where nothing is set the main group has them, and further groups say nothing. */
-export type Fine = "edit" | "delete" | "attach" | "poll" | "vote" | "react" | "message" | "download";
-export const FINE: Record<Fine, string> = { edit: "Edit own posts", delete: "Delete own posts", attach: "Attach files", poll: "Create polls", vote: "Vote in polls, for topics and for answers", react: "React to posts", message: "Start private messages", download: "Download files of versions" };
+export type Fine = "edit" | "delete" | "attach" | "poll" | "vote" | "react" | "message" | "connect" | "download";
+export const FINE: Record<Fine, string> = { edit: "Edit own posts", delete: "Delete own posts", attach: "Attach files", poll: "Create polls", vote: "Vote in polls, for topics and for answers", react: "React to posts", message: "Start private messages", connect: "Connect programs that nobody has added", download: "Download files of versions" };
 /** The single parts of moderating a forum. Where nothing is set, they follow "moderate" there, except for deleting for good. */
 export type Mod = "editall" | "remove" | "lock" | "pin" | "move" | "approve" | "stop" | "solve" | "seeall" | "schedule" | "free" | "erase";
 export const MOD: Record<Mod, string> = {
@@ -27,6 +27,8 @@ export const TEAM: Record<Team, string> = {
 };
 export type AnyRight = Right | Fine | Mod | Team;
 export const isRight = (s: string): s is Right => Object.hasOwn(RIGHTS, s);
+/** These aren't about a forum, so they only count everywhere. */
+export const isGeneral = (s: string): boolean => s === "message" || s === "connect" || isTeam(s);
 export const isFine = (s: string): s is Fine => Object.hasOwn(FINE, s);
 export const isMod = (s: string): s is Mod => Object.hasOwn(MOD, s);
 export const isTeam = (s: string): s is Team => Object.hasOwn(TEAM, s);

@@ -577,4 +577,7 @@ export const migrations: Migration[] = [
   CREATE INDEX client_refresh_family ON client_refresh(family);
   CREATE INDEX client_refresh_user ON client_refresh(user_id);
   `,
+  /* 9: programs nobody has added, see programs.ts */ `
+  ALTER TABLE clients ADD COLUMN url VARCHAR(500) NOT NULL DEFAULT ''; -- where it describes itself, '' = added by the administration
+  `,
 ];

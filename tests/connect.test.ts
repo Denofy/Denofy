@@ -17,6 +17,7 @@ const { Access } = await import("../src/access.ts");
 const F = await import("../src/forum.ts");
 const W = await import("../src/webhooks.ts");
 const O = await import("../src/oidc.ts");
+const P = await import("../src/programs.ts");
 const { calls } = await import("../src/routes/api.ts");
 const { setPassword, signups } = await import("../src/auth.ts");
 const { saveSettings } = await import("../src/settings.ts");
@@ -427,6 +428,114 @@ test("Members see and disconnect their apps, and so do a new password and the ad
   assert.equal((await admin.post(`/admin/logins/clients/${app}/api`, { api: "0" })).status, 303); await gone();
   await admin.post(`/admin/logins/clients/${app}/api`, { api: "1" }); await gone();
   assert.equal((await call("GET", "/me", mods.access_token)).status, 401);
+});
+
+/* ---------- Programs nobody has added ---------- */
+
+/** Another server where programs describe themselves. */
+const pages = new Map<string, { status?: number; type?: string; body?: string; to?: string; slow?: boolean }>(), visits: string[] = [];
+const elsewhere = createServer((q, r) => {
+  visits.push(q.url!); const p = pages.get(q.url!);
+  if (p?.slow) return;
+  r.writeHead(p ? p.status ?? 200 : 404, { "Content-Type": p?.type ?? "application/json", ...(p?.to ? { Location: p.to } : {}) }).end(p?.body ?? "");
+});
+await new Promise<void>((ok) => elsewhere.listen(0, "127.0.0.1", ok));
+after(() => { elsewhere.closeAllConnections(); elsewhere.close(); });
+const THERE = `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}`;
+/** Puts a description online and returns its address. */
+const describe = (path: string, x: Record<string, unknown> = {}) => { const at = THERE + path; pages.set(path, { body: JSON.stringify({ client_id: at, client_name: "Helper", redirect_uris: [RETURN, "http://localhost/callback"], token_endpoint_auth_method: "none", ...x }) }); return at; };
+const rows = () => db.value("SELECT COUNT(*) FROM clients WHERE url <> ''") as number;
+
+test("Programs nobody has added stay out until the administration lets members decide", async () => {
+  const at = describe("/first");
+  assert.equal((await b.Ben.get(askFor(at))).status, 403); assert.deepEqual(visits, [], "nobody looks there");
+  assert.equal((await b.Mod.post("/admin/logins/programs", { on: "1" })).status, 403);
+  assert.equal(O.description().client_id_metadata_document_supported, undefined);
+  assert.equal((await admin.post("/admin/logins/programs", { on: "1" })).status, 303);
+  const d = JSON.parse((await guest.get("/.well-known/oauth-authorization-server")).text);
+  assert.equal(d.client_id_metadata_document_supported, true); assert.equal(d.issuer, config.siteUrl); assert.deepEqual(d.scopes_supported, ["read", "write", "messages", "offline_access"]);
+  assert.ok(d.token_endpoint_auth_methods_supported.includes("none") && d.authorization_response_iss_parameter_supported);
+  assert.match((await guest.get(askFor(at))).location, /^\/login\?next=/); assert.deepEqual(visits, [], "guests can't send this server anywhere");
+  const page = (await b.Ben.get(askFor(at))).text;
+  assert.match(page, /Connect Helper\?/); assert.ok(page.includes(`<b class="origin">${new URL(THERE).host}</b>`)); assert.match(page, /sends you on to <b>app\.example/); assert.doesNotMatch(page, /runs on your computer/);
+  assert.equal(rows(), 0, "asking stores nothing");
+  const t = await connected(b.Ben, at); assert.equal(t.scope, "read write"); assert.equal((await call("GET", "/me", t.access_token)).json.name, "Ben");
+  assert.equal(visits.length, 1, "the description is remembered"); assert.equal(rows(), 1);
+  assert.match((await b.Ben.get(askFor(at))).text, /Connect Helper\?/, "asked every time");
+  const next = (await renew(at, t.refresh_token)).json; assert.equal((await call("GET", "/me", next.access_token)).status, 200);
+  assert.equal((await renew(P.idFor(at), next.refresh_token)).json.error, "invalid_client", "only under its own name"); assert.equal((await b.Ben.get(askFor(P.idFor(at)))).status, 400);
+  const mine = (await b.Ben.get("/account/security")).text; assert.ok(mine.includes("Helper") && mine.includes(new URL(THERE).host));
+  assert.ok((exportUser(user("Ben")) as any).sites_with_access.some((s: any) => s.address === at));
+});
+
+test("Such a program gets access to the API and learns nothing else", async () => {
+  const at = describe("/curious"), t = await connected(b.Ben, at, { scope: "openid email profile read moderate" });
+  assert.deepEqual([t.scope, t.id_token], ["read", undefined]);
+  assert.equal((await agree(b.Ben, askFor(at, { scope: "openid email" }))).get("error"), "invalid_scope");
+  assert.equal((await connected(b.Ben, at, { scope: "" })).scope, "read");
+  assert.match(target((await b.Ben.get(askFor(at, { code_challenge: "" }))).text), /invalid_request/);
+});
+
+test("On the own computer the port may change, and nothing else", async () => {
+  const at = describe("/local"), to = (redirect_uri: string) => b.Ben.get(askFor(at, { redirect_uri }));
+  const page = await to("http://localhost:51234/callback"); assert.equal(page.status, 200); assert.match(page.text, /runs on your computer/);
+  for (const bad of ["http://127.0.0.1:51234/callback", "http://localhost:51234/other", "http://localhost:51234/callback?x=1", "http://x@localhost:5/callback", "https://localhost:51234/callback", "http://localhost.evil.example/callback", "https://app.example:444/back", "https://evil.example/", "javascript:alert(1)", ""]) assert.equal((await to(bad)).status, 400, bad);
+  const back = "http://localhost:51234/callback", code = (await agree(b.Ben, askFor(at, { redirect_uri: back }))).get("code")!;
+  assert.equal((await swap(at, code, { redirect_uri: back })).status, 200);
+  // Those the administration has added are taken at their word
+  const fixed = O.addClient("Fixed", ["http://localhost:1000/callback"], false, true).id; assert.equal((await b.Ben.get(askFor(fixed, { redirect_uri: back }))).status, 400);
+});
+
+test("Descriptions that can't be trusted are turned away", async () => {
+  const refused = async (at: string, why: RegExp) => { const r = await b.Mod.get(askFor(at)); assert.equal(r.status, 422, at); assert.match(r.text, why); };
+  await refused(describe("/liar", { client_id: "https://claude.ai/x" }), /another address/);
+  await refused(describe("/nameless", { client_name: "\u200b " }), /name is missing/);
+  await refused(describe("/nowhere", { redirect_uris: ["http://evil.example/", "cursor://x", 5] }), /address to return to/);
+  await refused(describe("/proof", { token_endpoint_auth_method: "private_key_jwt" }), /prove itself/);
+  await refused(describe("/secret", { client_secret: "x" }), /prove itself/);
+  await refused(`${THERE}/missing`, /no description/);
+  pages.set("/moved", { status: 302, to: describe("/first") }); await refused(`${THERE}/moved`, /no description/);
+  pages.set("/page", { type: "text/html", body: "{}" }); await refused(`${THERE}/page`, /no description/);
+  pages.set("/broken", { body: "{" }); await refused(`${THERE}/broken`, /no description/);
+  pages.set("/huge", { body: " ".repeat(30_000) }); await refused(`${THERE}/huge`, /too large/);
+  await refused(`${config.siteUrl}/file/1/x.json`, /address can&#39;t be used|address can't be used/); await refused(THERE + "/", /address can/); await refused(`${THERE}/a/../first`, /address can/);
+  assert.doesNotThrow(() => P.readDescription("https://a.example/c", JSON.stringify({ client_id: "https://a.example/c", client_name: "A", redirect_uris: [RETURN], token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none", "private_key_jwt"] })));
+  assert.equal(P.readDescription("https://a.example/c", JSON.stringify({ client_id: "https://a.example/c", client_name: "A\u202e\n B".padEnd(200, "x"), redirect_uris: [RETURN] })).name.length, 60);
+  // One member can't send this server around without end
+  const before = visits.length; let last = 0; for (let i = 0; i < 25; i++) last = (await b.Anna.get(askFor(describe(`/many${i}`)))).status;
+  assert.equal(last, 422); assert.equal(visits.length - before, 20);
+});
+
+test("Without the operator's permission only public, encrypted addresses are asked", async () => {
+  config.privateNetwork = false;
+  try {
+    const n = visits.length; describe("/inside");
+    await assert.rejects(P.program(`${THERE}/inside`, 1), /can't be used/);
+    for (const x of ["https://127.0.0.1/x", "https://[::1]/x", "https://10.0.0.1/x", "https://169.254.169.254/latest", "https://localhost/x"]) await assert.rejects(P.program(x, 1), /can't be used/, x);
+    for (const x of ["http://a.example/x", "https://a.example/", "https://a.example:8443/x", "https://u:p@a.example/x", "https://a.example/x#y", "https://A.example/x", `https://a.example/${"x".repeat(500)}`]) await assert.rejects(P.program(x, 1), /can't be used/, x);
+    assert.equal(visits.length, n);
+  } finally { config.privateNetwork = true; }
+});
+
+test("A slow server doesn't keep the member waiting", async () => {
+  pages.set("/slow", { slow: true }); const start = Date.now();
+  assert.equal((await b.Mod.get(askFor(`${THERE}/slow`))).status, 422); assert.ok(Date.now() - start < 8000);
+});
+
+test("Blocking a program, taking it from a group and turning everything off count at once", async () => {
+  const at = describe("/first"), other = describe("/second"), key = P.idFor(at), alive = async (t: any) => (await call("GET", "/me", t.access_token)).status === 200;
+  let t = await connected(b.Ben, at); const t2 = await connected(b.Ben, other);
+  assert.ok((await admin.get("/admin/logins")).text.includes(at));
+  await admin.post(`/admin/logins/clients/${key}/api`, { api: "0" });
+  assert.equal(await alive(t), false); assert.equal(await alive(t2), true); assert.equal((await b.Ben.get(askFor(at))).status, 403);
+  O.revoke(id("Ben"), key); await connected(b.Ben, other); assert.equal((await b.Ben.get(askFor(at))).status, 403, "blocked for good, also when nobody uses it");
+  await admin.post(`/admin/logins/clients/${key}/api`, { api: "1" }); t = await connected(b.Ben, at); assert.equal(await alive(t), true);
+  db.run("INSERT INTO fine_rights (group_id, name, value) VALUES (2, 'connect', 0)");
+  assert.equal(await alive(t), false); assert.equal((await b.Ben.get(askFor(at))).status, 403); assert.equal((await renew(at, t.refresh_token)).json.error, "invalid_grant");
+  const own = O.addClient("Own", [RETURN], false, true).id; assert.equal(await alive(await connected(b.Ben, own)), true, "those of the administration are another matter");
+  db.run("DELETE FROM fine_rights WHERE name = 'connect'"); assert.equal(await alive(t), true);
+  await admin.post("/admin/logins/programs", { on: "0" }); assert.equal(await alive(t), false);
+  await admin.post("/admin/logins/programs", { on: "1" }); assert.equal(await alive(t), false, "it doesn't come back on its own"); assert.equal((await renew(at, t.refresh_token)).json.error, "invalid_grant");
 });
 
 test("The forum describes how apps connect", async () => {

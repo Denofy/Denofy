@@ -2,6 +2,7 @@
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { isBanned } from "./auth.ts";
+import { mayConnect } from "./programs.ts";
 import { DAY, MIN, newToken, sha256 } from "./util.ts";
 
 export const SCOPES: Record<string, string> = {
@@ -34,10 +35,10 @@ export function keyUser(token: string): { user: Row; scopes: Set<string> } | und
 }
 /** The member a program acts for, with what the member still allows. Taking something back counts from the next request on. */
 export function appUser(token: string, resource: string): { user: Row; scopes: Set<string> } | undefined {
-  const now = Date.now(), t = db.get(`SELECT t.user_id, t.client_id, t.scope, g.scope allowed, g.used_at FROM client_tokens t JOIN clients c ON c.id = t.client_id AND c.api = 1
+  const now = Date.now(), t = db.get(`SELECT t.user_id, t.client_id, t.scope, g.scope allowed, g.used_at, c.url FROM client_tokens t JOIN clients c ON c.id = t.client_id AND c.api = 1
     JOIN client_grants g ON g.user_id = t.user_id AND g.client_id = t.client_id WHERE t.token_hash = ? AND t.resource = ? AND t.expires_at > ?`, sha256(token), resource, now);
   const user = t && db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", t.user_id);
-  if (!user || isBanned(user)) return undefined;
+  if (!user || isBanned(user) || (t.url && !mayConnect(user))) return undefined;
   if (now - (t.used_at ?? 0) > MIN) db.run("UPDATE client_grants SET used_at = ? WHERE user_id = ? AND client_id = ?", now, t.user_id, t.client_id);
   const given = t.scope.split(" "), allowed = t.allowed.split(" ");
   return { user, scopes: new Set(APP_SCOPES.filter((s) => given.includes(s) && allowed.includes(s))) };
