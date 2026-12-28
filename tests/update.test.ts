@@ -81,6 +81,21 @@ for (const [version, step] of RELEASES) test(`Updating from ${version} keeps eve
   assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith("moving-")), []);
 });
 
+test("What has lost its parent stays behind, and everything below it as well", async () => {
+  const folder = join(dir, "lost"), file = join(folder, "forum.db"), url = await another(); mkdirSync(folder);
+  old(migrations.length, file);
+  const o = new DatabaseSync(file); o.exec("PRAGMA foreign_keys = OFF");
+  o.exec("INSERT INTO topics (id, forum_id, user_id, title, created_at, last_post_at, last_user_id) VALUES (50, 999, 2, 'Without a forum', 1, 1, 2)");
+  o.exec("INSERT INTO posts (id, topic_id, user_id, body, html, created_at) VALUES (60, 50, 2, 'x', '<p>x</p>', 1), (61, 50, 1, 'y', '<p>y</p>', 1)");
+  o.exec("INSERT INTO reactions VALUES (60, 1, 'like', 1)"); o.exec("INSERT INTO posts_fts (rowid, title, body) VALUES (60, 'Without a forum', 'x')"); o.close();
+  const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "src/restore.ts", file], { env: { ...process.env, DATABASE_URL: url, DATA_DIR: folder }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const d = await connect(url), all = async (sql: string) => (await d.query(sql)).rows.map((x) => Number(Object.values(x)[0]));
+  assert.deepEqual([await all("SELECT id FROM topics"), await all("SELECT id FROM posts ORDER BY id"), await all("SELECT COUNT(*) FROM reactions"), await all("SELECT post_id FROM post_search ORDER BY post_id")], [[1], [1, 2], [1], [1, 2]]);
+  assert.deepEqual(await damage(d), []);
+  await d.close();
+});
+
 /** Starts the forum like npm start, waits until it answers or gives up, and stops it. */
 async function run(url: string, folder: string): Promise<{ out: string; code: number | null; topic: string }> {
   const port = await new Promise<number>((ok) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address() as AddressInfo; s.close(() => ok(port)); }); });

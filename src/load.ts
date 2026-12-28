@@ -124,13 +124,16 @@ async function fill(d: Driver, source: Source, fresh: boolean, left: Record<stri
   }
   if (!pg) await d.query("COMMIT");
 
-  for (const r of links) {
-    if (source.loose) {
+  // An answer without its topic goes, a topic without its label stays. What goes can leave others behind without a parent
+  for (let found = !!source.loose; found;) {
+    found = false;
+    for (const r of links) {
       const { rows: [{ n }] } = await d.query(`SELECT COUNT(*) AS n FROM ${q(r.table)} x WHERE ${lost(r)}`);
-      // An answer without its topic goes, a topic without its label stays
-      if (n) { left[r.table] = (left[r.table] ?? 0) + n; await withoutParent(d, r); }
+      if (n) { left[r.table] = (left[r.table] ?? 0) + n; await withoutParent(d, r); found = true; }
     }
   }
+  // The words for the search point to their posts without a link
+  if (source.loose && tables.has("post_search")) await d.query("DELETE FROM post_search WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE p.id = post_search.post_id)");
   if (!pg) {
     await d.query("SET foreign_key_checks = 1");
     if (!source.loose) for (const r of links) if ((await d.query(`SELECT COUNT(*) AS n FROM ${q(r.table)} x WHERE ${lost(r)}`)).rows[0].n) throw new Error(`Rows of ${r.table} point to something that doesn't exist.`);

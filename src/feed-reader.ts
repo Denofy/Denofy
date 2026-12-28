@@ -146,20 +146,23 @@ export function readFeed(source: string, address: string): Feed {
   const channel = main.name === "rss" || main.name === "rdf" ? main.parts.find((p) => p.name === "channel") ?? main : main;
   const get = (p: Part, ...names: string[]) => { for (const x of names) { const f = p.parts.find((y) => y.name === x && (y.text.trim() || y.parts.length)); if (f) return f; } };
   const simple = (p: Part, ...names: string[]) => get(p, ...names)?.text.trim() ?? "";
+  const asHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>");
   /** HTML of a part, however it is wrapped. */
-  const inside = (p?: Part) => !p ? "" : attribute(p.attrs, "type") === "text" ? p.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>") : p.parts.length && p.to > p.from ? source.slice(p.from, p.to) : p.text;
+  const inside = (p?: Part) => !p ? "" : /^text(\/plain)?$/.test(attribute(p.attrs, "type")) ? asHtml(p.text) : p.parts.length && p.to > p.from ? source.slice(p.from, p.to) : p.text;
+  /** In Atom, a title that doesn't say what it is is plain text. In RSS it can be HTML. */
+  const titleOf = (p: Part) => { const t = get(p, "title"); return plainText(t && main.name === "feed" && !attribute(t.attrs, "type") && !t.parts.length ? asHtml(t.text) : inside(t)); };
   const linkOf = (p: Part, base: string) => {
     const links = p.parts.filter((x) => x.name === "link"), atom = links.find((x) => /^(alternate)?$/.test(attribute(x.attrs, "rel")) && attribute(x.attrs, "href")), id = get(p, "guid");
     return absolute(links.map((x) => x.text.trim()).find(Boolean) || (atom ? attribute(atom.attrs, "href") : "") || (id && attribute(id.attrs, "ispermalink") !== "false" && /^https?:/.test(id.text.trim()) ? id.text.trim() : ""), base);
   };
   const home = linkOf(channel, address) || address;
   const entries = [...channel.parts, ...(main === channel ? [] : main.parts)].filter((p) => p.name === "item" || p.name === "entry").slice(0, MAX_ENTRIES).map((p): Entry => {
-    const link = linkOf(p, home), html = inside(get(p, "content:encoded", "content", "xhtml:body", "description", "summary")), title = plainText(plainText(inside(get(p, "title")))) || plainText(html).slice(0, 80), id = simple(p, "guid", "id") || attribute(p.attrs, "rdf:about");
+    const link = linkOf(p, home), html = inside(get(p, "content:encoded", "content", "xhtml:body", "description", "summary")), title = titleOf(p) || plainText(html).slice(0, 80), id = simple(p, "guid", "id") || attribute(p.attrs, "rdf:about");
     const hash = (...x: string[]) => createHash("sha256").update(x.join("\n")).digest("base64url").slice(0, 27);
     // Some feeds change their numbers now and then. Same address and same title is the same entry as well.
     return { keys: [...(id ? [hash("id", id)] : []), hash("entry", link, title)], title, link, html, at: Date.parse(simple(p, "pubdate", "published", "dc:date", "updated", "issued")) || 0 };
   }).filter((e) => e.title || e.html);
   // Newest first. Without dates, the order of the feed counts.
   if (entries.every((e) => e.at)) entries.sort((a, b) => b.at - a.at);
-  return { title: plainText(inside(get(channel, "title"))).slice(0, 200), link: home, entries };
+  return { title: titleOf(channel).slice(0, 200), link: home, entries };
 }

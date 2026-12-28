@@ -217,6 +217,9 @@ COPY public.upload_references (id, upload_id, target_type, target_id) FROM stdin
   const dt = topic("Dis; topic"); assert.match(body(dt.id), /^Line one\nLine\ttwo !\[pic\.png\]\(\/file\//); assert.match(body(dt.id, 1), new RegExp(`\\[wrote\\]\\(/post/${dt.first_post_id}\\)`)); assert.equal(body(dt.id, 2), "t");
   assert.equal(db.value("SELECT COUNT(*) FROM posts WHERE body IN ('secret', 'psst')"), 0);
   assert.equal((await guest.get("/t/dis-topic/2/2")).location, `/topic/${dt.id}`); assert.equal((await guest.get("/c/dis/4")).location, `/forum/${dt.forum_id}`);
+  // Browsers send umlauts as codes
+  db.run("INSERT INTO old_ids VALUES ('discourse', 'name', 'jürgen', ?), ('discourse', 'slug', 'bücher', ?)", user("flo").id, dt.forum_id);
+  assert.equal((await guest.get("/u/J%C3%BCrgen/summary")).location, `/member/${user("flo").id}`); assert.equal((await guest.get("/c/B%C3%BCcher")).location, `/forum/${dt.forum_id}`); assert.equal((await guest.get("/u/%C3")).status, 404);
   assert.equal((await new Browser().post("/login", { name: "dis_course", password: "discourse-password" })).status, 303);
 });
 

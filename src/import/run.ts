@@ -108,7 +108,7 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
     const made = { id: addForum(p.title, p.description, kind, up?.id ?? null, p.position), kind, depth: kind === "category" ? 0 : up?.kind === "forum" ? 2 : 1 };
     places.set(oldId, made);
     remember("forum", oldId, made.id);
-    if (p.slug) remember("slug", p.slug, made.id);
+    if (p.slug) remember("slug", p.slug.toLowerCase(), made.id);
     return made;
   };
   const used = new Set<number>();
