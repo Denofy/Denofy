@@ -1,5 +1,5 @@
 /** Administration: everything about permissions. One page to set them for groups and single members in any place, and tabs to compare, check and copy. */
-import { ADMIN, Access, FINE, GUEST, LABELS, MEMBER, MOD, RIGHTS, TEAM, defaultRights, isMod, isRight, isTeam, standard, type AnyRight, type Right } from "../access.ts";
+import { ADMIN, Access, FINE, GUEST, LABELS, MEMBER, MOD, RIGHTS, TEAM, defaultRights, isGeneral, isMod, isRight, isTeam, standard, type AnyRight, type Right } from "../access.ts";
 import { AREAS, isArea, permissionsAt, type Area } from "../admin-menu.ts";
 import * as AR from "../admin-rights.ts";
 import { db, type Row } from "../db.ts";
@@ -337,7 +337,7 @@ post("/admin/permissions/copy", async (c) => {
 get("/admin/permissions/check", (c) => {
   c.needAdmin();
   const name = c.q("name").slice(0, 60), all = forumList(c), n = all.find((x) => x.id === Number(c.q("forum"))), right = c.q("right"), asked = c.url.searchParams.has("right");
-  const u = name ? db.get("SELECT * FROM users WHERE id = ?", lookupUser(name)?.id ?? 0) : undefined, known = Object.hasOwn(LABELS, right), every = asked && right === "", general = right === "message" || isTeam(right);
+  const u = name ? db.get("SELECT * FROM users WHERE id = ?", lookupUser(name)?.id ?? 0) : undefined, known = Object.hasOwn(LABELS, right), every = asked && right === "", general = isGeneral(right);
   const error = !asked ? "" : name && !u ? tr`No member named ${name}.` : !known && !every ? "Choose a permission." : !n && !general ? "Choose a forum." : "";
   const r = asked && !every && !error ? explain(u ?? null, n?.id ?? 0, right as AnyRight) : undefined, who = u?.username ?? tr("A guest");
   const lists: [string, AnyRight[]][] = [[tr("Reading and writing"), WRITING], [tr("Own posts, polls and files"), AR.fineNames(n?.id ?? 0)], [tr("Moderating"), ["moderate", ...AR.modNames]], [tr("Work of the team"), AR.teamNames]];

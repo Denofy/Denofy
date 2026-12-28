@@ -5,6 +5,7 @@ import { db, type Row } from "./db.ts";
 import { isBanned } from "./auth.ts";
 import { send } from "./fetch.ts";
 import { API_RESOURCE, APP_SCOPES, SCOPES as KEY_SCOPES } from "./keys.ts";
+import { goodRedirect, idFor, isAddress, mayConnect, programsOn } from "./programs.ts";
 import { absolute } from "./seo.ts";
 import { saveSettings, settings } from "./settings.ts";
 import { DAY, HOUR, MIN, newToken, sha256, url } from "./util.ts";
@@ -112,17 +113,20 @@ export const description = () => ({
   scopes_supported: [...Object.keys(SCOPES), ...APP_SCOPES, OFFLINE], response_types_supported: ["code"], response_modes_supported: ["query"], grant_types_supported: ["authorization_code", "refresh_token"], authorization_response_iss_parameter_supported: true, subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"],
   token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"], code_challenge_methods_supported: ["S256"],
   claims_supported: ["sub", "name", "preferred_username", "picture", "profile", "email", "email_verified", "groups"],
+  ...(programsOn() ? { client_id_metadata_document_supported: true } : {}),
 });
+/** The same for programs that only want to use the API. What is about knowing people stays out, or some ask for it. */
+export function serverDescription() {
+  const { userinfo_endpoint, jwks_uri, subject_types_supported, id_token_signing_alg_values_supported, claims_supported, ...rest } = description();
+  return { ...rest, scopes_supported: [...APP_SCOPES, OFFLINE] };
+}
 
-export const clients = () => db.all("SELECT * FROM clients ORDER BY name");
-export const client = (id: string) => db.get("SELECT * FROM clients WHERE id = ?", id);
+export const clients = () => db.all("SELECT * FROM clients WHERE url = '' ORDER BY name");
+/** By the name it uses for itself, which is an address for those nobody has added. */
+export const client = (id: string) => db.get("SELECT * FROM clients WHERE id = ? AND url = ?", isAddress(id) ? idFor(id) : id, isAddress(id) ? id : "");
+export const clientByKey = (id: string) => db.get("SELECT * FROM clients WHERE id = ?", id);
 export const cleanRedirects = (s: string) => [...new Set(s.split("\n").map((l) => l.trim()).filter(Boolean))].slice(0, 10);
-/** Only encrypted addresses, except on the developer's own computer. */
-export const goodRedirect = (s: string) => {
-  if (!URL.canParse(s) || s.length > 1000 || s.includes("#")) return false;
-  const u = new URL(s);
-  return u.protocol === "https:" || (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname));
-};
+export { goodRedirect };
 export function addClient(name: string, redirects: string[], secret: boolean, api = false): { id: string; secret: string } {
   const id = newToken().slice(0, 20), s = secret ? newToken() : "";
   db.run("INSERT INTO clients (id, name, secret_hash, redirects, created_at, api) VALUES (?, ?, ?, ?, ?, ?)", id, name, s ? sha256(s) : null, redirects.join("\n"), Date.now(), api ? 1 : 0);
@@ -140,7 +144,7 @@ export const claimsOf = (u: Row, scope: string[]): Row => ({
   ...(scope.includes("groups") ? { groups: db.all("SELECT g.name FROM groups g WHERE g.id = ?1 OR g.id IN (SELECT group_id FROM user_groups WHERE user_id = ?2) ORDER BY g.name", u.group_id, u.id).map((g) => g.name) } : {}),
 });
 export const grantOf = (userId: number, clientId: string): string[] => (db.value("SELECT scope FROM client_grants WHERE user_id = ? AND client_id = ?", userId, clientId) ?? "").split(" ").filter(Boolean);
-export const grantsOf = (userId: number) => db.all("SELECT c.id, c.name, g.scope, g.created_at, g.used_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY c.name", userId);
+export const grantsOf = (userId: number) => db.all("SELECT c.id, c.name, c.url, g.scope, g.created_at, g.used_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY c.name", userId);
 export function grant(userId: number, clientId: string, scope: string[]) {
   db.run("INSERT INTO client_grants (user_id, client_id, scope, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, client_id) DO UPDATE SET scope = excluded.scope, created_at = excluded.created_at", userId, clientId, scope.join(" "), Date.now());
 }
@@ -174,9 +178,9 @@ function issue(c: Row, u: Row, scope: string, resource: string, family: string, 
 export function redeem(clientId: string, secret: string, form: { code: string; redirect: string; verifier: string; resource?: string }, now = Date.now()): Row {
   const c = proven(clientId, secret);
   if (!c) return { error: "invalid_client" };
-  const found = db.get("SELECT * FROM client_codes WHERE code_hash = ? AND client_id = ?", sha256(form.code), clientId), k = found && db.run("DELETE FROM client_codes WHERE code_hash = ?", found.code_hash).changes ? found : undefined;
+  const found = db.get("SELECT * FROM client_codes WHERE code_hash = ? AND client_id = ?", sha256(form.code), c.id), k = found && db.run("DELETE FROM client_codes WHERE code_hash = ?", found.code_hash).changes ? found : undefined;
   const u = k && active(k.user_id);
-  if (!k || !u || k.expires_at < now || k.redirect !== form.redirect || (k.challenge ? s256(form.verifier) !== k.challenge : !c.secret_hash) || (k.resource && !c.api)) return { error: "invalid_grant" };
+  if (!k || !u || k.expires_at < now || k.redirect !== form.redirect || (k.challenge ? s256(form.verifier) !== k.challenge : !c.secret_hash) || (k.resource && !c.api) || (c.url && !mayConnect(u))) return { error: "invalid_grant" };
   if (k.resource && form.resource && form.resource !== k.resource) return { error: "invalid_target" };
   const scope = k.scope.split(" "), seconds = Math.floor(now / 1000);
   return { ...issue(c, u, k.scope, k.resource, k.resource ? newToken() : "", now), ...(scope.includes("openid") ? {
@@ -186,10 +190,10 @@ export function redeem(clientId: string, secret: string, form: { code: string; r
 export function renew(clientId: string, secret: string, form: { token: string; scope?: string; resource?: string }, now = Date.now()): Row {
   const c = proven(clientId, secret);
   if (!c) return { error: "invalid_client" };
-  const t = db.get("SELECT * FROM client_refresh WHERE token_hash = ? AND client_id = ? AND expires_at > ?", sha256(form.token), clientId, now), u = t && active(t.user_id);
-  const copied = () => { for (const table of ["client_refresh", "client_tokens"]) db.run(`DELETE FROM ${table} WHERE family = ? AND client_id = ?`, t!.family, clientId); return { error: "invalid_grant" }; };
+  const t = db.get("SELECT * FROM client_refresh WHERE token_hash = ? AND client_id = ? AND expires_at > ?", sha256(form.token), c.id, now), u = t && active(t.user_id);
+  const copied = () => { for (const table of ["client_refresh", "client_tokens"]) db.run(`DELETE FROM ${table} WHERE family = ? AND client_id = ?`, t!.family, c.id); return { error: "invalid_grant" }; };
   if (t?.used_at) return copied();
-  if (!t || !u || !c.api) return { error: "invalid_grant" };
+  if (!t || !u || !c.api || (c.url && !mayConnect(u))) return { error: "invalid_grant" };
   if (form.resource && form.resource !== t.resource) return { error: "invalid_target" };
   // Less than before is possible, more needs the member again
   const had: string[] = t.scope.split(" "), wanted = (form.scope ?? "").split(/\s+/).filter(Boolean);

@@ -1,5 +1,5 @@
 /** Says why a member may or may not do something. It asks the same functions that decide everywhere else, and only puts their answer into words. */
-import { Access, type AnyRight, type Decision, type Fine, type Reason, type Right, isFine, isTeam } from "./access.ts";
+import { Access, type AnyRight, type Decision, type Fine, type Reason, type Right, isFine, isGeneral, isTeam } from "./access.ts";
 import { permissionsAt } from "./admin-menu.ts";
 import { isBanned } from "./auth.ts";
 import type { Row } from "./db.ts";
@@ -59,8 +59,8 @@ export function explain(u: Row | null, forumId: number, right: AnyRight): Answer
     if (u && mod && !a.group.is_admin && (right === "edit" || right === "delete")) { say(true, right === "edit" ? html`Moderators can change every post in this forum.` : html`Moderators can remove every post in this forum.`); use(a.decide(all, forumId)); yes = right === "edit" ? P.mayChange(a, p, t) : P.mayDelete(a, p, t); }
     else {
       if (base) { say(undefined, base === "view" ? html`They have to be able to read the forum:` : base === "topic" ? html`They have to be able to start topics:` : html`They have to be able to reply:`); use(a.decide(base, forumId)); say(undefined, html`Besides that, the permission itself:`); }
-      use(a.decideFine(right, right === "message" ? 0 : forumId));
-      yes = right === "edit" ? P.mayChange(a, p, t) : right === "delete" ? P.mayDelete(a, p, t) : right === "vote" ? P.mayVote(a, t) : a.fine(right, right === "message" ? 0 : forumId) && (!base || a.can(base, forumId) || (right === "attach" && a.can("topic", forumId)));
+      use(a.decideFine(right, isGeneral(right) ? 0 : forumId));
+      yes = right === "edit" ? P.mayChange(a, p, t) : right === "delete" ? P.mayDelete(a, p, t) : right === "vote" ? P.mayVote(a, t) : a.fine(right, isGeneral(right) ? 0 : forumId) && (!base || a.can(base, forumId) || (right === "attach" && a.can("topic", forumId)));
       const minutes = a.minutes(forumId);
       if (yes && (right === "edit" || right === "delete")) say(undefined, minutes ? html`Only for ${P.duration(minutes)} after posting.` : html`At any time after posting.`);
     }
