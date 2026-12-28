@@ -40,7 +40,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Administration:** forums can be five levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
 - **Addresses with odd numbers** no longer lead to an error page
 
-- **For people who write extensions and themes:** four more examples to start from, commands that look for mistakes and pack everything into one file, more events and places, and a way to take part in the export and deletion of personal data. See [Writing extensions](docs/EXTENSIONS.md)
+- **For people who write extensions and themes:** five more examples to start from, commands that look for mistakes, run tests and pack everything into one file, more events and places, lists of topics that show nobody too much, settings for every member and for chosen groups, and a way to take part in the export and deletion of personal data. `npm run dev` shows changes of themes at once. See [Writing extensions](docs/EXTENSIONS.md)
 
 **Security**
 

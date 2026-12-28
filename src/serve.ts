@@ -21,6 +21,7 @@ server.listen(config.port, config.host, () => {
   startMailer(queueDigests);
   startJobs();
   watchLoad();
+  if (config.dev) void import("./develop.ts").then((d) => d.watchThemes());
   if (needsSetup()) console.log(`No account yet. Create the first one now, it administers the forum: ${at}/setup`);
 });
 // After an unexpected error the state is unknown. Note it and stop; systemd or Docker starts a fresh process.

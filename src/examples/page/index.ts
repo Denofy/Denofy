@@ -4,6 +4,8 @@ const MAX = 300, PER_PAGE = 20;
 
 export default {
   setup(api) {
+    // 2 are members, 3 moderators and 4 administrators
+    api.settings([{ name: "who", label: "Who may sign?", type: "groups", value: "2,3,4" }]);
     // Every step runs once. Later changes are new steps at the end
     api.tables([
       "CREATE TABLE guestbook (id ID, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, created_at INTEGER NOT NULL)",
@@ -18,7 +20,7 @@ export default {
     const show = (c: Ctx, error = "", text = "") => {
       const list = api.db.all("SELECT g.*, u.username, u.avatar_at FROM guestbook g JOIN users u ON u.id = g.user_id ORDER BY g.id DESC LIMIT ? OFFSET ?", PER_PAGE + 1, (c.page - 1) * PER_PAGE);
       return api.page(c, tr("Guestbook"), html`<h1>Guestbook</h1>${problem(error)}
-        ${c.user && html`<form method="post" action="/guestbook" class="panel form">
+        ${c.user && api.allowed(c, "who") && html`<form method="post" action="/guestbook" class="panel form">
           ${field({ label: tr("Your greeting"), name: "text", value: text, attrs: `required maxlength="${MAX}"` })}
           <button class="btn">Sign</button>
         </form>`}
@@ -34,6 +36,7 @@ export default {
     api.get("/guestbook", (c) => show(c));
     api.post("/guestbook", async (c) => {
       const me = c.needConfirmed(), text = (await c.form()).str("text", MAX);
+      if (!api.allowed(c, "who")) throw new HttpError(403, "You can't sign here.");
       if (text.length < 3) return show(c, "Please write a little more.", text);
       if (api.tooOften("sign", me.id, 5, 60)) return show(c, "That was a lot at once. Try again later.", text);
       api.db.run("INSERT INTO guestbook (user_id, text, created_at) VALUES (?, ?, ?)", me.id, text, Date.now());

@@ -17,7 +17,7 @@ import { lonely, unreadConversations, unreadNotices } from "../forum.ts";
 import { openCases } from "../moderation.ts";
 import { head, type Meta } from "../seo.ts";
 import { published } from "../pages.ts";
-import { block, navLinks, scripts, styles } from "../hooks.ts";
+import { block, memberForms, navLinks, scripts, styles } from "../hooks.ts";
 import { front, href as pageHref, inMenu } from "../own-pages.ts";
 import { ago, fmt, fullDate, plural, url } from "../util.ts";
 
@@ -271,7 +271,7 @@ export const choice = (label: string, name: string, options: [string, string][],
 };
 
 /** The pages of one's own settings belong together: the same heading and tabs on all of them. */
-export const accountHead = (c: Ctx): Raw => html`<h1>Settings</h1><nav class="tabs" aria-label="Your settings">${([["/account", "Profile"], ["/account/security", "Security"], ["/account/notifications", "Notifications"], ["/account/privacy", "Privacy"], ["/account/name", "Name"], ["/account/keys", "API keys"]] as const).map(([href, label]) => html`<a href="${href}"${c.path === href && raw(' aria-current="page"')}>${tr(label)}</a>`)}</nav>`;
+export const accountHead = (c: Ctx): Raw => html`<h1>Settings</h1><nav class="tabs" aria-label="Your settings">${([["/account", "Profile"], ["/account/security", "Security"], ["/account/notifications", "Notifications"], ["/account/privacy", "Privacy"], ["/account/name", "Name"], ["/account/keys", "API keys"], ...(memberForms.size ? [["/account/extensions", "Extensions"]] as const : [])] as const).map(([href, label]) => html`<a href="${href}"${c.path === href && raw(' aria-current="page"')}>${tr(label)}</a>`)}</nav>`;
 
 /** Text editor. `draft` is the key under which the browser keeps the draft. */
 export const editor = (value = "", draft = "", label = "Text", name = "body", mentions = true, must = true) => html`<div class="editor" data-editor="${mentions ? "mentions" : ""}">

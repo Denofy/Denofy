@@ -5,6 +5,7 @@ import { waitingCount } from "./cases.ts";
 import { isBanned } from "./auth.ts";
 import { db, type Row } from "./db.ts";
 import { eraseConversation, hide, logAction, setPostDeleted, setTopicDeleted } from "./forum.ts";
+import { emit } from "./hooks.ts";
 import { tellUser } from "./live.ts";
 import { sendAnswer, sendDecision } from "./mails.ts";
 import { wants } from "./notices.ts";
@@ -56,6 +57,7 @@ export function ban(u: Row, byId: number, days: number, reason: string, parentId
     db.run("UPDATE users SET banned_at = ?, banned_until = ?, ban_reason = ?, ban_id = ? WHERE id = ?", now, endsAt, reason, id, u.id);
     db.run("DELETE FROM sessions WHERE user_id = ?", u.id);
     logAction(byId, `Member banned: ${days ? plural(days, "day", "days") : "permanently"}`, `${u.username}: ${reason}`, profile(u));
+    emit("user.banned", { userId: u.id, byId, until: endsAt });
   });
 }
 export function unban(u: Row, byId: number) {
@@ -63,6 +65,7 @@ export function unban(u: Row, byId: number) {
     db.run("UPDATE users SET banned_at = NULL, banned_until = NULL, ban_reason = '', ban_id = NULL WHERE id = ?", u.id);
     if (u.ban_id) db.run("UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?", Date.now(), u.ban_id);
     logAction(byId, "Ban lifted", u.username, profile(u));
+    emit("user.unbanned", { userId: u.id, byId });
   });
 }
 

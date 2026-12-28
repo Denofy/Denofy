@@ -27,6 +27,12 @@ export interface Events {
   "post.reacted": { topicId: number; postId: number; userId: number; type: string };
   "report.created": { postId: number };
   "user.registered": { userId: number };
+  "user.renamed": { userId: number; from: string; to: string };
+  /** `until` is null if it has no end. Nothing is told when a ban ends by itself. */
+  "user.banned": { userId: number; byId: number; until: number | null };
+  "user.unbanned": { userId: number; byId: number };
+  /** The name is gone already. To delete what you store, use `personal` instead: it also works for accounts that were deleted while the extension was off. */
+  "user.deleted": { userId: number };
   /** A file of a version was downloaded. Counts once a day per person, and never for its author. */
   "file.downloaded": { fileId: number; postId: number };
 }
@@ -38,9 +44,9 @@ export interface Slots {
   "post.author": { post: Row; topic: Row }; "post.bottom": { post: Row; topic: Row };
   "member.top": { member: Row }; "member.bottom": { member: Row };
 }
-/** One question to administrators. The forum builds the form by itself. */
+/** One question to administrators, or to members with memberSettings(). The forum builds the form by itself. */
 export interface Setting {
-  name: string; label: string; type?: "text" | "long" | "number" | "yesno" | "choice" | "forum";
+  name: string; label: string; type?: "text" | "long" | "number" | "yesno" | "choice" | "forum" | "groups";
   value?: string; hint?: string; choices?: [value: string, label: string][]; min?: number; max?: number;
   /** What it is called if no forum is chosen. */
   none?: string;
@@ -62,6 +68,8 @@ export interface WidgetType {
   problem?: (option: (name: string) => string) => string;
 }
 export type Undo = () => void;
+/** What extensions ask every member, by extension. */
+export const memberForms = new Map<string, Setting[]>();
 type Handler<K extends keyof Events> = (data: Events[K]) => void | Promise<void>;
 type Block<K extends keyof Slots> = (c: Ctx, data: Slots[K]) => Raw | undefined | false | "";
 interface Link { href: string; label: string }

@@ -1,15 +1,16 @@
 /** Help for people who write extensions and themes: examples to start from, checking for mistakes, and packing for others. Only used by the command line, see cli.ts. */
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync } from "node:zlib";
 import { config } from "./config.ts";
-import { folderOf } from "./own-folder.ts";
+import { folderOf, linkSource } from "./own-folder.ts";
 import { ACCENTS } from "./settings.ts";
 import { FONTS, weakSpots } from "./style.ts";
 import { missingIn } from "./texts.ts";
-import { COLORS, parseTheme, THEME_FORMAT, themeFile } from "./themes.ts";
+import { COLORS, parseTheme, reloadThemes, themeErrors, themeFile } from "./themes.ts";
 
 /** `errors` stop it from working. `hints` are worth a look, but may be fine. */
 export interface Report { errors: string[]; hints: string[] }
@@ -22,6 +23,7 @@ export const EXAMPLES: Record<string, string> = {
   page: "a guestbook: a page with a form, a table, and what data protection needs",
   widget: "a box that counts the days to a date",
   events: "a message to members when something happens",
+  member: "something every member can fill in, shown beside their posts",
   script: "a script and a style sheet for browsers",
 };
 /** Copies an example into a new folder. */
@@ -35,13 +37,37 @@ export function createExtension(to: string, id: string, example: string) {
   }
   cpSync(join(examples, example), to, { recursive: true });
   // The example is one folder deeper than an extension
-  put("index.ts", readFileSync(join(to, "index.ts"), "utf8").replace('"../../../src/extension.ts"', '"../../src/extension.ts"'));
+  for (const f of readdirSync(to).filter((x) => x.endsWith(".ts"))) put(f, readFileSync(join(to, f), "utf8").replace(/"\.\.\/\.\.\/\.\.\/src\//g, '"../../src/'));
+}
+
+/* ---------- Testing, and showing changes at once ---------- */
+
+/** Runs the files *.test.ts of an extension, see testing.ts. Returns the exit code. */
+export async function testExtension(id: string): Promise<number> {
+  if (process.versions.deno) throw new Error("Tests of extensions need Node.js.");
+  if (!process.env.TEST_DATABASE_URL) throw new Error("Tests need a database server and a user who may create databases. Say where, for example TEST_DATABASE_URL=postgres://postgres:password@localhost/postgres. Your forum's own database isn't touched. See https://docs.denofy.com/guide/testing.");
+  const folder = folderOf("extensions", id), files = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".test.ts") && !/(^|[\\/])node_modules[\\/]/.test(f)).map((f) => join(folder, f));
+  if (!files.length) throw new Error(`There are no tests in ${folder}. Their names end in .test.ts.`);
+  const broken = folder.startsWith(config.ownDir) ? linkSource() : "";
+  if (broken) throw new Error(broken);
+  return new Promise((ok, fail) => spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "--test", ...files], { stdio: "inherit", env: { ...process.env, EXTENSION: id, NODE_TEST_CONTEXT: undefined } }).on("error", fail).on("exit", (code) => ok(code ?? 1)));
+}
+/** With npm run dev, themes are read again as soon as a file changes. Extensions restart the forum, which Node.js does by itself. */
+export function watchThemes() {
+  let timer: NodeJS.Timeout | undefined;
+  for (const dir of new Set([join(config.ownDir, "themes"), config.themesDir])) if (existsSync(dir)) {
+    watch(dir, { recursive: true }, () => {
+      clearTimeout(timer);
+      // Editors write a file in several steps
+      timer = setTimeout(() => { reloadThemes(); console.log(themeErrors.size ? [...themeErrors].map(([id, e]) => `Theme ${id}: ${e}`).join("\n") : "Themes read again. Reload the page."); }, 100);
+    }).on("error", () => { /* the folder is gone */ }).unref();
+  }
 }
 
 /* ---------- Checking ---------- */
 
-/** Never part of a package. */
-const LEFT_OUT = /^(\.DS_Store|Thumbs\.db|\.git|\.github|\.gitignore|\.vscode|\.idea|node_modules)$/;
+/** Never part of a package. Tests are for whoever writes the extension. */
+const LEFT_OUT = /\.test\.ts$|^(\.DS_Store|Thumbs\.db|\.git|\.github|\.gitignore|\.vscode|\.idea|node_modules)$/;
 /** Things that tell strangers too much. The same as in extensions/plugin-page/package.ts. */
 const SECRET = /(^|\/)(\.env(\.[\w-]+)?|\.npmrc|id_(rsa|ed25519|ecdsa)|[^/]+\.(pem|key|p12|pfx|db|sqlite))$/i;
 /** Paths of all files, without links. */

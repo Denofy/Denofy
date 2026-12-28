@@ -2545,6 +2545,7 @@
   "You can't do this with the group “{0}”, because it has rights that you don't have yourself. Ask a full administrator.": "Das geht mit der Gruppe „{0}“ nicht, weil sie Rechte hat, die du selbst nicht hast. Frag einen vollen Administrator.",
   "You can't change {0}, because this member has rights that you don't have yourself. Ask a full administrator.": "Du kannst {0} nicht ändern, weil dieses Mitglied Rechte hat, die du selbst nicht hast. Frag einen vollen Administrator.",
   "Full administrators can always do everything.": "Volle Administratoren dürfen immer alles.",
+  "Full administrators are always included.": "Volle Administratoren gehören immer dazu.",
   "Visitors who aren't logged in can only read.": "Wer nicht angemeldet ist, kann nur lesen.",
   "The email address isn't confirmed yet, and the settings ask for that before writing.": "Die E-Mail-Adresse ist noch nicht bestätigt, und laut Einstellungen muss sie das vor dem Schreiben sein.",
   "Terms, rules or privacy policy have changed, and this member hasn't agreed yet.": "AGB, Regeln oder Datenschutzerklärung haben sich geändert, und dieses Mitglied hat noch nicht zugestimmt.",

@@ -176,7 +176,7 @@ const commands: Record<string, Command> = {
     if (to === "on" && !exists(id)) throw new Wrong(`There is no extension “${id}”.`);
     remember(id, to === "on"); note(`Extension ${to}`, id); out(`${id} is ${to} once the forum is restarted. Without a restart, use Admin, Extensions.`);
   } },
-  "extension:new": { usage: "extension:new <folder> [--example name]", text: "Create an extension to start from, see https://docs.denofy.com/guide/plugin. Examples: simple, page, widget, events, script", options: { example: { type: "string" } }, async run([id = ""], o) {
+  "extension:new": { usage: "extension:new <folder> [--example name]", text: "Create an extension to start from, see https://docs.denofy.com/guide/plugin. Examples: simple, page, widget, events, member, script", options: { example: { type: "string" } }, async run([id = ""], o) {
     const { createExtension, EXAMPLES } = await import("./develop.ts"), example = String(o.example ?? "simple");
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: extension:new my-extension");
     if (!Object.hasOwn(EXAMPLES, example)) throw new Wrong(`There is no example “${example}”. Possible are:\n${Object.entries(EXAMPLES).map(([k, x]) => `  ${k}: ${x}`).join("\n")}`);
@@ -187,6 +187,10 @@ const commands: Record<string, Command> = {
   } },
   "extension:check": { usage: "extension:check <folder>", text: "Look for mistakes in an extension, without running it", async run([id = ""]) {
     known("extensions", id); report(await (await import("./develop.ts")).checkExtension(id));
+  } },
+  "extension:test": { usage: "extension:test <folder>", text: "Run the tests of an extension in a forum of their own, see https://docs.denofy.com/guide/testing", async run([id = ""]) {
+    known("extensions", id);
+    try { process.exitCode = await (await import("./develop.ts")).testExtension(id); } catch (e) { throw new Wrong((e as Error).message); }
   } },
   "extension:pack": { usage: "extension:pack <folder> [--to folder]", text: "Make a ZIP file of an extension to share it", options: { to: { type: "string" } }, async run([id = ""], o) {
     known("extensions", id);
@@ -212,7 +216,7 @@ const commands: Record<string, Command> = {
       mkdirSync(to, { recursive: true });
       writeFileSync(join(to, "theme.json"), JSON.stringify({ denofy: 1, ...t, name: id, description: "", author: "", version: "0.1.0" }, null, 2) + "\n");
       writeFileSync(join(to, "theme.css"), css || "/* Changes after public/style.css. Prefer the colours in theme.json. */\n");
-      out(`Created ${to}. Try it under Admin, Themes. Reload that page after every change.`);
+      out(`Created ${to}. Try it under Admin, Themes. Reload that page after every change, or start the forum with npm run dev.`);
     });
   } },
   "theme:check": { usage: "theme:check <folder>", text: "Look for mistakes in a theme, and for text that is hard to read", async run([id = ""]) {

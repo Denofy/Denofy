@@ -5,7 +5,7 @@ import { itemsOf } from "./attached.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { forgetVotes, leaveConversation } from "./forum.ts";
-import { erasePersonal, personalData } from "./hooks.ts";
+import { emit, erasePersonal, personalData } from "./hooks.ts";
 import { FRESH } from "./mail.ts";
 import * as search from "./search.ts";
 import { hashPassword } from "./util.ts";
@@ -71,6 +71,7 @@ export function exportUser(u: Row) {
     events: dated(db.all("SELECT title, place, body, starts, ends, repeats, created_at FROM events WHERE user_id = ? ORDER BY id", u.id)),
     answers_to_events: dated(db.all("SELECT e.title, a.day, a.answer, a.created_at FROM event_answers a JOIN events e ON e.id = a.event_id WHERE a.user_id = ? ORDER BY a.day", u.id)),
     contact: dated(db.all("SELECT kind, name, email, category, target, text, created_at, outcome, answer FROM cases WHERE user_id = ? ORDER BY created_at", u.id)),
+    settings_of_extensions: db.all("SELECT extension, name, value FROM extension_choices WHERE user_id = ? ORDER BY extension, name", u.id),
     from_extensions: personalData(u.id),
   };
 }
@@ -108,7 +109,7 @@ export async function deleteUser(u: Row, withPosts: boolean, withMessages = fals
     db.run(
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', signature = '', skin = '',
          avatar_at = NULL, cover_at = NULL, invited_by = NULL, unused_mail_at = NULL, age_confirmed = 0, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, ${FRESH}, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, here_off = '', push_off = 'decision', see_profile = 'all', see_online = 'all', may_write = 'members', show_read = 0, calendar_key = NULL, last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
-    for (const table of ["avatars", "message_reactions", "bot_members", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_refresh", "client_grants", "old_names", "topic_stops", "mailing_people", "event_answers", "failed_logins", "member_rights"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+    for (const table of ["extension_choices", "avatars", "message_reactions", "bot_members", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_refresh", "client_grants", "old_names", "topic_stops", "mailing_people", "event_answers", "failed_logins", "member_rights"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.
     db.run("DELETE FROM cases WHERE user_id = ? AND kind = 'contact'", u.id);
@@ -136,4 +137,5 @@ export async function deleteUser(u: Row, withPosts: boolean, withMessages = fals
   });
   // Afterwards, so that a mistake in an extension never keeps an account alive. Whatever fails here is tried again when that extension starts
   erasePersonal(u.id);
+  emit("user.deleted", { userId: u.id });
 }

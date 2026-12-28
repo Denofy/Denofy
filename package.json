@@ -8,7 +8,7 @@
   "engines": { "node": ">=22.20" },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/main.ts",
-    "dev": "node --disable-warning=ExperimentalWarning --watch src/main.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/main.ts --dev",
     "denofy": "node --disable-warning=ExperimentalWarning src/cli.ts",
     "seed": "node --disable-warning=ExperimentalWarning src/seed.ts",
     "backup": "node --disable-warning=ExperimentalWarning src/make-backup.ts",

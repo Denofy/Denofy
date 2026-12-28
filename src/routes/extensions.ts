@@ -1,6 +1,6 @@
 /** Admin, Extensions: switching them on and off, their settings, and the files they bring for browsers. */
 import { readFile } from "node:fs/promises";
-import { cleanSetting, listExtensions, exists, manifest, publicFile, saveOptions, setEnabled, settingsOf, type Setting } from "../extension.ts";
+import { askingMembers, cleanSetting, listExtensions, saveMemberOptions, sentSetting, exists, manifest, publicFile, saveOptions, setEnabled, settingsOf, type Setting } from "../extension.ts";
 import { logAction } from "../forum.ts";
 import { html, raw, type Raw } from "../html.ts";
 import * as Cat from "../catalogue.ts";
@@ -8,9 +8,11 @@ import { config } from "../config.ts";
 import * as Find from "../find-extension.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { Limiter, MIN, plural } from "../util.ts";
+import { checkText, REFUSED } from "../rules.ts";
+import { db } from "../db.ts";
 import { get, HttpError, notFound, post, type Ctx } from "../http.ts";
 import { tr, trPairs } from "../i18n.ts";
-import { field, problem, select, when } from "../views/layout.ts";
+import { accountHead, field, layout, problem, select, when } from "../views/layout.ts";
 import { adminPage, forumOptions } from "./admin.ts";
 
 /** Where the catalogue is, when somebody last looked, and whether it happens every day. For extensions and themes. */
@@ -86,6 +88,7 @@ export const settingInput = (c: Ctx, s: Setting, value: string): Raw => {
   if (s.type === "yesno") return html`<div class="field"><label><input type="checkbox" name="${name}" value="1"${value === "1" && raw(" checked")}> ${label}</label>${under}</div>`;
   if (s.type === "long") return html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="8" maxlength="${s.max ?? 20_000}"${hint && html` aria-describedby="h-${name}"`}>${"\n"}${value}</textarea>${under}</div>`;
   if (s.type === "choice") return html`${select(label, name, trPairs(s.choices ?? []), value)}${hint && html`<p class="hint">${hint}</p>`}`;
+  if (s.type === "groups") { const on = value.split(","); return html`<fieldset class="pick"><legend>${label}</legend>${db.all("SELECT id, name FROM groups ORDER BY id").map((g) => html`<label><input type="checkbox" name="${name}" value="${g.id}"${on.includes(String(g.id)) && raw(" checked")}> ${tr(g.name)}</label>`)}</fieldset>${hint && html`<p class="hint">${hint}</p>`}<p class="hint">Full administrators are always included.</p>`; }
   if (s.type === "forum") return html`${select(label, name, forumOptions(c, tr(s.none ?? "None"), value), value)}${hint && html`<p class="hint">${hint}</p>`}`;
   return field({ label, name, value, hint: hint || undefined, type: s.type === "number" ? "number" : "text", attrs: s.type === "number" ? `min="${Number(s.min ?? 0)}" max="${Number(s.max ?? 1_000_000)}" step="any"` : `maxlength="${Number(s.max ?? 300)}"` });
 };
@@ -98,13 +101,33 @@ get("/admin/extensions/:name", (c) => {
 });
 post("/admin/extensions/:name/settings", async (c) => {
   const me = c.needAdmin(), { list } = known(c), f = await c.form();
-  saveOptions(c.params.name, Object.fromEntries(list.map((s) => [s.name, cleanSetting(s, f.text(`s-${s.name}`))])));
+  saveOptions(c.params.name, Object.fromEntries(list.map((s) => [s.name, cleanSetting(s, sentSetting(s, f))])));
   logAction(me.id, "Extension changed", c.params.name, `/admin/extensions/${c.params.name}`);
   return c.redirect(`/admin/extensions/${c.params.name}`, "Settings saved.");
+});
+
+/* What members choose for themselves */
+const memberPage = (c: Ctx, error = "", at = "", given?: (name: string) => string) => {
+  const u = c.need(), all = askingMembers();
+  if (!all.length) throw notFound();
+  return layout(c, { title: tr("Extensions"), narrow: true, body: html`${accountHead(c)}<h2>Extensions</h2>${problem(error)}
+    ${all.map((x) => html`<form method="post" action="/account/extensions/${x.id}" class="panel form"><h3>${tr(x.name)}</h3>${x.list.map((s) => settingInput(c, s, given && x.id === at ? given(s.name) : x.value(u.id, s.name)))}<button class="btn">Save settings</button></form>`)}` });
+};
+get("/account/extensions", (c) => c.html(memberPage(c)));
+post("/account/extensions/:name", async (c) => {
+  const u = c.need(), f = await c.form(), x = askingMembers().find((e) => e.id === c.params.name);
+  if (!x) throw notFound();
+  const again = (error: string) => c.html(memberPage(c, error, x.id, (name) => f.text(`s-${name}`)), 422);
+  let values: Record<string, string>;
+  try { values = Object.fromEntries(x.list.map((s) => [s.name, cleanSetting(s, sentSetting(s, f))])); } catch (e) { if (e instanceof HttpError) return again(e.message); throw e; }
+  // Others may see it, so the same rules hold as for a profile
+  if (!c.access.team("fast") && checkText(x.list.filter((s) => !s.type || s.type === "text" || s.type === "long").map((s) => values[s.name]).join(" "))) return again(REFUSED);
+  saveMemberOptions(x.id, u.id, values);
+  return c.redirect("/account/extensions", "Settings saved.");
 });
 
 get("/ext/:name/:file", async (c) => {
   const f = publicFile(c.params.name, c.params.file);
   if (!f) throw notFound();
-  return { status: 200, headers: { "Content-Type": f.type, "Cache-Control": c.q("v") ? "public, max-age=31536000, immutable" : "no-cache" }, body: await readFile(f.path) };
+  return { status: 200, headers: { "Content-Type": f.type, "Cache-Control": c.q("v") && !config.dev ? "public, max-age=31536000, immutable" : "no-cache" }, body: await readFile(f.path) };
 });

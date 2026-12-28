@@ -135,7 +135,6 @@ call({ method: "GET", path: "/members/:id", about: "One member", gives: "A membe
 
 /* ---------- Topics ---------- */
 
-const ORDER: Record<string, string> = { active: "t.last_post_id DESC", new: "t.id DESC", votes: "t.vote_count DESC, t.id DESC" };
 call({ method: "GET", path: "/topics", about: "Topics, those with the latest replies first", gives: "topics, page, more",
   query: { forum: ["integer", "Only from this forum"], label: ["integer", "Only with this label"], author: ["integer", "Only by this member"], sort: ["string", "active, new or votes"], ...PAGING },
   fn: (c) => {
@@ -143,7 +142,7 @@ call({ method: "GET", path: "/topics", about: "Topics, those with the latest rep
     if (c.q("forum")) where += ` AND t.forum_id = ${c.num("forum")}`;
     if (c.q("author")) where += ` AND t.user_id = ${c.num("author")}`;
     if (c.q("label")) where += ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${c.num("label")})`;
-    const order = Object.hasOwn(ORDER, c.q("sort")) ? ORDER[c.q("sort")] : ORDER.active;
+    const order = F.topicOrder(c.q("sort"));
     return paged(c, "topics", (n, o) => F.topicList(c.access, where, order, n, o), (t) => topicJson(t, c.access));
   } });
 call({ method: "GET", path: "/topics/:id", about: "One topic, without its posts", gives: "A topic", fn: (c) => topicJson(one(c, topicOr404(c, c.id).id), c.access) });

@@ -574,6 +574,7 @@
    "about": "there",
    "admin": "there",
    "alert": "there",
+   "allowed": "there",
    "block": "there",
    "check": "there",
    "db": "there",
@@ -581,6 +582,8 @@
    "filterText": "there",
    "get": "there",
    "load": "there",
+   "memberOption": "there",
+   "memberSettings": "there",
    "nav": "there",
    "on": "there",
    "option": "there",
@@ -590,6 +593,7 @@
    "reply": "there",
    "save": "there",
    "script": "there",
+   "sees": "there",
    "settings": "there",
    "stop": "there",
    "style": "there",
@@ -597,6 +601,7 @@
    "theme": "there",
    "tooOften": "there",
    "topic": "there",
+   "topics": "there",
    "upload": "there",
    "versions": "there",
    "widget": "there"
@@ -636,7 +641,11 @@
    "topic.removed": "there",
    "topic.restored": "there",
    "topic.solved": "there",
-   "user.registered": "there"
+   "user.banned": "there",
+   "user.deleted": "there",
+   "user.registered": "there",
+   "user.renamed": "there",
+   "user.unbanned": "there"
   },
   "places": {
    "footer": "there",

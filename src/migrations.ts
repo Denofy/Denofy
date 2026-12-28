@@ -625,4 +625,10 @@ export const migrations: Migration[] = [
   );
   CREATE UNIQUE INDEX articles_topic ON articles(topic_id);
   `,
+  /* 15: what members have chosen in the settings of extensions */ `
+  CREATE TABLE extension_choices (
+    extension VARCHAR(100) NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), name VARCHAR(100) NOT NULL, value TEXT NOT NULL, PRIMARY KEY (extension, user_id, name)
+  );
+  CREATE INDEX extension_choices_user ON extension_choices(user_id);
+  `,
 ];

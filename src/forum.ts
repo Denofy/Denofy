@@ -525,6 +525,9 @@ export function topicList(a: Access, where: string, order: string, limit: number
   return list;
 }
 export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND ${a.topics}`;
+const ORDER: Record<string, string> = { active: "t.last_post_id DESC", new: "t.id DESC", votes: "t.vote_count DESC, t.id DESC" };
+/** For lists that other programs and extensions ask for: active, new or votes. */
+export const topicOrder = (sort = "") => Object.hasOwn(ORDER, sort) ? ORDER[sort] : ORDER.active;
 /** The same without what a member has muted. */
 export const wantedTopics = (a: Access) => visibleTopics(a) + notMuted(a.user?.id ?? 0);
 export const UNREAD = "t.last_post_id > (SELECT read_all_id FROM users WHERE id = :u) AND t.last_post_id > COALESCE((SELECT last_post_id FROM topic_reads WHERE user_id = :u AND topic_id = t.id), 0)";

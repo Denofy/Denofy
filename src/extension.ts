@@ -13,9 +13,9 @@ import { db, type Row } from "./db.ts";
 import { logError } from "./errors.ts";
 import * as files from "./files.ts";
 import * as F from "./forum.ts";
-import { addBlock, addCheck, addFilter, addPersonal, addWidget, erasePersonal, every, navLinks, on, personal, put, scripts, styles, type Personal, type Setting, type Slots, type Undo } from "./hooks.ts";
+import { addBlock, addCheck, addFilter, addPersonal, addWidget, erasePersonal, every, memberForms, navLinks, on, personal, put, scripts, styles, type Personal, type Setting, type Slots, type Undo } from "./hooks.ts";
 import { learn, tr } from "./i18n.ts";
-import { forbidden, get, HttpError, lines, notFound, oneLine, post, type Ctx } from "./http.ts";
+import { forbidden, get, HttpError, lines, notFound, oneLine, post, type Ctx, type Form } from "./http.ts";
 import type { Raw } from "./html.ts";
 import { forumJson, memberJson, postJson, topicJson } from "./json.ts";
 import { saveSettings, settings } from "./settings.ts";
@@ -57,6 +57,8 @@ export interface Writing { text: string; files?: Upload[]; version?: string;
 /** `pending` means that a moderator has to approve it first. */
 export interface Written { topicId: number; postId: number; pending: boolean }
 export interface Release { postId: number; version: string; at: number; downloads: number; files: { name: string; href: string }[] }
+/** Which topics to list, newest activity first. `sort` is active, new or votes, `limit` goes up to 50. */
+export interface Wanted { forum?: number; author?: number; label?: number; sort?: "active" | "new" | "votes"; limit?: number }
 /** What `about` returns: the same as the API of the forum, see https://docs.denofy.com/reference/connecting. */
 export interface About { member: ReturnType<typeof memberJson>; topic: ReturnType<typeof topicJson>; post: ReturnType<typeof postJson>; forum: ReturnType<typeof forumJson> }
 
@@ -102,6 +104,16 @@ export interface Api {
   alert: (userId: number, text: () => string, link: string) => void;
   /** A member, topic, post or forum by its number, in the format of the API. Unlike the tables of the forum, that stays the same. Who may see it is not checked here. */
   about: <K extends keyof About>(kind: K, id: number) => About[K] | undefined;
+  /** Topics that whoever is here may see, without those they have muted. In the format of the API. */
+  topics: (c: Ctx, wanted?: Wanted) => About["topic"][];
+  /** Whether whoever is here may see this topic, post or forum. */
+  sees: (c: Ctx, kind: "topic" | "post" | "forum", id: number) => boolean;
+  /** Whether whoever is here belongs to a group chosen in the setting `name` of the type "groups". Full administrators always do. */
+  allowed: (c: Ctx, name: string) => boolean;
+  /** Questions for every member, on a page of their own settings. They are part of their export and go with the account. */
+  memberSettings: (list: MemberSetting[]) => void;
+  /** What this member has chosen there, or the value it has at first. */
+  memberOption: (userId: number, name: string) => string;
   /** Stops people who do something too often: true if `who` did it `times` in the last `minutes`. Otherwise this time counts. */
   tooOften: (what: string, who: string | number, times: number, minutes: number) => boolean;
   /** What you store about members: for the export of their data, and to delete it with their account. */
@@ -115,6 +127,8 @@ export interface Api {
   /** Runs when the extension is switched off. Everything registered above ends by itself. */
   stop: (fn: () => void) => void;
 }
+/** Forums and groups are for administrators. */
+export type MemberSetting = Setting & { type?: "text" | "long" | "number" | "yesno" | "choice" };
 export interface Extension { setup: (api: Api) => void | Promise<void> }
 export interface Manifest { name: string; description: string; version: string; author: string; homepage: string; denofy: number; needs: string[] }
 export interface Info extends Manifest { id: string; enabled: boolean; running: boolean; error?: string; settings: boolean; /** Made and tested by Denofy, and updated together with it. */ official: boolean }
@@ -197,6 +211,18 @@ function about(kind: keyof About, id: number) {
   if (kind === "member") { const u = find("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL"); return u && memberJson(u); }
   const n = find("SELECT * FROM nodes WHERE id = ?"); return n && forumJson(n);
 }
+function sees(c: Ctx, kind: "topic" | "post" | "forum", id: number): boolean {
+  const n = Math.trunc(Number(id)) || 0;
+  if (kind === "forum") return c.access.can("view", n);
+  const t = db.get(kind === "topic" ? "SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL" : "SELECT t.* FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ? AND p.deleted_at IS NULL AND t.deleted_at IS NULL", n);
+  return !!t && c.access.sees(t);
+}
+function topics(c: Ctx, w: Wanted = {}) {
+  let where = F.wantedTopics(c.access);
+  const add = (sql: string, id?: number) => { if (id !== undefined) where += sql.replace("?", String(Math.trunc(Number(id)) || 0)); };
+  add(" AND t.forum_id = ?", w.forum); add(" AND t.user_id = ?", w.author); add(" AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ?)", w.label);
+  return F.topicList(c.access, where, F.topicOrder(w.sort), Math.min(Math.max(1, Math.trunc(Number(w.limit ?? 10)) || 1), 50)).map((t) => topicJson(t, c.access));
+}
 /** Accounts can be deleted while an extension is off, or come back with a backup. What it knows about them goes at its next start. */
 function eraseMissed(id: string) {
   const key = "personal.erased", now = Date.now();
@@ -224,6 +250,10 @@ function apiFor(id: string, r: Running): Api {
     tables: (steps) => {
       for (let v = Number(stored(id, "tables") ?? 0); v < steps.length; v++) db.tx(() => { db.exec(steps[v]); db.run("INSERT INTO extension_steps (extension, code) VALUES (?, ?)", id, steps[v]); saveSettings({ [`${prefix(id)}tables`]: String(v + 1) }); });
     },
+    topics, sees,
+    allowed: (c, name) => { const list = api.option(name).split(",").map(Number); return c.access.isAdmin || c.access.groups.some((g) => list.includes(Number(g.id))); },
+    memberSettings: (list) => { if (!memberForms.has(id)) r.undo.push(() => void memberForms.delete(id)); memberForms.set(id, list); },
+    memberOption: (userId, name) => memberValue(id, userId, name),
     about: about as Api["about"], personal: keep((p) => addPersonal(id, p)),
     tooOften: (what, who, times, minutes) => {
       const l = limits.get(what) ?? new Limiter(times, minutes * MIN), key = String(who);
@@ -277,7 +307,8 @@ const STARTING = "ext.starting";
 export async function loadExtensions() {
   if (config.safeMode) return console.log("Safe mode: extensions, themes and own CSS are off.");
   const guilty: string = db.value("SELECT value FROM settings WHERE key = ?", STARTING) ?? "";
-  if (guilty) {
+  // While somebody works on extensions, saving a file can stop the server in the middle of a start
+  if (guilty && !config.dev) {
     remember(guilty, false);
     errors.set(guilty, "It stopped the server while starting and was switched off.");
     logError(`Extension ${guilty}`, new Error("It stopped the server while starting and was switched off."));
@@ -341,6 +372,7 @@ export const settingsOf = (id: string): { list: Setting[]; value: (name: string)
 export function cleanSetting(s: Setting, given: string): string {
   if (s.type === "yesno") return given === "1" ? "1" : "0";
   if (s.type === "choice") return s.choices?.some(([v]) => v === given) ? given : s.value ?? "";
+  if (s.type === "groups") { const all = new Set(db.all("SELECT id FROM groups").map((g) => Number(g.id))); return [...new Set(given.split(",").map(Number))].filter((x) => all.has(x)).join(","); }
   if (s.type === "forum") return /^\d{1,15}$/.test(given) ? given : "0";
   if (s.type === "number") {
     const n = Number(given.trim() || NaN), min = s.min ?? 0, max = s.max ?? 1_000_000;
@@ -348,6 +380,15 @@ export function cleanSetting(s: Setting, given: string): string {
     return String(n);
   }
   return given.slice(0, s.max ?? (s.type === "long" ? 20_000 : 300));
+}
+/** What a form says about a setting. Several groups can be ticked. */
+export const sentSetting = (s: Setting, f: Form) => s.type === "groups" ? f.all(`s-${s.name}`).join(",") : f.text(`s-${s.name}`);
+
+const memberValue = (id: string, userId: number, name: string): string => db.value("SELECT value FROM extension_choices WHERE extension = ? AND user_id = ? AND name = ?", id, userId, name) ?? memberForms.get(id)?.find((x) => x.name === name)?.value ?? "";
+/** Extensions that ask members something, for the page with their settings. */
+export const askingMembers = () => [...memberForms].map(([id, list]) => ({ id, name: manifest(id).name, list, value: (userId: number, name: string) => memberValue(id, userId, name) }));
+export function saveMemberOptions(id: string, userId: number, values: Record<string, string>) {
+  db.tx(() => { for (const [name, value] of Object.entries(values)) db.put("extension_choices", ["extension", "user_id", "name"], { extension: id, user_id: userId, name, value }); });
 }
 export const saveOptions = (id: string, values: Record<string, string>) => saveSettings(Object.fromEntries(Object.entries(values).map(([k, v]) => [prefix(id) + k, v])));
 
