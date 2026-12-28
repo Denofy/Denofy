@@ -122,9 +122,11 @@ get("/bookmarks", (c) => {
 
 export const peopleTabs = (c: Ctx) => db.get("SELECT 1 FROM groups WHERE joining <> 'closed'") || (c.user && C.groupsOf(c.user.id).length)
   ? html`<nav class="tabs" aria-label="Members and groups">${[["/members", tr("Members")], ["/groups", tr("Groups")]].map(([h, l]) => html`<a href="${h}"${c.path === h && raw(' aria-current="page"')}>${l}</a>`)}</nav>` : html``;
+/** Groups that can be joined, and those the reader is in. Team groups are not among them. */
+export const openGroups = (c: Ctx) => db.all(`SELECT g.*, (SELECT COUNT(*) FROM user_groups x WHERE x.group_id = g.id) n FROM groups g WHERE g.is_staff = 0 AND g.areas = '' AND g.builtin = 0 AND (g.joining <> 'closed' OR g.id IN ${idList((c.user ? C.groupsOf(c.user.id) : []).map((g) => g.id))}) ORDER BY g.name`);
 get("/groups", (c) => {
   const mine = new Map((c.user ? C.groupsOf(c.user.id) : []).map((g) => [g.id, g]));
-  const list = db.all(`SELECT g.*, (SELECT COUNT(*) FROM user_groups x WHERE x.group_id = g.id) n FROM groups g WHERE g.is_staff = 0 AND g.areas = '' AND g.builtin = 0 AND (g.joining <> 'closed' OR g.id IN ${idList([...mine.keys()])}) ORDER BY g.name`);
+  const list = openGroups(c);
   const asked = new Set(c.user ? db.all("SELECT group_id FROM group_requests WHERE user_id = ?", c.user.id).map((r) => r.group_id) : []);
   return c.html(layout(c, { title: tr("Groups"), body: html`<h1>Groups</h1>${peopleTabs(c)}
     ${list.length ? list.map((g) => html`<section class="panel form"><h2>${g.name}</h2>${g.description && html`<p>${g.description}</p>`}<p class="hint">${plural(g.n, "member", "members")}.${g.joining === "auto" && tr` You get in automatically with: ${C.ruleText(g)}.`}</p>

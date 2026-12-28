@@ -7,16 +7,17 @@ import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { type Access, type Team, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
-import { isBanned } from "../auth.ts";
-import { Limiter, HOUR, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
+import { isBanned, nameKey } from "../auth.ts";
+import { Limiter, DAY, HOUR, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { avatar, editor, field, hue, icon, layout, mark, pager, problem, select, tally, userLink, when, teamTag } from "../views/layout.ts";
 import { inbox, isShow, latest } from "../views/inbox.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import * as Msg from "../messages.ts";
 import { dropDraft } from "../drafts.ts";
-import { badgeView, fieldValue, peopleTabs, watchMenu } from "./community.ts";
+import { badgeView, fieldValue, openGroups, peopleTabs, watchMenu } from "./community.ts";
 import * as C from "../community.ts";
+import { levelsOf } from "../levels.ts";
 import { memberTools } from "./tools.ts";
 import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
@@ -25,20 +26,56 @@ import { coverView, formerly, levelFor, reactionsOf, solutionsOf } from "./membe
 import { plain, shorten } from "../seo.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
-const SORTS: Record<string, [label: string, sql: string]> = { "": ["Most posts", "u.post_count DESC, u.id"], new: ["Newest", "u.id DESC"], name: ["By name", "u.username_key"] };
+/* ---------- All members ---------- */
+
+const SORTS: Record<string, string> = { "": "Most posts", new: "Newest", active: "Recently active", name: "By name" };
+const SHOWS: Record<string, string> = { "": "Everyone", online: "Online now", team: "Team" };
+const PER_PAGE = 30, STRIP = 6, STAFF = "(g.is_staff = 1 OR g.areas <> '')";
+const FROM = "FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL";
+
+/** A few people side by side, with one line about each. */
+const strip = (title: string, href: string, list: Row[], line: (u: Row) => Raw) => list.length > 0 && html`<section class="panel box"><div class="section"><h2>${title}</h2><a href="${href}">Show all<span class="sr"> (${title})</span></a></div>
+  <ul class="folk">${list.map((u) => html`<li>${avatar(u as any)}<p>${userLink(u.id, u.username)}<span>${line(u)}</span></p></li>`)}</ul></section>`;
+
 get("/members", (c) => {
-  const sort = Object.hasOwn(SORTS, c.q("sort")) ? c.q("sort") : "";
-  const q = c.q("name").slice(0, 40);
-  const like = `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
-  const total: number = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND username_key LIKE ? ESCAPE '\\'", like);
-  const list = db.all(
-    `SELECT u.*, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id
-     WHERE u.deleted_at IS NULL AND username_key LIKE ? ESCAPE '\\' ORDER BY ${SORTS[sort][1]} LIMIT 30 OFFSET ?`, like, (c.page - 1) * 30);
-  return c.html(layout(c, { title: tr("Members"), body: html`<h1>Members</h1>${peopleTabs(c)}
-    <form class="panel form inline">${field({ label: tr("Name"), name: "name", type: "search", value: q })}${select(tr("Order"), "sort", Object.entries(SORTS).map(([k, [label]]): [string, string] => [k, tr(label)]), sort)}<button class="btn">Search</button></form>
-    ${list.length ? html`<ul class="people panel">${list.map((u) => html`<li>${avatar(u as any)}<p>${userLink(u.id, u.username)}${u.is_staff ? html` ${teamTag(u.group_id, u.group_name)}` : ""}
-      <span>${plural(u.post_count, "post", "posts")}, joined ${shortDate(u.created_at)}</span></p></li>`)}</ul>` : html`<p class="empty panel">Nobody found.</p>`}
-    ${pager(c, c.page, Math.ceil(total / 30))}` }));
+  const now = Date.now(), pick = (k: string, all: Record<string, string>) => Object.hasOwn(all, c.q(k)) ? c.q(k) : "";
+  const sort = pick("sort", SORTS), show = pick("show", SHOWS), q = c.q("name").trim().slice(0, 40), key = nameKey(q).replace(/[\\%_]/g, "\\$&");
+  const groups = openGroups(c), group = groups.find((g) => String(g.id) === c.q("group"));
+  // Who hides the last visit is missing among those online and comes last in the order by activity, so neither says anything about them
+  const seesVisit = W.seesOnlineSql(c.access), online = `(u.last_seen_at > ${now - 10 * MIN} AND ${seesVisit})`, visit = `CASE WHEN ${seesVisit} THEN u.last_seen_at ELSE 0 END`;
+  const free = `(u.banned_at IS NULL OR (u.banned_until IS NOT NULL AND u.banned_until <= ${now}))`;
+  const base = `${FROM}${c.access.team("ban") || c.access.team("private") ? "" : ` AND ${free}`}`;
+  const where = `${base}${q ? " AND u.username_key LIKE ? ESCAPE '\\'" : ""}${show === "online" ? ` AND ${online}` : show === "team" ? ` AND ${STAFF}` : ""}${group
+    ? ` AND ${W.seesProfileSql(c.access)} AND EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ${Number(group.id)})` : ""}`, values = q ? [`%${key}%`] : [];
+  const order = { "": "u.post_count DESC, u.id", new: "u.id DESC", active: `${visit} DESC, u.post_count DESC, u.id`, name: "u.username_key" }[sort];
+  const first = q ? `CASE WHEN u.username_key LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, ` : ""; // names that begin with it
+  const narrowed = !!(q || show || group), everyone: number = db.value(`SELECT COUNT(*) ${base}`), total: number = narrowed ? db.value(`SELECT COUNT(*) ${where}`, ...values) : everyone;
+  const list = db.all(`SELECT u.*, g.name group_name, CASE WHEN ${STAFF} THEN 1 ELSE 0 END staff, CASE WHEN ${online} THEN 1 ELSE 0 END online, CASE WHEN ${seesVisit} THEN 1 ELSE 0 END sees_visit, CASE WHEN ${W.seesProfileSql(c.access)} THEN 1 ELSE 0 END sees_profile
+     ${where} ORDER BY ${first}${order} LIMIT ${PER_PAGE} OFFSET ?`, ...values, ...(q ? [`${key}%`] : []), (c.page - 1) * PER_PAGE);
+  const ranks = C.ranks(), levels = levelsOf(list.filter((u) => u.sees_profile).map((u) => ({ id: u.id, post_count: u.post_count })));
+
+  const at = (change: Record<string, string>) => { const p = new URLSearchParams(Object.entries({ name: q, sort, show, group: group ? String(group.id) : "", ...change }).filter(([, v]) => v)); return `/members${p.size ? `?${p}` : ""}`; };
+  const here = (yes: boolean) => yes && raw(' aria-current="page"');
+  const hidden = Object.entries({ sort, show, group: group ? String(group.id) : "" }).filter(([, v]) => v).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`);
+
+  const start = !narrowed && !sort && c.page === 1;
+  const team = !start ? [] : db.all(`SELECT u.id, u.username, u.avatar_at, u.group_id, g.name group_name ${FROM} AND ${free} AND ${STAFF} ORDER BY g.is_admin DESC, g.is_staff DESC, u.username_key LIMIT ${STRIP}`);
+  const fresh = !start ? [] : db.all(`SELECT u.id, u.username, u.avatar_at, u.created_at ${FROM} AND ${free} AND u.held = 0 AND NOT ${STAFF} AND u.created_at > ? ORDER BY u.id DESC LIMIT ${STRIP}`, now - 30 * DAY);
+
+  const card = (u: Row) => {
+    const title = u.title || C.rankFor(ranks, u.post_count), level = levels.get(u.id);
+    return html`<li><span class="face">${avatar(u as any, "l")}${!!u.online && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
+      <div><p class="name">${userLink(u.id, u.username)}${!!u.staff && teamTag(u.group_id, u.group_name)}${isBanned(u) && html`<span class="tag bad">Banned</span>`}</p>${title && html`<p class="utitle">${title}</p>`}
+        <p class="byline"><span>${plural(u.post_count, "post", "posts")}</span>${level && html`<span>Level ${fmt(level.level)}</span>`}${sort === "active" && u.sees_visit ? html`<span>Last seen: ${when(u.last_seen_at)}</span>` : html`<span>Joined ${shortDate(u.created_at)}</span>`}${!!u.sees_profile && u.location && html`<span>${symbol("map")}${u.location}</span>`}</p></div></li>`;
+  };
+  return c.html(layout(c, { title: tr("Members"), body: html`<div class="counted"><h1>Members</h1><p class="hint">${plural(everyone, "member", "members")}</p></div>${peopleTabs(c)}
+    <div class="seek"><form action="/members" role="search" aria-label="Members">${hidden}<label class="sr" for="f-name">Name</label><input id="f-name" name="name" type="search" value="${q}" maxlength="40" placeholder="${tr("Find a member")}" autocomplete="off"><button class="btn" aria-label="Search">${icon("search")}</button></form>
+      <nav class="tabs" aria-label="Order">${Object.entries(SORTS).map(([k, l]) => html`<a href="${at({ sort: k })}"${here(k === sort)}>${tr(l)}</a>`)}</nav></div>
+    <nav class="chips" aria-label="Filters">${Object.entries(SHOWS).map(([k, l]) => html`<a href="${at({ show: k, group: "" })}"${here(k === show && !group)}>${tr(l)}</a>`)}${groups.map((g) => html`<a href="${at({ show: "", group: String(g.id) })}"${here(g === group)}>${g.name}</a>`)}</nav>
+    ${(team.length > 0 || fresh.length > 0) && html`<div class="meet">${strip(tr("Team"), at({ show: "team" }), team, (u) => teamTag(u.group_id, u.group_name))}${strip(tr("New here"), at({ sort: "new" }), fresh, (u) => when(u.created_at))}</div><h2>All members</h2>`}
+    ${narrowed && list.length > 0 && html`<p class="hint found">${tr`${fmt(total)} found`}${q && html` · <a href="${at({ name: "" })}">Clear search</a>`}</p>`}
+    ${list.length ? html`<ul class="people crew">${list.map(card)}</ul>` : html`<div class="empty panel"><p>${q ? tr`Nobody found for “${q}”.` : tr("Nobody found.")}</p>${narrowed && html`<p><a class="btn quiet" href="/members">Show all members</a></p>`}</div>`}
+    ${pager(c, c.page, Math.ceil(total / PER_PAGE))}` }));
 });
 
 get("/member/:id", (c) => {
