@@ -28,9 +28,10 @@ server.listen(config.port, config.host, () => {
 process.on("uncaughtException", (e) => { logError("Crash", e); process.exit(1); });
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
+    const end = () => { flush(); db.close(); process.exit(0); };
     closeAll();
-    server.close(() => { flush(); db.close(); process.exit(0); });
+    server.close(end);
     server.closeIdleConnections();
-    setTimeout(() => process.exit(0), 3000).unref();
+    setTimeout(end, 3000).unref();
   });
 }

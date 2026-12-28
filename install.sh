@@ -408,14 +408,14 @@ install_caddy() {
   conf=$prefix/etc/caddy
   mkdir -p "$conf"
   before=
-  if [ -f "$conf/Caddyfile" ]; then before="$conf/Caddyfile.before-denofy"; [ -f "$before" ] || cp "$conf/Caddyfile" "$before"; fi
+  if [ -f "$conf/Caddyfile" ]; then before="$conf/Caddyfile.before-denofy"; [ -f "$before" ] || cp "$conf/Caddyfile" "$before"; cp "$conf/Caddyfile" "$work/Caddyfile"; fi
   caddy_site > "$conf/denofy.caddy"
   # A new Caddy only shows its welcome page. One that was here before keeps its sites and gets one more.
   if [ "$fresh" = 1 ] || [ -z "$before" ]; then echo "import denofy.caddy" > "$conf/Caddyfile"
   elif ! grep -q '^import denofy.caddy' "$conf/Caddyfile"; then printf '\nimport denofy.caddy\n' >> "$conf/Caddyfile"; fi
   if ! caddy validate --config "$conf/Caddyfile" --adapter caddyfile >"$work/caddy.log" 2>&1; then
     tail -n 3 "$work/caddy.log"
-    [ -z "$before" ] || cp "$before" "$conf/Caddyfile"
+    [ -z "$before" ] || cp "$work/Caddyfile" "$conf/Caddyfile"
     say "Caddy doesn't accept the new settings, so its old ones stay. The new part is in $conf/denofy.caddy."
     caddy=0
     return

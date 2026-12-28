@@ -53,7 +53,7 @@ test("Every filter, alone and together", () => {
 
 test("Search page and API", async () => {
   const page = await guest.get("/search?q=oak&author=Boss&sort=new");
-  assert.match(page.text, /<details class="filters" open>/); assert.match(page.text, /2 results[\s\S]*<mark>oak<\/mark>/); assert.match(page.text, /value="new" selected/);
+  assert.match(page.text, /<details class="filters">/); assert.match(page.text, /2 results[\s\S]*<mark>oak<\/mark>/); assert.match(page.text, /value="new" selected/);
   assert.match((await guest.get("/search?author=%3Cb%3E")).text, /There is no member “&lt;b&gt;”/); assert.match((await guest.get("/search?q=oak&from=2030-01-01")).text, /Try fewer words or filters/);
   assert.doesNotMatch((await guest.get("/search")).text, /Nothing found|class="filters" open/);
   const r = JSON.parse((await guest.get("/api/v1/search?q=oak&within=titles")).text);

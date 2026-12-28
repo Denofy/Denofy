@@ -114,6 +114,8 @@ export class Ctx {
     const secure = config.baseUrl.startsWith("https:") ? "; Secure" : "";
     this.outCookies.push(`${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
   }
+  /** Tells the browser that this text has arrived, so that it can forget its own copy of the draft. See app.js. */
+  arrived(key: string) { this.outCookies.push(`sent=${key}; Path=/; SameSite=Lax; Max-Age=60${config.baseUrl.startsWith("https:") ? "; Secure" : ""}`); }
   get cookies() { return this.outCookies; }
   /** The connection for limits: with IPv6, one visitor has far more than one address. */
   get net() { return network(this.ip); }
@@ -206,7 +208,8 @@ export function safePath(p: string): string {
   if (!/^\/(?![/\\])/.test(p)) return "/";
   try {
     const u = new URL(p, "http://local");
-    return u.host === "local" ? u.pathname + u.search + u.hash : "/";
+    // Dots in a path are gone by now, so /.//evil.example has become //evil.example
+    return u.host === "local" && !u.pathname.startsWith("//") ? u.pathname + u.search + u.hash : "/";
   } catch { return "/"; }
 }
 

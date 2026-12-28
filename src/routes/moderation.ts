@@ -1,5 +1,5 @@
 /** Warnings, removals with a reason, objections, spam clean-up and blocking. */
-import type { Team } from "../access.ts";
+import { Access, type Team } from "../access.ts";
 import { tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
@@ -100,13 +100,13 @@ post("/member/:id/block", async (c) => {
 
 /* ---------- Decisions, as seen by the member ---------- */
 
-const AFFECTED = "SELECT p.body, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?";
+const AFFECTED = "SELECT p.body, t.title, t.forum_id, t.user_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?";
 function decisionPage(c: Ctx, d: Row, action: string, error = ""): Raw {
-  const p = d.post_id && db.get(AFFECTED, d.post_id), t = d.kind === "reply" && db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL", d.topic_id), seen = t && c.access.sees(t);
+  const p = d.post_id && db.get(AFFECTED, d.post_id), about = db.get("SELECT * FROM users WHERE id = ?", d.user_id), t = d.kind === "reply" && db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL", d.topic_id), seen = t && c.access.sees(t);
   return layout(c, { title: tr("Decision by the moderators"), narrow: true, body: html`<h1>${M.what(d)}</h1>${problem(error)}
     ${d.withdrawn_at && html`<p class="note ok">This decision was withdrawn on ${shortDate(d.withdrawn_at)}.</p>`}
     <section class="panel form"><h2>Reason</h2><p class="pre">${d.reason}</p>
-      ${p && html`<h2>What it is about</h2><blockquote><b>${p.title}</b><br><span class="pre">${p.body.slice(0, 2000)}</span></blockquote>`}
+      ${p && html`<h2>What it is about</h2><blockquote>${!!about && new Access(about).sees(p) && html`<b>${p.title}</b><br>`}<span class="pre">${p.body.slice(0, 2000)}</span></blockquote>`}
       ${seen && html`<p><a href="${url("topic", t.id, t.title)}">Go to the topic</a>. You can still read it and take part everywhere else.</p>`}
       <p class="hint">Decided ${when(d.created_at)}${d.parent_id ? tr(", automatically after a warning by a moderator") : tr(" by a moderator")}.${!!d.reported && tr(" Another member had reported the post.")}${
         d.kind === "warning" && ` ${d.ends_at ? tr`The points expire on ${shortDate(d.ends_at)}.` : tr("The points don't expire.")}`}</p></section>

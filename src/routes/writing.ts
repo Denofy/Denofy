@@ -101,8 +101,9 @@ post("/file/:key/delete", (c) => {
 /** For illegal content: gone at once, no trash. */
 post("/post/:id/files/delete", (c) => {
   const u = c.need();
-  const p = db.get("SELECT p.id, t.forum_id, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", c.id);
-  if (!p || !c.access.can("remove", p.forum_id)) throw notFound();
+  const p = db.get("SELECT p.id, p.deleted_at, t.deleted_at topic_gone, t.forum_id, t.user_id, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", c.id);
+  if (!p || !c.access.can("remove", p.forum_id) || !c.access.sees(p)) throw notFound();
+  if (!p.deleted_at && !p.topic_gone) throw new HttpError(409, "Remove the post first.");
   const list = files.ofPost(p.id);
   for (const f of list) files.remove(f, true);
   logAction(u.id, "Files deleted for good", `${p.title} (${list.length})`, `/post/${p.id}`, p.forum_id);
@@ -172,7 +173,7 @@ post("/scheduled/:id/publish", (c) => {
 });
 post("/scheduled/:id/delete", (c) => { db.run("DELETE FROM scheduled WHERE id = ?", mine(c).id); return c.redirect("/drafts", "Deleted."); });
 
+/** Also for the search field at the top. Everybody only gets what they may read. */
 get("/api/similar", (c) => {
-  c.need();
   return c.json(similar(c.access, c.q("q").slice(0, 150)).map((t) => ({ title: t.title, href: url("topic", t.id, t.title), solved: !!t.solution_id, replies: t.reply_count, note: [t.solution_id ? tr("solved") : "", plural(t.reply_count, "reply", "replies")].filter(Boolean).join(", ") })));
 });

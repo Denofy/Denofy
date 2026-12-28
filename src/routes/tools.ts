@@ -29,7 +29,7 @@ post("/mod/topics", async (c) => {
   const me = c.need();
   const f = await c.form(), action = f.str("action"), right = Object.hasOwn(BULK, action) ? BULK[action] : undefined;
   const back = safePath(f.str("back"));
-  const list = [...new Set(f.ints("topic"))].slice(0, 200).map((id) => db.get("SELECT * FROM topics WHERE id = ? AND merged_into IS NULL", id)).filter((t): t is Row => !!t && (right ? c.access.can(right, t.forum_id) : mayBulk(c, t.forum_id)));
+  const list = [...new Set(f.ints("topic"))].slice(0, 200).map((id) => db.get("SELECT * FROM topics WHERE id = ? AND merged_into IS NULL", id)).filter((t): t is Row => !!t && c.access.sees(t) && (right ? c.access.can(right, t.forum_id) : mayBulk(c, t.forum_id)));
   if (!list.length) throw new HttpError(422, "Choose at least one topic.");
   const reason = f.text("reason").slice(0, 1000), to = f.int("forum");
   const set = (sql: string, what: string) => (t: Row) => { db.run(`UPDATE topics SET ${sql} WHERE id = ?`, t.id); log(t, what); };
@@ -84,7 +84,7 @@ function modTopic(c: Ctx, ...rights: Mod[]): Row {
 function findTopic(c: Ctx, text: string, not: number): Row | string {
   const id = Number(/^\d{1,15}$/.exec(text)?.[0] ?? /\/topic\/(\d{1,15})/.exec(text)?.[1]);
   const t = id ? db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL", id) : undefined;
-  if (!t || !c.access.can("move", t.forum_id)) return "Enter the address of a topic that you moderate.";
+  if (!t || !c.access.can("move", t.forum_id) || !c.access.sees(t)) return "Enter the address of a topic that you moderate.";
   return t.id === not ? "Choose a different topic." : t;
 }
 

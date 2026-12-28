@@ -348,3 +348,64 @@ test("Previews have a limit, because rendering costs time", async () => {
   for (let i = 0; i < 31; i++) last = (await b.post("/api/preview", { body: "x" })).status;
   assert.equal(last, 429);
 });
+
+test("Addresses to return to stay on this site, whatever the dots in them become", async () => {
+  const { safePath } = await import("../src/http.ts");
+  for (const bad of ["/.//evil.example", "/x/..//evil.example", "/%2e//evil.example", "//evil.example", "https://evil.example"]) assert.equal(safePath(bad), "/", bad);
+  assert.equal(safePath("/topic/1?page=2#p3"), "/topic/1?page=2#p3");
+});
+
+test("Many members behind one address can sign in, wrong passwords still count", async () => {
+  for (let i = 0; i < 45; i++) assert.ok((await login("Boss", PW, "192.0.2.77")).user, `login ${i}`);
+  for (let i = 0; i < 8; i++) await login("Boss", "wrong", "192.0.2.78");
+  assert.match((await login("Boss", PW, "192.0.2.78")).error!, /Too many failed attempts/);
+});
+
+test("Nobody leaves a group that takes rights away", async () => {
+  const { setValue } = await import("../src/admin-rights.ts"), b = new Browser(), id = uid("Anna");
+  await logIn(b, "Anna");
+  const g = db.run("INSERT INTO groups (name) VALUES ('Quiet')").id;
+  db.run("INSERT INTO user_groups (user_id, group_id, created_at) VALUES (?, ?, 1)", id, g);
+  const inIt = () => db.value("SELECT COUNT(*) FROM user_groups WHERE user_id = ? AND group_id = ?", id, g);
+  setValue(g, forum, "reply", -1);
+  assert.doesNotMatch((await b.get("/groups")).text, new RegExp(`/groups/${g}/leave`));
+  assert.equal((await b.post(`/groups/${g}/leave`)).status, 403); assert.equal(inIt(), 1);
+  setValue(g, forum, "reply", undefined);
+  assert.equal((await b.post(`/groups/${g}/leave`)).status, 303); assert.equal(inIt(), 0);
+});
+
+test("A topic that isn't waiting any more is not published twice, and its number doesn't skip questions", async () => {
+  const before = db.value("SELECT COUNT(*) FROM topics");
+  assert.equal((await admin.post("/new-topic", { forum: String(forum), title: "Second time", body: "Text", scheduled: "999999" })).status, 409);
+  assert.equal(db.value("SELECT COUNT(*) FROM topics"), before);
+});
+
+test("The browser forgets its copy of a text only once it has arrived", async () => {
+  const b = admin;
+  const t = await newTopic(b, "For the copy"); assert.equal(b.jar.get("sent"), "new-topic");
+  b.jar.delete("sent");
+  assert.equal((await b.post(`/topic/${t}/reply`, { body: "" })).status, 422); assert.equal(b.jar.get("sent"), undefined);
+  await reply(b, t, "Now"); assert.equal(b.jar.get("sent"), `topic-${t}`);
+});
+
+test("Files are deleted for good only after the post is removed", async () => {
+  const b = admin;
+  const t = await newTopic(b, "Still there");
+  assert.equal((await b.post(`/post/${firstPost(t)}/files/delete`)).status, 409);
+});
+
+test("What a spammer wrote stays while somebody's report about it is open", async () => {
+  const F = await import("../src/forum.ts"), M = await import("../src/moderation.ts"), b = new Browser();
+  await b.post("/register", { username: "Sam", email: "sam@mail.example", password: PW, answer: "A Saw" });
+  const sam = uid("Sam"); assert.ok(sam);
+  const told = F.startConversation(sam, [uid("Moni")], "Buy", "This was reported"), other = F.startConversation(sam, [uid("Boss")], "Buy", "This wasn't");
+  db.run("INSERT INTO other_reports (kind, ref, author_id, user_id, reason, created_at) VALUES ('message', ?, ?, ?, 'spam', 1)", db.value("SELECT id FROM messages WHERE conversation_id = ?", told), sam, uid("Moni"));
+  M.removeSpammer(db.get("SELECT * FROM users WHERE id = ?", sam)!, uid("Boss"));
+  assert.ok(db.get("SELECT 1 FROM conversations WHERE id = ?", told)); assert.equal(db.get("SELECT 1 FROM conversations WHERE id = ?", other), undefined);
+});
+
+test("Where to report a security problem", async () => {
+  const r = await guest.get("/.well-known/security.txt");
+  assert.equal(r.status, 200); assert.match(r.text, /^Contact: \S+$/m);
+  assert.ok(Date.parse(/^Expires: (.+)$/m.exec(r.text)![1]) > Date.now());
+});

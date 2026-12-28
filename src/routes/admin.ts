@@ -218,6 +218,7 @@ async function saveNode(c: Ctx, old?: Row) {
   v.display = f.has("display") ? f.str("display") === "cards" ? "cards" : "" : old?.display ?? ""; if (v.kind) v.questions = "";
   if (f.has("support")) { v.support_id = f.int("support") || null; v.guests = f.has("guests"); }
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
+  if (old?.private_topics && !v.private_topics && !AR.holds(c.access, "seeall", old.id)) throw forbidden("You can't open the private topics of others, because you may not read them yourself.");
   // Never inside itself
   for (let p = parentId ? c.access.nodes.get(parentId) : undefined, depth = 0; p; p = c.access.nodes.get(p.parent_id), depth++) {
     if (p.id === old?.id || depth > 50) return c.html(nodeForm(c, v, "A forum can't be inside itself."), 422);

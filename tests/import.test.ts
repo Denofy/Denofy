@@ -248,3 +248,7 @@ test("The command line manages members and settings", async () => {
   assert.match(cli(["nonsense"]), /FAILED There is no command/); assert.match(cli(["toString"]), /FAILED There is no command/); assert.match(cli([]), /member:password/);
   assert.match(cli(["import", "phpbb", join(dir, "phpbb.sql.gz")]), /FAILED .*--yes/); assert.match(cli(["import", "phpbb", join(dir, "phpbb.sql.gz"), "--yes"]), /Only the team can see/);
 });
+
+test("Letters that grow in lower case don't move the end of a code block", () => {
+  assert.match(fromBBCode("İİİ merhaba [code]a = 1[/code]sonra devam", { file: () => "", post: () => undefined }), /a = 1\n[\s\S]*sonra devam/);
+});

@@ -159,6 +159,8 @@ test("Files are deleted by their owner, for good by moderators, and when unused"
   assert.deepEqual([kept, drafted, loose].map((x) => !!files.byKey(link(x).slice(6, 28))), [true, true, false]);
   const p = db.value("SELECT first_post_id FROM topics WHERE id = ?", t);
   assert.equal((await ben.post(`/post/${p}/files/delete`)).status, 404);
+  assert.equal((await admin.post(`/post/${p}/files/delete`)).status, 409, "not while the post is there");
+  db.run("UPDATE posts SET deleted_at = 1 WHERE id = ?", p);
   assert.equal((await admin.post(`/post/${p}/files/delete`)).status, 303);
   assert.equal(existsSync(join(dir, link(kept).slice(6, 8).toLowerCase(), link(kept).slice(6))), false);
 });

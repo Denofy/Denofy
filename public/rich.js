@@ -133,7 +133,7 @@ function tree(root, paste = false) {
         for (const x of inside) x.t === "p" && b.at(-1)?.t === "p" ? b.at(-1).l.push(...x.l) : b.push(x);
         k.tagName === "LI" || !i.length ? i.push(b) : i.at(-1).push(...b);
       }
-      return i.length ? [{ t: "list", o: tag === "OL", from: tag === "OL" ? Math.max(0, n.start || 1) : 1, i }] : [];
+      return i.length ? [{ t: "list", o: tag === "OL", from: tag === "OL" ? Math.max(0, n.start ?? 1) : 1, i }] : [];
     }
     if (tag === "TABLE") {
       const r = [...n.rows].map((x) => [...x.cells].slice(0, 20).map(oneLine)).filter((x) => x.length), w = Math.max(0, ...r.map((x) => x.length));

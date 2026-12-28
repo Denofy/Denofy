@@ -130,7 +130,7 @@ get("/groups", (c) => {
   const asked = new Set(c.user ? db.all("SELECT group_id FROM group_requests WHERE user_id = ?", c.user.id).map((r) => r.group_id) : []);
   return c.html(layout(c, { title: tr("Groups"), body: html`<h1>Groups</h1>${peopleTabs(c)}
     ${list.length ? list.map((g) => html`<section class="panel form"><h2>${g.name}</h2>${g.description && html`<p>${g.description}</p>`}<p class="hint">${plural(g.n, "member", "members")}.${g.joining === "auto" && tr` You get in automatically with: ${C.ruleText(g)}.`}</p>
-      ${mine.has(g.id) ? html`<div class="row"><span class="tag good">You are a member</span>${(!mine.get(g.id)!.auto || g.joining !== "auto") && html`<form method="post" action="/groups/${g.id}/leave" data-confirm="Leave “${g.name}”?"><button class="btn quiet small">Leave</button></form>`}</div>`
+      ${mine.has(g.id) ? html`<div class="row"><span class="tag good">You are a member</span>${(!mine.get(g.id)!.auto || g.joining !== "auto") && !C.holdsBack(g) && html`<form method="post" action="/groups/${g.id}/leave" data-confirm="Leave “${g.name}”?"><button class="btn quiet small">Leave</button></form>`}</div>`
       : !c.user || g.joining === "auto" || g.joining === "closed" ? "" : asked.has(g.id) ? html`<div class="row"><span class="tag">You asked to join</span><form method="post" action="/groups/${g.id}/leave"><button class="btn quiet small">Take back</button></form></div>`
       : html`<form method="post" action="/groups/${g.id}/join">${g.joining === "request" && field({ label: tr("Why would you like to join?"), name: "text", id: `why-${g.id}`, attrs: 'required maxlength="300"' })}<button class="btn">${g.joining === "request" ? tr("Ask to join") : tr("Join")}</button></form>`}</section>`)
     : html`<p class="empty panel">There are no groups to join.</p>`}` }));
@@ -158,7 +158,8 @@ post("/groups/:id/join", async (c) => {
   return c.redirect("/groups", "Thanks. You'll hear from us once somebody has decided.");
 });
 post("/groups/:id/leave", (c) => {
-  const u = c.need();
+  const u = c.need(), g = db.get("SELECT * FROM groups WHERE id = ?", c.id);
+  if (g && C.holdsBack(g)) throw forbidden("Only the administrators can take you out of this group.");
   db.run("DELETE FROM group_requests WHERE user_id = ? AND group_id = ?", u.id, c.id);
   db.run("DELETE FROM user_groups WHERE user_id = ? AND group_id = ? AND (auto = 0 OR group_id IN (SELECT id FROM groups WHERE joining <> 'auto'))", u.id, c.id);
   return c.redirect("/groups", "Done.");

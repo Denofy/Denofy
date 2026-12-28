@@ -213,8 +213,8 @@ test("The notice about cookies stays until it is closed, and can be turned off",
   savePage("privacy", "", false);
   assert.doesNotMatch(await words("en"), /\/privacy/, "no link to a page that doesn't exist");
   savePage("privacy", "What we store", false);
-  assert.match(await words("en"), /no advertising\. <a href="\/privacy">Privacy<\/a><\/p>/i);
-  assert.match(await words("de"), /keine Werbung\. <a href="\/privacy">Datenschutz<\/a><\/p>/);
+  assert.match(await words("en"), /no advertising\.<\/span> <a href="\/privacy">Privacy<\/a><\/p>/i);
+  assert.match(await words("de"), /keine Werbung\.<\/span> <a href="\/privacy">Datenschutz<\/a><\/p>/);
   savePage("privacy", before, false);
   assert.equal((await b.post("/cookies", { back: "//evil.example" })).location, "/");
   const r = await b.post("/cookies", { back: "/search?q=x" });

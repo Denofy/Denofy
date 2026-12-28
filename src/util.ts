@@ -102,6 +102,7 @@ export function isCloudflare(ip: string): boolean {
 /** Counts events per key in a time window (in memory, single process). */
 export class Limiter {
   private hits = new Map<string, number[]>();
+  private swept = 0;
   readonly max: number;
   readonly windowMs: number;
   constructor(max: number, windowMs: number) { this.max = max; this.windowMs = windowMs; }
@@ -111,8 +112,11 @@ export class Limiter {
   }
   blocked(key: string) { return this.recent(key).length >= this.max; }
   hit(key: string) {
-    if (this.hits.size > 10_000) for (const k of this.hits.keys()) if (!this.recent(k).length) this.hits.delete(k);
+    // Once a minute is enough. With every hit, many addresses at once would make each request slower than the last
+    if (this.hits.size > 10_000 && Date.now() - this.swept > MIN) { this.swept = Date.now(); for (const k of this.hits.keys()) if (!this.recent(k).length) this.hits.delete(k); }
     this.hits.set(key, [...this.recent(key), Date.now()]);
   }
   clear(key: string) { this.hits.delete(key); }
+  /** Takes one back that turned out to be fine. The others still count. */
+  takeBack(key: string) { this.hits.set(key, this.recent(key).slice(0, -1)); }
 }

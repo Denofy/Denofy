@@ -1,6 +1,16 @@
 {
  "name": "Français",
  "words": {
+  "Filters and order": "Filtres et ordre",
+  "We only use cookies this forum needs, for example to keep you logged in.": "Nous utilisons seulement les cookies dont ce forum a besoin, par exemple pour que vous restiez connecté.",
+  "No tracking, no advertising.": "Pas de pistage, pas de publicité.",
+  "Use “quotes” for exact phrases, and put a minus in front of a word to leave it out.": "Mettez les expressions exactes entre « guillemets » et un signe moins devant un mot à exclure.",
+  "Suggestions: {0}": "Suggestions : {0}",
+  "Keyboard shortcuts": "Raccourcis clavier",
+  "Next entry": "Entrée suivante",
+  "Previous entry": "Entrée précédente",
+  "Use keyboard shortcuts on this device": "Utiliser les raccourcis clavier sur cet appareil",
+  "Show more on this page": "Afficher plus sur cette page",
   "Check at sign-up": "Vérification à l’inscription",
   "Too many failed attempts. Wait 15 minutes, then try again.": "Trop de tentatives ratées. Attendez 15 minutes, puis réessayez.",
   "Wrong name or password.": "Nom ou mot de passe incorrect.",
@@ -1923,7 +1933,6 @@
   "There is no member “{0}”.": "Il n’y a aucun membre « {0} ».",
   "Nothing found. Try fewer words or filters.": "Aucun résultat. Essayez avec moins de mots ou de filtres.",
   "Filters": "Filtres",
-  "Use “quotes” for exact phrases, and a minus to leave out a -word.": "Mettez les expressions exactes entre “guillemets”, et un moins devant un -mot à exclure.",
   "Sort by": "Trier par",
   "Best match": "Pertinence",
   "Newest": "Plus récents",
@@ -3200,7 +3209,6 @@
   "Welcome, {0}! Confirm your email address, then you can post your text. It is under “Drafts”.": "Bienvenue, {0} ! Confirmez votre adresse e-mail, puis vous pourrez publier votre texte. Il est dans « Brouillons ».",
   "Welcome, {0}! Your text is ready to be posted.": "Bienvenue, {0} ! Votre texte est prêt à être publié.",
   "Cookies": "Cookies",
-  "We only use cookies this forum needs, for example to keep you logged in. No tracking, no advertising.{0}": "Nous utilisons seulement les cookies dont ce forum a besoin, par exemple pour que vous restiez connecté. Pas de pistage, pas de publicité.{0}",
   "Notice about cookies": "Avis sur les cookies",
   "Show it until it is closed": "L’afficher jusqu’à sa fermeture",
   "Don't show it": "Ne pas l’afficher",
@@ -3961,6 +3969,10 @@
   "For the website": "Pour le site web",
   "Put this where the comments should stand:": "Placez ceci là où les commentaires doivent apparaître :",
   "The article is recognised by its address. If it has several, name the main one: <1>{0}</1>. With <2>data-look=\"light\"</2> or <3>data-look=\"dark\"</3>, the colours don't follow the visitor's device.": "L’article est reconnu à son adresse. S’il en a plusieurs, indiquez la principale : <1>{0}</1>. Avec <2>data-look=\"light\"</2> ou <3>data-look=\"dark\"</3>, les couleurs ne suivent pas l’appareil du visiteur.",
-  "Articles with comments": "Articles avec commentaires"
+  "Articles with comments": "Articles avec commentaires",
+  "This topic is no longer waiting. It was published or deleted in the meantime.": "Ce sujet n'est plus en attente. Il a été publié ou supprimé entre-temps.",
+  "Only the administrators can take you out of this group.": "Seuls les administrateurs peuvent vous retirer de ce groupe.",
+  "You can't open the private topics of others, because you may not read them yourself.": "Vous ne pouvez pas ouvrir les sujets privés des autres, car vous ne pouvez pas les lire vous-même.",
+  "Remove the post first.": "Retirez d'abord le message."
  }
 }

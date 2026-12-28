@@ -53,7 +53,7 @@ const page = (c: Ctx) => {
       <form method="post" action="/admin/system/backup"><button class="btn quiet">Back up now</button></form>
       <h3>In another place</h3>${config.backupCopy && !wrongSetup() ? html`<p>Every backup is also copied to <code>${placeOf(config.backupCopy).shown}</code>, encrypted and together with the uploaded files. ${Number(s.copiedAt) > 0 ? html`The newest one there is from ${when(Number(s.copiedAt))}.` : tr("Nothing is there yet.")}</p>
         <form method="post" action="/admin/system/copy"><button class="btn quiet">Copy now</button></form>` : html`<p>With BACKUP_COPY and BACKUP_COPY_KEY, the forum copies every backup to another machine by itself, encrypted and together with the uploaded files.</p>`}` : html`<p>Turned off by the server settings.</p>`}</section>
-    <section class="panel form"><h2>Errors</h2>${log.length ? html`<p>Kept for 30 days. Equal errors are counted together.</p>${log.map((e) => html`<details><summary><b>${e.place}</b>: ${e.message} <span class="hint">${plural(e.count, "time", "times")}, last ${when(e.last_at)}</span></summary><pre>${e.stack || tr("No details")}</pre></details>`)}
+    <section class="panel form"><h2>Errors</h2>${log.length ? html`<p>Kept for 30 days. Equal errors are counted together.</p>${log.map((e) => html`<details><summary><b>${e.place}</b>: ${e.message} <span class="hint">${plural(e.count, "time", "times")}, last ${when(e.last_at)}</span></summary><pre tabindex="0">${e.stack || tr("No details")}</pre></details>`)}
       <form method="post" action="/admin/system/errors"><button class="btn quiet">Clear the list</button></form>` : html`<p>None. That's how it should be.</p>`}</section>`);
 };
 get("/admin/system", (c) => { c.needAdmin(); return c.html(page(c)); });
