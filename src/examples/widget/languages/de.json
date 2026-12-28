@@ -1,0 +1,14 @@
+{
+  "Countdown": "Countdown",
+  "A widget that counts the days to a date.": "Ein Widget, das die Tage bis zu einem Datum zählt.",
+  "Counts the days to a date.": "Zählt die Tage bis zu einem Datum.",
+  "What happens then": "Was dann passiert",
+  "Date": "Datum",
+  "Year, month and day, for example 2030-07-01": "Jahr, Monat und Tag, zum Beispiel 2030-07-01",
+  "Show it when the day is over": "Auch nach dem Tag noch zeigen",
+  "Summer party": "Sommerfest",
+  "{0} days left": "Noch {0} Tage",
+  "Tomorrow": "Morgen",
+  "Today": "Heute",
+  "Already over": "Schon vorbei"
+}

@@ -1,6 +1,6 @@
 /** Finds every text of the interface in the source code, so that missing translations are noticed. Only used by tools and tests. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.ts";
 import { eachText, languageFolder, ownLanguages, type Language } from "./i18n.ts";
@@ -57,7 +57,7 @@ export function literals(src: string): Found[] {
 /** Written with capitals, but nothing to translate. */
 const NAMES = new Set("NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting ImageGallery Article BlogPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
 /** Not part of the interface, or English on purpose: the command line, the description of the API, imports. */
-const SKIP = /^(cli|agents|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|serve|move-old|tables|load|words|texts|i18n|html|smtp|markdown|highlight|db|db-driver|db-thread|dialect|search|config|release|release-key|cli-update|update-ways|files|links|mail|live|totp|old-passwords|starters)\.ts$|^import\/|^routes\/(api|mcp)\.ts$/;
+const SKIP = /^(cli|agents|develop|testing|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|serve|move-old|tables|load|words|texts|i18n|html|smtp|markdown|highlight|db|db-driver|db-thread|dialect|search|config|release|release-key|cli-update|update-ways|files|links|mail|live|totp|old-passwords|starters)\.ts$|^(import|examples)\/|^routes\/(api|mcp)\.ts$/;
 /** Texts that are put together from parts or live in the database from the start. */
 const MORE = ["Guests", "Moderators", "Administrators", "Off topic or repeated posts", "Advertising", "Insults or harassment", "First words", "Wrote a first post", "Conversation starter", "Started 10 topics",
   "Problem solver", "Wrote a reply that solved a topic", "Expert", "Solved 25 topics", "Appreciated", "Received 50 reactions", "One year", "A member for a year",
@@ -115,12 +115,12 @@ function compare(words: Words, code: string, { texts, counted }: ReturnType<type
 }
 /** What is missing, no longer used, or broken in a language file. */
 export const review = (code: string): Review => compare(read(code).words, code, allTexts());
-/** The same for an extension that comes with Denofy. What the forum translates already doesn't have to be in its file. */
-export function missingIn(id: string, code: string): Review {
-  const folder = fileURLToPath(new URL(`../extensions/${id}/`, import.meta.url)), found = textsIn(folder), known = read(code).words, m = JSON.parse(readFileSync(`${folder}extension.json`, "utf8"));
-  for (const x of [m.name, m.description]) found.texts.set(x, "extension.json");
+/** The same for an extension, usually one that comes with Denofy. What the forum translates already doesn't have to be in its file. */
+export function missingIn(id: string, code: string, folder = fileURLToPath(new URL(`../extensions/${id}/`, import.meta.url))): Review {
+  const found = textsIn(folder, /\.test\.ts$/), known = existsSync(fileOf(code)) ? read(code).words : {}, m = JSON.parse(readFileSync(join(folder, "extension.json"), "utf8"));
+  for (const x of [m.name, m.description]) if (x) found.texts.set(x, "extension.json");
   for (const list of [found.texts, found.counted]) for (const t of list.keys()) if (Object.hasOwn(known, t)) list.delete(t);
-  return compare(JSON.parse(readFileSync(`${folder}languages/${code}.json`, "utf8")), code, found);
+  return compare(JSON.parse(readFileSync(join(folder, "languages", `${code}.json`), "utf8")), code, found);
 }
 /** Creates or updates a language file: new texts are added empty, unused ones are removed, translations stay. */
 export function prepare(code: string, name = ""): string {

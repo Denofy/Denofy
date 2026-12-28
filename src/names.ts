@@ -2,6 +2,7 @@
 import { nameKey } from "./auth.ts";
 import { db, type Row } from "./db.ts";
 import { logAction } from "./forum.ts";
+import { emit } from "./hooks.ts";
 import { sendNameChanged } from "./mails.ts";
 import { settings } from "./settings.ts";
 import { DAY, url } from "./util.ts";
@@ -25,6 +26,7 @@ export function rename(u: Row, name: string, byId: number | null = null) {
     db.run("INSERT INTO old_names (user_id, name, name_key, by_id, changed_at) VALUES (?, ?, ?, ?, ?)", u.id, u.username, nameKey(u.username), byId, Date.now());
     db.run("UPDATE users SET username = ?, username_key = ? WHERE id = ?", name, nameKey(name), u.id);
     logAction(byId ?? u.id, "Name changed", `${u.username} → ${name}`, url("member", u.id, name));
+    emit("user.renamed", { userId: u.id, from: u.username, to: name });
     sendNameChanged({ ...u, username: name }, u.username, byId !== null);
   });
 }

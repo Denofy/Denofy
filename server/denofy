@@ -50,8 +50,8 @@ case $1 in
     exec journalctl -u "$service" -n 200 -f ;;
   start | stop | restart)
     exec systemctl "$1" "$service" ;;
-  extension:new | theme:new | language)
-    # These write into $app/own, where the forum itself must not write. They need nothing from the database.
+  extension:new | extension:check | extension:pack | theme:new | theme:check | theme:pack | language)
+    # These read or write $app/own, where the forum itself must not write. They need nothing from the database.
     umask 022
     if [ "$1" = theme:new ] && [ $# = 2 ]; then set -- "$@" "$(run src/cli.ts settings theme)"; fi
     DATABASE_URL=none: DATA_DIR=/tmp FILES_DIR=/tmp FORUM_OWN="$app/own" exec "$node" "$quiet" "$app/current/src/cli.ts" "$@" ;;

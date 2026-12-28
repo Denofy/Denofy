@@ -51,6 +51,8 @@ export const config = {
   /** For those who make releases of their own, see https://docs.denofy.com/reference/releasing. */
   releasesUrl: (env.RELEASES_URL || RELEASES_URL).replace(/\/+$/, ""),
   releaseKeys: env.RELEASE_KEY ? [env.RELEASE_KEY] : RELEASE_KEYS,
+  /** npm run dev: for people who write extensions and themes. */
+  dev: process.argv.includes("--dev"),
   production: env.NODE_ENV === "production",
   postsPerPage: 20,
   topicsPerPage: 25,

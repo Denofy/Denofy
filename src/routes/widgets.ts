@@ -1,5 +1,5 @@
 /** Admin, Widgets: small boxes around the content. Works without JavaScript, which only adds dragging and opens the settings beside the page. */
-import { cleanSetting } from "../extension.ts";
+import { cleanSetting, sentSetting } from "../extension.ts";
 import { db } from "../db.ts";
 import { logAction } from "../forum.ts";
 import type { WidgetType } from "../hooks.ts";
@@ -58,7 +58,7 @@ const fresh = (type: string, page: W.PageKind = "home"): [W.Widget, WidgetType] 
 const widgetOr404 = (c: Ctx) => { c.needAdmin(); const w = W.byId(c.id); if (!w) throw notFound(); return w; };
 async function save(c: Ctx, old?: W.Widget) {
   const me = c.needAdmin(), f = await c.form(), [start, t] = fresh(old?.type ?? f.str("type")), known = new Set(db.all("SELECT id FROM groups").map((g) => Number(g.id)));
-  const given = Object.fromEntries(t.settings.map((s) => [s.name, s.type === "yesno" || f.has(`s-${s.name}`) ? f.text(`s-${s.name}`) : s.value ?? ""]));
+  const given = Object.fromEntries(t.settings.map((s) => [s.name, s.type === "yesno" || s.type === "groups" || f.has(`s-${s.name}`) ? sentSetting(s, f) : s.value ?? ""]));
   const w = W.widget({ ...start, id: old?.id, title: f.str("title", 80), place: f.str("place"), pages: f.all("page").filter((p) => pagesOf(t).some(([k]) => k === p)), groups: f.ints("group").filter((g) => known.has(g)), on: f.has("on"), values: given });
   try { w.values = Object.fromEntries(t.settings.map((s) => [s.name, cleanSetting(s, given[s.name])])); }
   catch (e) { if (e instanceof HttpError) return c.html(formPage(c, w, t, e.message), 422); throw e; }

@@ -1,7 +1,7 @@
 /** The command line for administrators. Usage: npm run denofy -- <command> */
 import "./cli-update.ts";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { checkName, checkPassword, createUser, nameKey, needsSetup, setPassword } from "./auth.ts";
@@ -11,7 +11,7 @@ import { db, type Row } from "./db.ts";
 import { connect } from "./db-driver.ts";
 import { render, logAction, searchable } from "./forum.ts";
 import { doubles } from "./lookalikes.ts";
-import { newFolder } from "./own-folder.ts";
+import { folderOf, foldersIn, newFolder } from "./own-folder.ts";
 import { rename } from "./names.ts";
 import { isLastAdmin } from "./privacy.ts";
 import { rebuild as rebuildSearch } from "./search.ts";
@@ -49,6 +49,23 @@ async function sure(question: string, o: Options) {
   if (!/^y(es)?$/i.test(answer.trim())) throw new Wrong("Cancelled.");
 }
 const note = (action: string, target: string, link = "") => { const id = db.value("SELECT id FROM users WHERE group_id IN (SELECT id FROM groups WHERE is_admin = 1) AND deleted_at IS NULL ORDER BY id LIMIT 1"); if (id) logAction(id, `${action} (command line)`, target, link); };
+/* For those who write extensions and themes, see develop.ts */
+function known(kind: "extensions" | "themes", id: string) {
+  const list = foldersIn(kind);
+  if (!list.includes(id)) throw new Wrong(`There is no folder “${id}” with ${kind === "themes" ? "a theme" : "an extension"}. Possible are ${list.join(", ")}.`);
+}
+function report({ errors, hints }: { errors: string[]; hints: string[] }) {
+  for (const x of errors) out(`Mistake: ${x}`);
+  for (const x of hints) out(`Hint: ${x}`);
+  if (errors.length) process.exitCode = 1;
+  else out(hints.length ? "It works. The hints are worth a look." : "Everything looks fine.");
+}
+function write(make: () => { name: string; data: Buffer }, kind: "extensions" | "themes", id: string, o: Options) {
+  let file;
+  try { file = make(); } catch (e) { throw new Wrong((e as Error).message); }
+  const to = join(o.to ? String(o.to) : dirname(folderOf(kind, id)), file.name);
+  writeFileSync(to, file.data); out(`Created ${to}`);
+}
 const YES = { yes: { type: "boolean" } } as const;
 /** Values that belong to nobody but the forum itself. */
 const HIDDEN = /key|secret|token/i;
@@ -159,14 +176,27 @@ const commands: Record<string, Command> = {
     if (to === "on" && !exists(id)) throw new Wrong(`There is no extension “${id}”.`);
     remember(id, to === "on"); note(`Extension ${to}`, id); out(`${id} is ${to} once the forum is restarted. Without a restart, use Admin, Extensions.`);
   } },
-  "extension:new": { usage: "extension:new <folder>", text: "Create an extension to start from, see docs/EXTENSIONS.md", run([id = ""]) {
+  "extension:new": { usage: "extension:new <folder> [--example name]", text: "Create an extension to start from, see https://docs.denofy.com/guide/plugin. Examples: simple, page, widget, events, member, script", options: { example: { type: "string" } }, async run([id = ""], o) {
+    const { createExtension, EXAMPLES } = await import("./develop.ts"), example = String(o.example ?? "simple");
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: extension:new my-extension");
+    if (!Object.hasOwn(EXAMPLES, example)) throw new Wrong(`There is no example “${example}”. Possible are:\n${Object.entries(EXAMPLES).map(([k, x]) => `  ${k}: ${x}`).join("\n")}`);
     const to = newFolder("extensions", id);
     if (existsSync(to)) throw new Wrong(`${to} already exists.`);
-    mkdirSync(to, { recursive: true });
-    writeFileSync(join(to, "extension.json"), JSON.stringify({ denofy: 1, name: id, description: "", version: "0.1.0", author: "" }, null, 2) + "\n");
-    writeFileSync(join(to, "index.ts"), 'import { html, type Extension } from "../../src/extension.ts";\n\nexport default {\n  setup(api) {\n    api.settings([{ name: "text", label: "Text", value: "Hello!" }]);\n    api.block("home.top", () => html`<p class="note">${api.option("text")}</p>`);\n  },\n} satisfies Extension;\n');
+    createExtension(to, id, example);
     out(`Created ${to}. Switch it on under Admin, Extensions.`);
+  } },
+  "extension:check": { usage: "extension:check <folder>", text: "Look for mistakes in an extension, without running it", async run([id = ""]) {
+    known("extensions", id); report(await (await import("./develop.ts")).checkExtension(id));
+  } },
+  "extension:test": { usage: "extension:test <folder>", text: "Run the tests of an extension in a forum of their own, see https://docs.denofy.com/guide/testing", async run([id = ""]) {
+    known("extensions", id);
+    try { process.exitCode = await (await import("./develop.ts")).testExtension(id); } catch (e) { throw new Wrong((e as Error).message); }
+  } },
+  "extension:pack": { usage: "extension:pack <folder> [--to folder]", text: "Make a ZIP file of an extension to share it", options: { to: { type: "string" } }, async run([id = ""], o) {
+    known("extensions", id);
+    const D = await import("./develop.ts"), r = await D.checkExtension(id);
+    if (r.errors.length) return report(r);
+    write(() => D.packExtension(id), "extensions", id, o);
   } },
   theme: { usage: "theme [name]", text: "List all themes, or choose one", async run([id]) {
     const { hasTheme, themes } = await import("./themes.ts"), { withExtensions } = await import("./extension.ts");
@@ -186,8 +216,17 @@ const commands: Record<string, Command> = {
       mkdirSync(to, { recursive: true });
       writeFileSync(join(to, "theme.json"), JSON.stringify({ denofy: 1, ...t, name: id, description: "", author: "", version: "0.1.0" }, null, 2) + "\n");
       writeFileSync(join(to, "theme.css"), css || "/* Changes after public/style.css. Prefer the colours in theme.json. */\n");
-      out(`Created ${to}. Try it under Admin, Themes. Reload that page after every change.`);
+      out(`Created ${to}. Try it under Admin, Themes. Reload that page after every change, or start the forum with npm run dev.`);
     });
+  } },
+  "theme:check": { usage: "theme:check <folder>", text: "Look for mistakes in a theme, and for text that is hard to read", async run([id = ""]) {
+    known("themes", id); report((await import("./develop.ts")).checkTheme(id));
+  } },
+  "theme:pack": { usage: "theme:pack <folder> [--to folder]", text: "Make a single file of a theme to share it", options: { to: { type: "string" } }, async run([id = ""], o) {
+    known("themes", id);
+    const D = await import("./develop.ts"), r = D.checkTheme(id);
+    if (r.errors.length) return report(r);
+    write(() => D.packTheme(id), "themes", id, o);
   } },
   keys: { usage: "keys", text: "List all API keys", run() {
     table(["Id", "Member", "Name", "Rights", "Last used"], db.all("SELECT k.*, u.username FROM api_keys k JOIN users u ON u.id = k.user_id ORDER BY k.id").map((k) => [k.id, k.username, k.name, k.scopes, k.used_at ? fullDate(k.used_at) : "never"]));

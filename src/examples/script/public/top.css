@@ -1,0 +1,3 @@
+/* The colours of the forum fit every theme, light and dark */
+.to-top { position: fixed; inset: auto 1rem 1rem auto; background: var(--panel); box-shadow: var(--shadow); }
+.to-top.away { visibility: hidden; }
