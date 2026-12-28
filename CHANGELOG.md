@@ -20,6 +20,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **For the team:** prepared replies, notes on topics that only the team sees, and topics that lock themselves
 - **A bot,** off at first: it welcomes new members, offers a short tour, reminds, congratulates and answers in topics that stay unanswered. It follows your rules and sends nothing to other companies. See **Admin → Members → Bot**
 - **The main menu** can be put together under **Admin → Looks and pages → Main menu**: order, names, symbols, submenus, and who sees an entry
+- **Widgets on every side of the content:** above, left, right and below. **Admin → Looks and pages → Widgets** shows the page in small, and you drag them to where they belong, for each kind of page
 - **Against programs that sign up:** a small calculation by the browser, or reCAPTCHA with your own keys. Both are off at first and need a question for everyone without JavaScript
 - **Emails that come back later:** your mail provider can report addresses that don't exist and complaints. The address for it is under **Admin → General → Email**
 - **Backups** can also go to another place, encrypted and with the uploaded files. See [Backups and updates](docs/BACKUPS.md#a-copy-in-another-place)

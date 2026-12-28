@@ -1079,28 +1079,65 @@ for (const form of $$("[data-keycard]")) import("/static/password.js").then((m) 
   if (tree) arm();
 }
 
-/* Widgets are dragged within and between the places, and new ones out of the choice. A mouse takes the whole row, a finger the grip, so that the page can still be scrolled. */
-for (const li of $$("[data-widget], [data-kind]")) {
-  const zones = $$("[data-zone]"), kind = li.dataset.kind, grip = Object.assign(document.createElement("span"), { className: "grip", title: tr("Drag to move") });
-  grip.setAttribute("aria-hidden", "true"); (kind ? li : li.querySelector(".node")).prepend(grip); li.classList.add("draggable");
-  li.addEventListener("dragstart", (e) => e.preventDefault());
-  li.addEventListener("pointerdown", (e) => {
-    if (e.button || (e.pointerType !== "mouse" && e.target !== grip) || e.target.closest("button")) return;
-    const x0 = e.clientX, y0 = e.clientY, stop = new AbortController(), at = { signal: stop.signal };
-    let x = x0, y = y0, ghost, gap, frame, box;
+/* The settings of a widget open beside the page. The form in there is the one of its own page and is sent like it. */
+function drawer(page, back) {
+  const from = page.querySelector(".admin-body"), form = from?.querySelector("form"), title = from?.querySelector("h2");
+  if (!form || !title) return false;
+  const box = document.createElement("dialog"), close = Object.assign(document.createElement("button"), { type: "button", className: "act", textContent: tr("Close"), onclick: () => box.close() }), top = document.createElement("header");
+  box.className = "drawer admin-body"; title.id = "drawer-title"; box.setAttribute("aria-labelledby", title.id);
+  from.querySelector("h1")?.remove(); from.querySelector(".up-link")?.remove(); for (const el of $$("[data-flash]", from)) el.remove();
+  top.append(title, close); box.append(top, ...from.childNodes); document.body.append(box);
+  box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
+  box.addEventListener("close", () => { box.remove(); back?.focus({ preventScroll: true }); });
+  box.showModal(); box.querySelector("input:not([type=hidden]), select, textarea")?.focus({ preventScroll: true });
+  return true;
+}
+const pageFrom = async (address, options) => { const r = await fetch(address, { headers: { Accept: "text/html" }, ...options }); return { r, page: new DOMParser().parseFromString(await r.text(), "text/html") }; };
+document.addEventListener("click", async (e) => {
+  const link = e.target.closest?.("a[data-drawer]");
+  if (!link || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (document.querySelector(".drawer") || link.ariaBusy === "true") return;
+  link.ariaBusy = "true";
+  try { const { r, page } = await pageFrom(link.href); if (!r.ok || !drawer(page, link)) location.href = link.href; } catch { location.href = link.href; }
+  link.ariaBusy = "false";
+});
+
+/* Widgets are dragged within and between the places, and new ones out of the choice. A mouse takes the whole box, a finger the grip, so that the page can still be scrolled. */
+if (document.querySelector(".board")) {
+  const board = () => document.querySelector(".board"), query = () => `?page=${board().dataset.board}`;
+  /** Boxes slide to where `change` puts them. */
+  const glide = (boxes, change) => {
+    const was = boxes.map((x) => x.getBoundingClientRect());
+    for (const x of boxes) for (const a of x.getAnimations()) if (a.id === "glide") a.cancel();
+    change();
+    if (!calm.matches) boxes.forEach((x, i) => { const now = x.getBoundingClientRect(), dx = was[i].left - now.left, dy = was[i].top - now.top; if (now.width && was[i].width && (dx || dy)) x.animate({ translate: [`${dx}px ${dy}px`, "0 0"] }, { id: "glide", duration: 180, easing: EASE }); });
+  };
+  document.addEventListener("dragstart", (e) => { if (e.target.closest?.("[data-widget], [data-kind]")) e.preventDefault(); });
+  document.addEventListener("pointerdown", (e) => {
+    const li = e.target.closest?.("[data-widget], [data-kind]");
+    if (!li || e.button || (e.pointerType !== "mouse" && !e.target.closest(".grip")) || e.target.closest("button") || board().ariaBusy === "true") return;
+    const zones = $$("[data-zone]"), kind = li.dataset.kind, x0 = e.clientX, y0 = e.clientY, stop = new AbortController(), at = { signal: stop.signal };
+    let x = x0, y = y0, ghost, gap, frame;
     const place = () => {
       ghost.style.translate = `${x - x0}px ${y - y0}px`;
-      const far = (z) => { const r = z.parentElement.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0); }, zone = zones.reduce((a, b) => far(b) < far(a) ? b : a);
-      // Outside of both places, a new one is put back
-      if (kind && far(zone) > 40) return gap.remove();
-      const next = [...zone.children].find((o) => { if (o === li || o === gap) return false; const r = o.getBoundingClientRect(); return y < r.top + r.height / 2; }) ?? null;
-      if (gap.parentElement !== zone || gap.nextElementSibling !== next) zone.insertBefore(gap, next);
+      const far = (z) => { const r = z.parentElement.getBoundingClientRect(); return Math.hypot(Math.max(r.left - x, x - r.right, 0), Math.max(r.top - y, y - r.bottom, 0)); }, zone = zones.reduce((a, b) => far(b) < far(a) ? b : a);
+      const others = $$("[data-widget]:not([hidden])", board()).filter((o) => o !== li);
+      for (const z of zones) z.parentElement.classList.toggle("over", z === zone && far(zone) <= 40);
+      // Outside of all places, a new one is put back
+      if (kind && far(zone) > 40) { if (gap.isConnected) glide(others, () => gap.remove()); return; }
+      const next = [...zone.children].find((o) => {
+        if (o === li || o === gap) return false;
+        const r = o.getBoundingClientRect(), before = document.dir === "rtl" ? x > r.left + r.width / 2 : x < r.left + r.width / 2;
+        return zone.dataset.zone === "top" || zone.dataset.zone === "below" ? y < r.top || (y < r.bottom && before) : y < r.top + r.height / 2;
+      }) ?? null;
+      if (gap.parentElement !== zone || gap.nextElementSibling !== next) glide(others, () => zone.insertBefore(gap, next));
     };
     const edge = () => { const way = y < 80 ? -10 : y > innerHeight - 80 ? 10 : 0; if (way) { scrollBy({ top: way, behavior: "instant" }); place(); } frame = requestAnimationFrame(edge); };
     const start = () => {
-      box = li.getBoundingClientRect(); getSelection().removeAllRanges();
-      gap = Object.assign(document.createElement("li"), { className: "gap" }); gap.style.height = `${kind ? 56 : box.height}px`;
-      ghost = document.createElement("ul"); ghost.className = `ghost panel ${kind ? "kinds" : "tree"}`; ghost.append(li.cloneNode(true));
+      const box = li.getBoundingClientRect(); getSelection().removeAllRanges();
+      gap = Object.assign(document.createElement("li"), { className: "gap" }); gap.style.height = `${kind ? 48 : box.height}px`;
+      ghost = document.createElement("ul"); ghost.className = `ghost panel ${kind ? "kinds" : "zone"}`; ghost.append(li.cloneNode(true));
       Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px` }); document.body.append(ghost);
       if (!kind) { li.before(gap); li.hidden = true; }
       document.documentElement.classList.add("dragging"); frame = requestAnimationFrame(edge);
@@ -1108,20 +1145,23 @@ for (const li of $$("[data-widget], [data-kind]")) {
     const end = async (keep) => {
       stop.abort();
       if (!ghost) return;
-      cancelAnimationFrame(frame); ghost.remove(); document.documentElement.classList.remove("dragging");
+      cancelAnimationFrame(frame); ghost.remove(); document.documentElement.classList.remove("dragging"); for (const z of zones) z.parentElement.classList.remove("over");
       const no = (c) => { c.preventDefault(); c.stopPropagation(); }; // letting go is not a click
       addEventListener("click", no, true); setTimeout(() => removeEventListener("click", no, true));
       const zone = gap.parentElement, to = zone ? [...zone.children].filter((o) => o !== li).indexOf(gap) : -1, was = `${li.parentElement.dataset.zone} ${[...li.parentElement.children].filter((o) => o !== gap).indexOf(li)}`;
       if (!keep || !zone || (!kind && was === `${zone.dataset.zone} ${to}`)) { gap.remove(); li.hidden = false; return; }
-      const values = { zone: zone.dataset.zone, place: to };
-      if (kind) {
-        const form = document.createElement("form"); form.method = "post"; form.action = "/admin/widgets/drop";
-        for (const [name, value] of Object.entries({ ...values, type: kind })) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
-        document.body.append(form); return form.submit();
-      }
-      gap.replaceWith(li); li.hidden = false;
-      await fetch(`/admin/widgets/${li.dataset.widget}/move`, { method: "POST", body: new URLSearchParams(values), redirect: "manual" }).catch(() => {});
-      location.reload(); // shows what was really saved, at the same height of the page
+      const values = { zone: zone.dataset.zone, place: to, ...(kind && { type: kind }) }, action = kind ? `/admin/widgets/drop${query()}` : `/admin/widgets/${li.dataset.widget}/move${query()}`;
+      if (!kind) { gap.replaceWith(li); li.hidden = false; }
+      board().ariaBusy = "true";
+      try {
+        const { r, page } = await pageFrom(action, { method: "POST", body: new URLSearchParams(values) });
+        // What is shown is what was really saved. A new one asks for its settings right away
+        const list = kind && r.ok ? (await pageFrom(`/admin/widgets${query()}`)).page : page, fresh = list.querySelector(".board");
+        if (!r.ok || !fresh) throw new Error();
+        const said = kind && page.querySelector("[data-flash]"); if (said) toast(said.textContent, said.dataset.flash === "done");
+        const id = kind && new URL(r.url).pathname.split("/").pop(); board().replaceWith(fresh);
+        if (id) drawer(page, fresh.querySelector(`[data-widget="${id}"] a`));
+      } catch { location.reload(); }
     };
     addEventListener("pointermove", (m) => { if (m.pointerId !== e.pointerId) return; x = m.clientX; y = m.clientY; if (!ghost) { if (Math.hypot(x - x0, y - y0) < 5) return; start(); } place(); }, at);
     addEventListener("pointerup", (m) => m.pointerId === e.pointerId && end(true), at); addEventListener("pointercancel", () => end(false), at);
