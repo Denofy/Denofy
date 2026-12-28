@@ -2,11 +2,12 @@
 import { tr, trPairs } from "../i18n.ts";
 import { teamBox } from "./tools.ts";
 import { get, HttpError, notFound, post, type Ctx } from "../http.ts";
-import { html, raw } from "../html.ts";
-import { db } from "../db.ts";
+import { html, raw, type Raw } from "../html.ts";
+import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
 import { HOUR, Limiter, plural, fullDate } from "../util.ts";
 import { field, layout, problem, select, when, editor } from "../views/layout.ts";
+import { modAt, showField } from "../views/cases.ts";
 import { logAction } from "../forum.ts";
 import { agreeSince, settings } from "../settings.ts";
 import { agreeBoxes, notAgreed } from "../views/agree.ts";
@@ -113,16 +114,13 @@ get("/case/:token", (c) => {
 
 /* ---------- For the team ---------- */
 
-/** Shown at the top of the moderation page. */
-export function caseList(c: Ctx) {
-  const list = C.waiting(c.access);
-  return list.length > 0 && html`<h2>Reports of illegal content and messages</h2>${list.map((x) => html`<article class="panel form report"><h3>${x.kind === "illegal" ? tr`Illegal content? ${tr(C.CATEGORIES[x.category] ?? "")}` : tr("Contact form")}</h3>
-    <p class="hint">${x.name || tr("Without a name")}${x.email && html`, ${x.email}`}, ${when(x.created_at)}</p>${x.kind === "illegal" && html`<p>${x.post_id ? html`<a href="/post/${x.post_id}">${x.target}</a>` : x.target}${!!x.gone && html` <span class="tag">Already removed</span>`}</p>`}
-    <p class="pre">${x.text}</p>${x.body && html`<blockquote>${x.author} wrote: ${x.body.slice(0, 600)}</blockquote>`}
-    ${x.post_id && !x.gone && html`<p><a class="btn quiet" href="/post/${x.post_id}/remove">Remove the content first</a></p>`}${teamBox(c, `case:${x.id}`)}
-    <form method="post" action="/mod/case/${x.id}">${x.kind === "illegal" && html`<fieldset><legend>Your decision</legend><label class="check"><input type="radio" name="outcome" value="removed" required> The content was removed</label><label class="check"><input type="radio" name="outcome" value="kept"> The content stays</label></fieldset>`}
-      <div class="field"><label for="c-${x.id}">Answer${x.kind === "illegal" ? tr(", with reasons") : ""}</label><textarea id="c-${x.id}" name="answer" rows="4" maxlength="5000" required></textarea></div><button class="btn">Send answer</button></form></article>`)}`;
-}
+/** A case on the page for moderators. `author` says what is known about who wrote the content. */
+export const caseCard = (c: Ctx, x: Row, author: Raw | "" = ""): Raw => html`<article class="panel form report"><h3>${x.kind === "illegal" ? tr`Illegal content? ${tr(C.CATEGORIES[x.category] ?? "")}` : tr("Contact form")}</h3>
+  <p class="hint">${x.name || tr("Without a name")}${x.email && html`, ${x.email}`}, ${when(x.created_at)}</p>${x.kind === "illegal" && html`<p>${x.post_id ? html`<a href="/post/${x.post_id}">${x.target}</a>` : x.target}${!!x.gone && html` <span class="tag">Already removed</span>`}</p>`}
+  <p class="pre">${x.text}</p>${x.body && html`<blockquote>${x.author} wrote: ${x.body.slice(0, 600)}</blockquote>`}${author}
+  ${x.post_id && !x.gone && html`<p><a class="btn quiet" href="/post/${x.post_id}/remove?from=mod">Remove the content first</a></p>`}${teamBox(c, `case:${x.id}`)}
+  <form method="post" action="/mod/case/${x.id}">${showField(c)}${x.kind === "illegal" && html`<fieldset><legend>Your decision</legend><label class="check"><input type="radio" name="outcome" value="removed" required> The content was removed</label><label class="check"><input type="radio" name="outcome" value="kept"> The content stays</label></fieldset>`}
+    <div class="field"><label for="c-${x.id}">Answer${x.kind === "illegal" ? tr(", with reasons") : ""}</label><textarea id="c-${x.id}" name="answer" rows="4" maxlength="5000" required></textarea></div><button class="btn">Send answer</button></form></article>`;
 post("/mod/case/:id", async (c) => {
   const me = c.needTeam("cases");
   const x = C.waitingCase(c.access, c.id);
@@ -130,7 +128,7 @@ post("/mod/case/:id", async (c) => {
   const f = await c.form();
   const error = C.answer(x, me.id, f.str("outcome"), f.text("answer").slice(0, 5000));
   if (error) throw new HttpError(422, error);
-  return c.redirect("/mod", "Answer sent.");
+  return c.redirect(modAt(f.str("show")), "Answer sent.");
 });
 
 /* ---------- Admin ---------- */

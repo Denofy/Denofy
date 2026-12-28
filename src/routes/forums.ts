@@ -14,6 +14,7 @@ import * as A from "../areas.ts";
 import { areaList, around, blogHead, comments, extraFields, facts, filterForm, filterOf, readExtras, readingTime, type Extras } from "./areas.ts";
 import { albums, attachedFields, attachedTags, attachedView, downloadBox, onlyBy, pictureFor, rateField, readAttached, readStars, sortTabs, starsField } from "./attached.ts";
 import * as X from "../attached.ts";
+import { modAt, reasonFields, reasonOf } from "../views/cases.ts";
 import * as M from "../moderation.ts";
 import { signatureOf, signaturesOn } from "../signature.ts";
 import * as P from "../posting.ts";
@@ -557,6 +558,7 @@ post("/topic/:id/follow", async (c) => {
   F.follow(u.id, t.id, on);
   return c.redirect(url("topic", t.id, t.title), on ? "You're following this topic and will hear about new replies." : "You're no longer following this topic.");
 });
+const OWN_REPORT = "Somebody else in the team has to decide about reports of your own posts.";
 post("/topic/:id/moderate", async (c) => {
   const u = c.need();
   const t = topicOr404(c, c.id);
@@ -572,12 +574,12 @@ post("/topic/:id/moderate", async (c) => {
     unlock: ["unlocked", () => db.run("UPDATE topics SET locked = 0 WHERE id = ?", t.id)],
     delete: ["removed", () => {
       if (t.deleted_at && !t.pending) throw new HttpError(409, "This topic was already removed.");
-      const reason = f.text("reason").slice(0, 1000);
+      const { reason } = reasonOf(f);
       if (!reason && t.user_id !== u.id) throw new HttpError(422, "Give a reason. The author will read it.");
       M.removeTopic(t, u.id, reason);
     }],
     slow: ["slow mode changed", () => db.run("UPDATE topics SET slow_minutes = ? WHERE id = ?", SLOW.find(([n]) => n === f.int("slow"))?.[0] ?? 0, t.id)],
-    restore: ["restored", () => { if (t.pending === 2) return M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!, t, u.id); F.setTopicDeleted(t, false); M.restored("topic", t.id); }],
+    restore: ["restored", () => { if (t.pending === 2 && !M.mayKeep(c.access, t.user_id)) throw forbidden(OWN_REPORT); if (t.pending === 2) return M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!, t, u.id); F.setTopicDeleted(t, false); M.restored("topic", t.id); }],
     move: ["moved", () => {
       if (!c.access.can("move", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
       if (F.reveals(t, { forum_id: f.int("forum") }) && !f.has("reveal")) throw new HttpError(422, F.REVEALS);
@@ -587,7 +589,7 @@ post("/topic/:id/moderate", async (c) => {
   if (!Object.hasOwn(done, action)) throw new HttpError(400, "Unknown action.");
   done[action][1]();
   if (action !== "delete") F.logAction(u.id, `Topic ${done[action][0]}`, t.title, link, t.forum_id);
-  return c.redirect(link, `Topic ${done[action][0]}.`);
+  return c.redirect(action === "delete" && f.str("from") === "mod" ? modAt("reports") : link, `Topic ${done[action][0]}.`);
 });
 
 /* ---------- Post ---------- */
@@ -645,10 +647,10 @@ get("/post/:id/history", (c) => {
       <p class="hint">${db.value("SELECT username FROM users WHERE id = ?", r.user_id)}, ${when(r.created_at)}</p><pre class="source">${r.body}</pre>${i > 0 && mayEdit(c, p, t) && html`<form method="post" action="/post/${p.id}/version/${r.id}"><button class="btn quiet">Restore this version</button></form>`}</section>`)}` }));
 });
 
-const removePage = (c: Ctx, what: "post" | "topic", author: string, action: string, back: string, error = "") => layout(c, { title: what === "post" ? tr("Remove post") : tr("Remove topic"), narrow: true, body: html`<h1>${what === "post" ? tr("Remove post") : tr("Remove topic")}</h1>${problem(error)}
-  <form method="post" action="${action}" class="panel form"><input type="hidden" name="action" value="delete"><div class="field"><label for="f-reason">Reason</label>
-    <textarea id="f-reason" name="reason" rows="4" maxlength="1000" required aria-describedby="h-reason"></textarea><small id="h-reason">${author} will read this and can object. It can be restored later.</small></div>
-    <div class="row"><button class="btn danger">Remove</button><a class="btn quiet" href="${back}">Cancel</a></div></form>` });
+const removePage = (c: Ctx, what: "post" | "topic", p: Row, t: Row, action: string, back: string) => { const author = nameOf(p.user_id), mod = c.q("from") === "mod"; return layout(c, { title: what === "post" ? tr("Remove post") : tr("Remove topic"), narrow: true, body: html`<h1>${what === "post" ? tr("Remove post") : tr("Remove topic")}</h1>
+  <blockquote><b>${t.title}</b><br><span class="pre">${p.body.slice(0, 400)}</span></blockquote>${what === "topic" && t.reply_count > 0 && html`<p>${tr`With ${plural(t.reply_count, "reply", "replies")}.`}</p>`}
+  <form method="post" action="${action}" class="panel form"><input type="hidden" name="action" value="delete">${mod && html`<input type="hidden" name="from" value="mod">`}${reasonFields("remove", author)}
+    <p class="hint">It can be restored later.</p><div class="row"><button class="btn danger">Remove</button><a class="btn quiet" href="${mod ? modAt("reports") : back}">Cancel</a></div></form>` }); };
 const nameOf = (id: number) => db.value("SELECT username FROM users WHERE id = ?", id) as string;
 /** Rejecting what waits for approval is part of approving. */
 const mayRemove = (c: Ctx, t: Row, pending: number) => c.access.can("remove", t.forum_id) || (!!pending && c.access.can("approve", t.forum_id));
@@ -656,14 +658,14 @@ get("/post/:id/remove", (c) => {
   c.need();
   const { p, t } = postOr404(c);
   if (!mayRemove(c, t, p.pending || t.pending)) throw forbidden();
-  if (p.id === t.first_post_id) return c.redirect(`/topic/${t.id}/remove`);
-  return c.html(removePage(c, "post", nameOf(p.user_id), `/post/${p.id}/delete`, `/post/${p.id}`));
+  if (p.id === t.first_post_id) return c.redirect(`/topic/${t.id}/remove${c.q("from") === "mod" ? "?from=mod" : ""}`);
+  return c.html(removePage(c, "post", p, t, `/post/${p.id}/delete`, `/post/${p.id}`));
 });
 get("/topic/:id/remove", (c) => {
   c.need();
   const t = topicOr404(c, c.id);
   if (!mayRemove(c, t, t.pending)) throw forbidden();
-  return c.html(removePage(c, "topic", nameOf(t.user_id), `/topic/${t.id}/moderate`, url("topic", t.id, t.title)));
+  return c.html(removePage(c, "topic", db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!, t, `/topic/${t.id}/moderate`, url("topic", t.id, t.title)));
 });
 
 async function setDeleted(c: Ctx, deleted: boolean) {
@@ -672,10 +674,14 @@ async function setDeleted(c: Ctx, deleted: boolean) {
   if (deleted ? !mayDelete(c, p, t) && !(p.pending && mayRemove(c, t, p.pending)) : !c.access.can(p.pending ? "approve" : "remove", t.forum_id)) throw forbidden();
   const what = deleted ? "Post deleted" : "Post restored";
   if (deleted) {
-    const reason = (await c.form()).text("reason").slice(0, 1000);
+    const f = await c.form(), { reason } = reasonOf(f);
     if (!reason && p.user_id !== u.id) throw new HttpError(422, "Give a reason. The author will read it.");
     M.removePost(p, t, u.id, reason);
-  } else if (p.pending === 2) M.keepPost(p, t, u.id);
+    if (f.str("from") === "mod") return c.redirect(modAt("reports"), "Post deleted.");
+  } else if (p.pending === 2) {
+    if (!M.mayKeep(c.access, p.user_id)) throw forbidden(OWN_REPORT);
+    M.keepPost(p, t, u.id);
+  }
   else {
     F.setPostDeleted(p, t, u.id, false);
     M.restored("post", p.id);

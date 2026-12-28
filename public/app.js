@@ -766,17 +766,23 @@ if (pick) {
 }
 
 /* Warning: a template fills in the form, but never replaces what somebody wrote */
-const templates = document.querySelector("[data-templates]");
-if (templates) {
-  const form = templates.form, set = () => templates.selectedOptions[0]?.dataset ?? {};
+for (const templates of $$("[data-templates]")) {
+  const { form } = templates, set = () => templates.selectedOptions[0]?.dataset ?? {}, fill = form.querySelector("[name=fill]");
   let before = set().text ?? "";
-  form.querySelector("[name=fill]").hidden = true;
+  if (fill) fill.hidden = true;
   templates.addEventListener("change", () => {
     const { text, points, days } = set(), { reason } = form.elements;
     if (!reason.value.trim() || reason.value === before) reason.value = text;
-    form.elements.points.value = points; form.elements.days.value = days; form.elements.filled.value = templates.value;
+    if (fill) { form.elements.points.value = points; form.elements.days.value = days; form.elements.filled.value = templates.value; }
     before = text;
   });
+}
+
+/* All boxes of a form at once, and none if all are chosen already */
+for (const button of $$("[data-choose]")) {
+  const boxes = [...button.form.elements].filter((x) => x.type === "checkbox"), all = () => boxes.every((x) => x.checked);
+  button.hidden = false;
+  button.addEventListener("click", () => { const on = !all(); for (const x of boxes) x.checked = on; });
 }
 
 /* Links to copy: select everything at once */

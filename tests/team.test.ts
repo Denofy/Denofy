@@ -155,7 +155,7 @@ test("Posts disappear after reports by regular members, and come back when a mod
   assert.match(modPage, /Hidden until you decide/);
   assert.equal(modPage.match(/Something rude/g)!.length, 1); // one case, however many reports
   const before = db.value("SELECT COUNT(*) FROM notifications");
-  await b.Mod.post(`/mod/report/${r}`, { note: "Harsh but fine" });
+  await b.Mod.post(`/mod/report/${r}`, { action: "keep", note: "Harsh but fine" });
   assert.equal(await text(), true);
   assert.equal(db.value("SELECT COUNT(*) FROM notifications"), before); // nobody is told twice
   assert.equal(db.value("SELECT COUNT(*) FROM reports WHERE outcome = 'kept' AND note = 'Harsh but fine'"), 3);

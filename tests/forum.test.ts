@@ -143,7 +143,7 @@ test("Moderation: lock, delete, restore, move", async () => {
   assert.equal((await act(mod, "restore")).status, 303);
   assert.equal((await act(mod, "move", { forum: String(secret) })).status, 303);
   assert.equal((await anna.get(`/topic/${t}`)).status, 404);
-  assert.match((await mod.get("/mod")).text, /Topic moved/);
+  assert.match((await mod.get("/mod?show=log")).text, /Topic moved/);
 });
 
 test("Reactions and solution", async () => {
@@ -177,8 +177,8 @@ test("Reports reach the moderators", async () => {
   assert.match((await mod.get("/mod")).text, /This is advertising/);
   assert.equal((await anna.get("/mod")).status, 403);
   const id = db.value("SELECT MAX(id) FROM reports");
-  assert.equal((await anna.post(`/mod/report/${id}`)).status, 404);
-  await mod.post(`/mod/report/${id}`);
+  assert.equal((await anna.post(`/mod/report/${id}`, { action: "keep" })).status, 404);
+  await mod.post(`/mod/report/${id}`, { action: "keep" });
   assert.match((await mod.get("/mod")).text, /All done/);
 });
 

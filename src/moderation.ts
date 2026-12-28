@@ -114,7 +114,11 @@ export function allowReplies(s: Row, byId: number) {
 export function removePost(post: Row, topic: Row, byId: number, reason: string) {
   db.tx(() => {
     setPostDeleted(post, topic, byId, true);
-    if (post.user_id === byId) return;
+    if (post.user_id === byId) {
+      // Nothing is left to decide, but the team can still see what happened
+      if (closeReports("post_id = ?", post.id, byId).changes) logAction(byId, "Reported post deleted by its author", topic.title, `/post/${post.id}`, topic.forum_id);
+      return;
+    }
     decide({ userId: post.user_id, byId, kind: "post", reason, postId: post.id });
     closeReports("post_id = ?", post.id, byId);
     logAction(byId, "Post deleted", `${topic.title}: ${reason}`, `/post/${post.id}`, topic.forum_id);
@@ -148,6 +152,17 @@ export function keepPost(post: Row, topic: Row, byId: number, note = "") {
     logAction(byId, "Report closed", topic.title, `/post/${post.id}`, topic.forum_id);
   });
 }
+/** What a new member wrote may appear. For the first post that is the topic. */
+export function approve(post: Row, topic: Row, byId: number) {
+  db.tx(() => {
+    const whole = topic.pending === 1 && post.id === topic.first_post_id;
+    if (whole) setTopicDeleted(topic, false); else setPostDeleted(post, topic, byId, false);
+    restored(whole ? "topic" : "post", whole ? topic.id : post.id);
+    logAction(byId, whole ? "Topic approved" : "Post approved", topic.title, `/post/${post.id}`, topic.forum_id);
+  });
+}
+/** The first post goes with its topic. */
+export const removeAny = (post: Row, topic: Row, byId: number, reason: string) => post.id === topic.first_post_id ? removeTopic(topic, byId, reason) : removePost(post, topic, byId, reason);
 /** A restored post means the removal no longer stands. */
 export const restored = (kind: "post" | "topic", id: number) =>
   db.run(`UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE kind = ? AND ${kind}_id = ?`, Date.now(), kind, id);
@@ -188,7 +203,7 @@ const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_
   (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("approve"))}) OR
   (d.kind = 'reply' AND (SELECT t.forum_id FROM topics t WHERE t.id = d.topic_id) IN ${idList(a.forums("approve"))}))`;
 export const objections = (a: Access) => db.all(
-  `SELECT d.*, u.username, b.username by_name, (SELECT p.body FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id AND ${a.topics}) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 50`);
+  `SELECT d.*, u.username, b.username by_name, (SELECT p.body FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id AND ${a.topics}) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 200`);
 export const objectionFor = (a: Access, id: number) => db.get(`SELECT d.* FROM decisions d WHERE d.id = ? AND ${objectionWhere(a)}`, id);
 
 export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
@@ -213,20 +228,38 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
 
 /* ---------- What is waiting ---------- */
 
-const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("approve"))}`;
+/** What was removed meanwhile needs no decision. Nobody but an administrator handles a report about themselves, or sees who sent it. */
+const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("approve"))} AND (p.deleted_at IS NULL OR p.pending = 2) AND (t.deleted_at IS NULL OR t.pending = 2)${a.isAdmin ? "" : ` AND p.user_id <> ${Number(a.user!.id)}`}`;
+/** Whether this member may bring back a post that was hidden after reports. */
+export const mayKeep = (a: Access, authorId: number) => a.isAdmin || a.user!.id !== authorId;
 /** From the few that wait to their posts: the other way round, MySQL would go through all posts. */
 const WAITING = "(SELECT id FROM posts WHERE pending = 1 UNION SELECT first_post_id FROM topics WHERE pending = 1) x JOIN posts p ON p.id = x.id JOIN topics t ON t.id = p.topic_id";
 const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("approve"))}
   AND ((p.pending = 1 AND t.deleted_at IS NULL) OR (t.pending = 1 AND p.id = t.first_post_id))`;
-export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ? AND ${reportWhere(a)}`, id);
+const REPORTS = "reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id";
+export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FROM ${REPORTS} WHERE r.id = ? AND ${reportWhere(a)}`, id);
+/** The first open report about a post, which stands for all of them. */
+export const reportAbout = (a: Access, postId: number): number | undefined => db.value(`SELECT MIN(r.id) FROM ${REPORTS} WHERE r.post_id = ? AND ${reportWhere(a)}`, postId) ?? undefined;
 export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM ${WAITING} WHERE p.id = ? AND ${waitingWhere(a)}`, id);
-export const openReports = (a: Access) => db.all(
-  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id
-   JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)} ORDER BY r.id LIMIT 100`);
-export const waitingPosts = (a: Access) => db.all(
+/** All of them, or those about one post. */
+export const openReports = (a: Access, postId = 0) => db.all(
+  `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, t.first_post_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM ${REPORTS}
+   JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)}${postId ? ` AND r.post_id = ${Number(postId)}` : ""} ORDER BY r.id LIMIT 500`);
+export const waitingPosts = (a: Access, postId = 0) => db.all(
   `SELECT p.id, p.html, p.created_at, p.user_id, u.username, t.id topic_id, t.title, t.pending topic_pending FROM ${WAITING} JOIN users u ON u.id = p.user_id
-   WHERE ${waitingWhere(a)} ORDER BY p.id LIMIT 50`);
-export const openCases = (a: Access): number =>
-  db.value(`SELECT COUNT(DISTINCT r.post_id) FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE ${reportWhere(a)}`) +
-  db.value(`SELECT COUNT(*) FROM ${WAITING} WHERE ${waitingWhere(a)}`) +
-  db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`) + waitingCount(a) + openCount(a);
+   WHERE ${waitingWhere(a)}${postId ? ` AND p.id = ${Number(postId)}` : ""} ORDER BY p.id LIMIT 200`);
+const reported = (a: Access): number => db.value(`SELECT COUNT(DISTINCT r.post_id) FROM ${REPORTS} WHERE ${reportWhere(a)}`);
+const unapproved = (a: Access): number => db.value(`SELECT COUNT(*) FROM ${WAITING} WHERE ${waitingWhere(a)}`);
+const objected = (a: Access): number => db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`);
+export const openCases = (a: Access): number => reported(a) + unapproved(a) + objected(a) + waitingCount(a) + openCount(a);
+/** The same for each tab of the page for moderators. */
+export const caseCounts = (a: Access) => ({ reports: reported(a) + openCount(a) + waitingCount(a, "illegal"), approval: unapproved(a), objections: objected(a), messages: waitingCount(a, "contact") });
+
+/** What is known about an author when their posts are judged. `points` still count, `removed` were not taken back. */
+export interface Standing { created_at: number; post_count: number; banned: boolean; points: number; removed: number }
+export function standings(ids: number[]): Map<number, Standing> {
+  const list = idList([...new Set(ids)]);
+  const past = new Map(db.all(`SELECT user_id, SUM(CASE WHEN kind = 'warning' AND (ends_at IS NULL OR ends_at > ?) THEN points ELSE 0 END) points, SUM(CASE WHEN kind IN ('post', 'topic') THEN 1 ELSE 0 END) removed
+    FROM decisions WHERE user_id IN ${list} AND withdrawn_at IS NULL GROUP BY user_id`, Date.now()).map((d) => [d.user_id as number, d]));
+  return new Map(db.all(`SELECT * FROM users WHERE id IN ${list}`).map((u) => { const d = past.get(u.id); return [u.id as number, { created_at: u.created_at, post_count: u.post_count, banned: isBanned(u), points: Number(d?.points ?? 0), removed: Number(d?.removed ?? 0) }]; }));
+}

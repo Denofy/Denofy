@@ -19,6 +19,8 @@ export function mayHandle(a: Access, item: string): boolean {
 }
 
 export const holder = (item: string) => db.get("SELECT t.user_id, t.taken_at, u.username FROM team_tasks t JOIN users u ON u.id = t.user_id WHERE t.item = ? AND t.taken_at > ?", item, Date.now() - HOLD);
+/** Every case somebody looks after, with the number of that member. */
+export const holders = () => new Map<string, number>(db.all("SELECT item, user_id FROM team_tasks WHERE taken_at > ?", Date.now() - HOLD).map((t) => [t.item, t.user_id]));
 export function take(item: string, userId: number): boolean {
   const now = holder(item);
   if (now && now.user_id !== userId) return false;

@@ -9,18 +9,15 @@ import { type Access, type Team, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
 import { Limiter, HOUR, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, hue, icon, layout, mark, pager, problem, select, tally, topicRows, userLink, when, teamTag } from "../views/layout.ts";
+import { avatar, editor, field, hue, icon, layout, mark, pager, problem, select, tally, userLink, when, teamTag } from "../views/layout.ts";
 import { inbox, isShow, latest } from "../views/inbox.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import * as Msg from "../messages.ts";
 import { dropDraft } from "../drafts.ts";
-import { attachedTo } from "./attached.ts";
-import { caseList } from "./public.ts";
 import { badgeView, fieldValue, peopleTabs, watchMenu } from "./community.ts";
 import * as C from "../community.ts";
-import { otherReports } from "./reports.ts";
-import { memberTools, teamBox, workloadView } from "./tools.ts";
+import { memberTools } from "./tools.ts";
 import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import * as W from "../who.ts";
@@ -96,8 +93,6 @@ get("/member/:id", (c) => {
 
 /* ---------- Notifications ---------- */
 
-/** Actions are stored in English, some with a detail after a colon. */
-export const logged = (action: string) => { const i = action.indexOf(": "); return i < 0 ? tr(action) : `${tr(action.slice(0, i))}: ${tr(action.slice(i + 2))}`; };
 /** Back to the part of the list somebody was looking at. */
 const inboxAt = (show: string) => isShow(show) && show !== "all" ? `/notifications?show=${show}` : "/notifications";
 get("/notifications", (c) => {
@@ -319,41 +314,3 @@ export function sendTo(c: Ctx, x: Row, body: string): number {
   pmThrottle(c);
   return F.addMessage(x.id, c.user!.id, body);
 }
-
-/* ---------- Moderation ---------- */
-
-get("/mod", (c) => {
-  c.need();
-  if (!c.access.moderatesAny) throw forbidden();
-  const mine = idList(c.access.moderated);
-  const cases = [...Map.groupBy(M.openReports(c.access), (r) => r.post_id).values()], waiting = M.waitingPosts(c.access), lonely = F.lonely(c.access), objections = M.objections(c.access);
-  const log = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE l.forum_id IN ${mine} ${c.access.team("warn") || c.access.team("ban") ? "OR l.forum_id IS NULL" : ""} ORDER BY l.id DESC LIMIT 50`);
-  return c.html(layout(c, { title: tr("Moderation"), body: html`<div class="head"><h1>Moderation</h1>${c.access.forums("remove").length > 0 && html`<a class="btn quiet" href="/mod/bin">Bin</a>`}</div>
-    ${caseList(c)}
-    ${objections.length > 0 && html`<h2>Objections</h2>${objections.map((d) => html`<article class="panel form report"><h3>${userLink(d.user_id, d.username)}: ${({ warning: tr("Warning"), ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}</h3>
-      <p class="hint">Decided by ${d.by_name}, ${when(d.created_at)}. Reason: ${d.reason}</p>${d.body && html`<blockquote>${d.body.slice(0, 400)}</blockquote>`}<p class="pre">${d.objection}</p>${teamBox(c, `objection:${d.id}`)}
-      <form method="post" action="/mod/objection/${d.id}"><div class="field"><label for="a-${d.id}">Answer to the member</label><textarea id="a-${d.id}" name="answer" rows="3" maxlength="3000" required></textarea></div>
-        <div class="row"><button class="btn" name="action" value="withdraw">Withdraw the decision</button><button class="btn quiet" name="action" value="keep">Keep the decision</button></div></form></article>`)}`}
-    ${otherReports(c)}
-    ${waiting.length > 0 && html`<h2>Awaiting approval</h2>${waiting.map((w) => html`<article class="panel form report"><h3><a href="/post/${w.id}">${w.title}</a></h3>
-      <p class="hint">${userLink(w.user_id, w.username)}, ${when(w.created_at)}</p><div class="prose">${raw(w.html)}</div>${attachedTo(c, w.id)}${teamBox(c, `post:${w.id}`)}
-      <div class="row">${w.topic_pending ? html`<form method="post" action="/topic/${w.topic_id}/moderate"><button class="btn" name="action" value="restore">Approve</button></form><a class="btn quiet" href="/topic/${w.topic_id}/remove">Reject</a>`
-        : html`<form method="post" action="/post/${w.id}/restore"><button class="btn">Approve</button></form><a class="btn quiet" href="/post/${w.id}/remove">Reject</a>`}</div></article>`)}`}
-    ${lonely.length > 0 && html`<h2>First topics without a reply</h2><p>These people are new here, and nobody has answered them for 12 hours.</p>${topicRows(lonely, "", true)}`}
-    <h2>Open reports</h2>
-    ${cases.length ? cases.map((all) => { const r = all[0]; return html`<article class="panel form report"><h3><a href="/post/${r.post_id}">${r.title}</a></h3>
-      ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}${r.body && html`<blockquote>${r.body.slice(0, 400)}</blockquote>`}${attachedTo(c, r.post_id)}
-      <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.${!!r.hidden && tr(" Hidden until you decide, because several regular members reported it.")}</p>${teamBox(c, `report:${r.id}`)}
-      <form method="post" action="/mod/report/${r.id}"><div class="field"><label for="n-${r.id}">Note to ${all.length > 1 ? tr("everyone who reported it") : r.reporter} (optional)</label><input id="n-${r.id}" name="note" maxlength="300"></div><button class="btn">Leave the post online</button></form>
-      <div class="row">${c.access.can("remove", r.forum_id) && html`<a class="btn quiet" href="/post/${r.post_id}/remove">Remove post</a>`}${c.access.team("warn") && html`<a class="btn quiet" href="/member/${r.author_id}/warn?post=${r.post_id}">Warn ${r.author}</a>`}</div></article>`; }) : html`<p class="empty panel">All done.</p>`}
-    ${workloadView(c)}<h2>Log</h2>${log.length ? html`<div class="panel scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Target</th></tr></thead><tbody>${log.map((l) => html`<tr>
-      <td>${when(l.created_at)}</td><td>${l.username}</td><td>${logged(l.action)}</td><td>${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}</td></tr>`)}</tbody></table></div>` : html`<p class="empty panel">No entries yet.</p>`}` }));
-});
-post("/mod/report/:id", async (c) => {
-  const u = c.need();
-  const r = db.get("SELECT r.*, t.title, t.forum_id, p.topic_id FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ?", c.id);
-  if (!r || !c.access.can("approve", r.forum_id)) throw notFound("This report doesn't exist.");
-  if (r.handled_at) return c.redirect("/mod", "Someone else was faster. This report is already closed.");
-  M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", r.post_id)!, db.get("SELECT * FROM topics WHERE id = ?", r.topic_id)!, u.id, (await c.form()).str("note", 300));
-  return c.redirect("/mod", tr`Report closed. ${db.value("SELECT username FROM users WHERE id = ?", r.user_id)} will be told.`);
-});

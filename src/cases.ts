@@ -39,7 +39,7 @@ const where = (a: Access) => `x.answered_at IS NULL AND (${a.isAdmin ? "1 = 1" :
 export const waiting = (a: Access) => db.all(
   `SELECT x.*, p.body, p.user_id author_id, u.username author, (p.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL) gone FROM cases x LEFT JOIN posts p ON p.id = x.post_id LEFT JOIN topics t ON t.id = p.topic_id LEFT JOIN users u ON u.id = p.user_id
    WHERE ${where(a)} ORDER BY x.kind DESC, x.id LIMIT 50`);
-export const waitingCount = (a: Access): number => db.value(`SELECT COUNT(*) FROM cases x WHERE ${where(a)}`);
+export const waitingCount = (a: Access, kind?: NewCase["kind"]): number => db.value(`SELECT COUNT(*) FROM cases x WHERE ${where(a)}${kind ? ` AND x.kind = '${kind}'` : ""}`);
 export const waitingCase = (a: Access, id: number) => db.get(`SELECT x.* FROM cases x WHERE x.id = ? AND ${where(a)}`, id);
 export const byToken = (token: string) => db.get("SELECT * FROM cases WHERE token = ?", token);
 

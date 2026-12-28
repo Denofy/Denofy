@@ -24,6 +24,7 @@ import "./routes/updates.ts";
 import "./routes/writing.ts";
 import "./routes/tools.ts";
 import "./routes/bin.ts";
+import "./routes/queue.ts";
 import "./routes/reactions.ts";
 import "./routes/reports.ts";
 import "./routes/calendar.ts";
