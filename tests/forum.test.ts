@@ -1,6 +1,7 @@
 import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { connect, type AddressInfo } from "node:net";
 import { Browser, listen } from "./browser.ts";
 
 const { server } = await import("../src/app.ts");
@@ -214,6 +215,19 @@ test("Avatar: GIFs stay animated, but not of any size", async () => {
   assert.equal((await send("avatar", gif(10).subarray(0, 50))).status, 422);
   assert.equal((await send("cover", gif(10))).status, 422);
   assert.equal((await guest.get(`/avatar/${uid("Anna")}`)).headers["content-type"], "image/gif");
+});
+
+test("Whoever sends too much gets an answer, even while still sending", async () => {
+  const { port } = server.address() as AddressInfo, part = Buffer.alloc(2_400_000, 97), parts = 8;
+  for (let i = 0; i < 3; i++) {
+    const socket = connect(port, "localhost"), seen: string[] = []; let answer = "";
+    const closed = new Promise((ok) => socket.on("close", ok));
+    socket.setEncoding("utf8").on("data", (d) => (answer += d)).on("error", (e) => seen.push(e.message));
+    socket.write(`POST /login HTTP/1.1\r\nHost: localhost:${port}\r\nOrigin: http://localhost:${port}\r\nContent-Length: ${part.length * parts}\r\n\r\n`);
+    for (let n = 0; n < parts && !socket.destroyed; n++) { socket.write(part); await new Promise((ok) => setTimeout(ok, 1)); }
+    await closed;
+    assert.deepEqual(seen, []); assert.match(answer, /^HTTP\/1\.1 413/); assert.match(answer, /<\/html>\s*$/, "the whole answer");
+  }
 });
 
 test("Bans and password links end existing sessions", async () => {
