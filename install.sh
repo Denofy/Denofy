@@ -701,7 +701,7 @@ PLAN
   mkdir -p "$own/extensions" "$own/themes" "$own/languages"
   if [ "$download" = 1 ]; then
     WORK=/work; export WORK
-    fetch_release docker run --rm -i --network none -v "$work:/work:ro" -e WORK -e KEYS -e VERSION node:22-alpine node
+    fetch_release docker run --rm -i --network none -v "$work:/work:ro" -e WORK -e KEYS -e VERSION node:26-alpine node
     was=$(version_of "$dir")
     if [ -n "$was" ] && ! at_least "$version" "$was"; then die "$dir has version $was, which is newer than the release $version."; fi
   fi
