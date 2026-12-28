@@ -580,4 +580,7 @@ export const migrations: Migration[] = [
   /* 9: programs nobody has added, see programs.ts */ `
   ALTER TABLE clients ADD COLUMN url VARCHAR(500) NOT NULL DEFAULT ''; -- where it describes itself, '' = added by the administration
   `,
+  /* 10: texts that an AI assistant wrote or changed for a member, see routes/mcp.ts */ `
+  ALTER TABLE posts ADD COLUMN assistant INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

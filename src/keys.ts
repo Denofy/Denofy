@@ -16,6 +16,8 @@ export const MAX_KEYS = 20;
 export const APP_SCOPES = ["read", "write", "messages"];
 /** What a token for the API is made out to. One that is meant for something else doesn't work there. */
 export const API_RESOURCE = `${config.siteUrl}/api/v1`;
+/** The same for AI assistants, see routes/mcp.ts. Private messages aren't on offer there: they contain what others wrote in confidence. */
+export const MCP_RESOURCE = `${config.siteUrl}/mcp`, MCP_SCOPES = ["read", "write"];
 
 export const keysOf = (userId: number) => db.all("SELECT * FROM api_keys WHERE user_id = ? ORDER BY id DESC", userId);
 /** Returns the key. It is only stored as a hash, so this is the one chance to show it. */

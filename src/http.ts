@@ -9,7 +9,7 @@ import type { Row } from "./db.ts";
 import { Access, type Team } from "./access.ts";
 import { areasAt } from "./admin-menu.ts";
 import { confirmed, sessionUser } from "./auth.ts";
-import { keyUser } from "./keys.ts";
+import { appUser, keyUser, MCP_RESOURCE } from "./keys.ts";
 import { logError } from "./errors.ts";
 import { guard } from "./guard.ts";
 import { newPlace } from "./old-links.ts";
@@ -56,6 +56,8 @@ export class Ctx {
   route = "";
   /** Requests to the API identify themselves with a key and never with cookies, so other sites can't misuse a login. */
   readonly api: boolean;
+  /** The place for AI assistants. It identifies them like the API, but with tokens of its own. */
+  readonly mcp: boolean;
   readonly badKey: boolean = false;
   /** Only the content of an administration page is wanted, without anything around it: for the search in there. */
   bare = false;
@@ -72,9 +74,10 @@ export class Ctx {
       const i = c.indexOf("=");
       return [c.slice(0, i).trim(), c.slice(i + 1).trim()];
     }));
-    this.api = /^\/api\/v1(\/|$)/.test(this.path);
+    this.mcp = this.path === "/mcp";
+    this.api = this.mcp || /^\/api\/v1(\/|$)/.test(this.path);
     if (this.api) {
-      const given = req.headers.authorization, k = given ? keyUser(/^Bearer (\S+)$/i.exec(given)?.[1] ?? "") : undefined;
+      const given = req.headers.authorization, token = /^Bearer (\S+)$/i.exec(given ?? "")?.[1] ?? "", k = !given ? undefined : this.mcp ? appUser(token, MCP_RESOURCE) : keyUser(token);
       this.badKey = !!given && !k;
       this.user = k?.user ?? null;
       this.access = new Access(this.user, k?.scopes ?? new Set());
@@ -228,7 +231,10 @@ export const api = (method: string, p: string, fn: Handler) => add(method, p, fn
  */
 function sameOrigin(req: IncomingMessage): boolean {
   const site = req.headers["sec-fetch-site"];
-  if (site) return site === "same-origin";
+  return site ? site === "same-origin" : isOwn(req);
+}
+/** Whether the origin, which browsers send along, is this forum. */
+export function isOwn(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin) return false;
   if (config.baseUrl && origin === new URL(config.baseUrl).origin) return true;
@@ -262,7 +268,7 @@ async function dispatch(c: Ctx): Promise<Res> {
       return known.includes(headers.ETag) ? { status: 304, headers, body: "" } : { status: 200, headers, body };
     } catch { throw notFound(); }
   }
-  if (c.api && method === "OPTIONS") return { status: 204, headers: { "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400" }, body: "" };
+  if (c.api && !c.mcp && method === "OPTIONS") return { status: 204, headers: { "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400" }, body: "" };
   const stop = guard(c);
   if (stop) return stop;
   if (method !== "GET" && !sameOrigin(c.req) && !routes.some((r) => r.crossSite && r.re.test(c.path))) throw new HttpError(403, "The request didn't come from this site. Reload the page and try again.");
@@ -325,8 +331,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (c && !c.api && req.method === "GET" && out.status === 200 && !c.path.startsWith("/admin") && String(out.headers["Content-Type"]).startsWith("text/html")) countView(!!c.user, String(req.headers["user-agent"] ?? ""));
   const page = String(out.headers["Content-Type"]).startsWith("text/html") ? { "Content-Security-Policy": SECURITY["Content-Security-Policy"].replace("'self' https: data: blob:", imageSources()) } : {};
   const headers: Record<string, string | string[]> = { ...SECURITY, ...page, ...(HTTPS ? { "Strict-Transport-Security": "max-age=15552000" } : {}), ...out.headers };
-  if (c?.api) headers["Access-Control-Allow-Origin"] = "*";
-  if (c?.api && out.status === 401) headers["WWW-Authenticate"] = "Bearer";
+  if (c?.api && !c.mcp) headers["Access-Control-Allow-Origin"] = "*";
+  if (c?.api && !c.mcp && out.status === 401) headers["WWW-Authenticate"] = "Bearer";
   const cookies = c?.cookies ?? [];
   if (c?.flash && String(out.headers["Content-Type"]).startsWith("text/html")) c.setCookie("flash", "", 0);
   if (cookies.length) headers["Set-Cookie"] = cookies;

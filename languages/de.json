@@ -3705,6 +3705,13 @@
   "Programs that nobody has added allowed": "Programme erlaubt, die niemand eingetragen hat",
   "Programs that nobody has added turned off": "Programme ausgeschaltet, die niemand eingetragen hat",
   "Program unblocked": "Programm nicht mehr blockiert",
-  "Program blocked": "Programm blockiert"
+  "Program blocked": "Programm blockiert",
+  "Connect an AI assistant": "Einen KI-Assistenten verbinden",
+  "Your assistant can search, read and write here in your name. Enter this address in it, where it asks for a connector or an MCP server:": "Dein Assistent kann hier in deinem Namen suchen, lesen und schreiben. Trage diese Adresse bei ihm ein, wo er nach einem Konnektor oder MCP-Server fragt:",
+  "You then agree on a page of this forum. Private messages stay out of it.": "Danach stimmst du auf einer Seite dieses Forums zu. Private Nachrichten bleiben außen vor.",
+  "What it reads also reaches the people behind it.": "Was die App liest, erreicht auch die Leute dahinter.",
+  "The address for AI assistants is <1>{0}</1>. They can search, read and write, but not reach private messages, moderation or administration. What they write is marked. Mention in your privacy policy that members can connect such programs.": "Die Adresse für KI-Assistenten ist <1>{0}</1>. Sie können suchen, lesen und schreiben, kommen aber nicht an private Nachrichten, Moderation und Verwaltung. Was sie schreiben, ist gekennzeichnet. Erwähne in deiner Datenschutzerklärung, dass Mitglieder solche Programme verbinden können.",
+  "An AI assistant wrote or changed this for the member.": "Ein KI-Assistent hat das für das Mitglied geschrieben oder geändert.",
+  "with an assistant": "mit Assistent"
  }
 }

@@ -66,21 +66,40 @@ type Type = "integer" | "string" | "boolean" | "array" | "object";
 type Fields = Record<string, [type: Type, about: string, required?: true]>;
 interface Call { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string; scope?: keyof typeof SCOPES | ""; about: string; query?: Fields; body?: Fields; gives: string; fn: (c: Ctx, f: Input) => unknown | Promise<unknown> }
 export const calls: Call[] = [];
+function mayCall(c: Ctx, x: Call) {
+  if (x.scope) {
+    c.need();
+    if (!c.access.allows(x.scope)) throw forbidden(`This key isn't allowed to do that. It needs “${x.scope}”.`);
+  }
+  if (x.method !== "GET" && c.access.paused) throw forbidden("Your team rights are on hold until you set up two-factor login.");
+}
+/** Counts this request of a member, or refuses it. */
+export function tooMany(c: Ctx): Res | undefined {
+  if (!c.user) return undefined;
+  const key = String(c.user.id);
+  if (perMember.blocked(key)) { const r = c.json({ error: "Too many requests. The limit is 120 a minute." }, 429); r.headers["Retry-After"] = "60"; return r; }
+  perMember.hit(key);
+}
+/** A call from inside, with the same checks and the same answer: for the tools of AI assistants. */
+export async function run(c: Ctx, method: string, address: string, body: Record<string, unknown> = {}): Promise<unknown> {
+  const url = new URL(`/api/v1${address}`, "http://local"), path = url.pathname.slice(7), own = (value: unknown) => ({ value, writable: true });
+  for (const x of calls) {
+    const m = x.method === method && new RegExp(`^${x.path.replace(/:\w+/g, "(\\d{1,15})")}$`).exec(path);
+    if (!m) continue;
+    const inner: Ctx = Object.create(c, { url: own(url), params: own(m[1] ? { id: m[1] } : {}), route: own(x.path) });
+    mayCall(inner, x);
+    return await x.fn(inner, new Input(body));
+  }
+  throw notFound();
+}
 /** `scope` is what a key needs. An empty one means that public things can be read without any key. */
 function call(x: Call) {
   calls.push(x);
   api(x.method, "/api/v1" + x.path, async (c): Promise<Res> => {
     if (c.badKey) throw new HttpError(401, "This key doesn't exist, has expired, or its member is banned.");
-    if (x.scope) {
-      c.need();
-      if (!c.access.allows(x.scope)) throw forbidden(`This key isn't allowed to do that. It needs “${x.scope}”.`);
-    }
-    if (c.user) {
-      const key = String(c.user.id);
-      if (perMember.blocked(key)) { const r = c.json({ error: "Too many requests. The limit is 120 a minute." }, 429); r.headers["Retry-After"] = "60"; return r; }
-      perMember.hit(key);
-    }
-    if (x.method !== "GET" && c.access.paused) throw forbidden("Your team rights are on hold until you set up two-factor login.");
+    mayCall(c, x);
+    const stop = tooMany(c);
+    if (stop) return stop;
     try {
       const out = await x.fn(c, x.body ? await input(c) : new Input({}));
       return out === undefined ? { status: 204, headers: {}, body: "" } : c.json(out, x.method === "POST" ? 201 : 200);

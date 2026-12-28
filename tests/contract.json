@@ -449,6 +449,7 @@
      "html": "string",
      "created_at": "string",
      "edited_at": "nothing",
+     "assistant": "boolean",
      "reactions": {},
      "my_reaction": "nothing",
      "votes": "number",
@@ -471,6 +472,7 @@
    "html": "string",
    "created_at": "string",
    "edited_at": "nothing",
+   "assistant": "boolean",
    "reactions": {
     "like": "number"
    },
