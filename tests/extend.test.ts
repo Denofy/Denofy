@@ -322,3 +322,10 @@ test("A chosen theme is part of the personal data, and goes with the account", a
   assert.equal(exportUser(u).account.theme, "night");
   await deleteUser(u, false); assert.equal(db.value("SELECT skin FROM users WHERE id = ?", u.id), "");
 });
+
+test("Uploaded themes only replace those with the same name", async () => {
+  const names = ["Тёмная", "Светлая", "Blau!", "Blau?"], ids = names.map((name) => T.storeTheme({ denofy: 1, name }));
+  assert.deepEqual(ids, ["own-theme", "own-theme-2", "own-blau", "own-blau-2"]);
+  assert.deepEqual(names.map((name) => T.storeTheme({ denofy: 1, name, version: "2" })), ids); assert.deepEqual(ids.map((id) => T.theme(id).name), names);
+  for (const id of ids) T.removeTheme(id);
+});

@@ -498,3 +498,37 @@ test("Managing: several members at once, address and deleting, groups, logs, a p
 test("Every group of the menu has a symbol that exists", async () => {
   for (const path of ["/admin", "/admin/settings"]) assert.doesNotMatch((await boss.get(path)).text, /undefined/);
 });
+
+test("Forums: two levels at most, large numbers, long hints, and sorting without the hidden ones", async () => {
+  const node = (id: number) => db.get("SELECT * FROM nodes WHERE id = ?", id)!, make = (title: string, parent: number | null = null, position = 900) => db.run("INSERT INTO nodes (type, title, parent_id, position) VALUES ('forum', ?, ?, ?)", title, parent, position).id;
+  const a = make("Level A"), below = make("Level B", a), c = make("Level C"), save = (id: number, x: Record<string, string>) => boss.post(`/admin/forums/${id}`, { title: node(id).title, keep: "1", parent: String(node(id).parent_id ?? ""), position: "900", ...x });
+  const r = await save(a, { parent: String(c) }); assert.equal(r.status, 422); assert.match(r.text, /two levels deep/); assert.equal(node(a).parent_id, null);
+  assert.equal((await save(c, { parent: String(below) })).status, 422);
+  assert.doesNotMatch((await boss.get(`/admin/forums/${a}`)).text, /Subforum of Level C/); assert.match((await boss.get(`/admin/forums/${c}`)).text, /Subforum of Level A/);
+  // Where it happened before, saving moves nothing
+  db.run("UPDATE nodes SET parent_id = ? WHERE id = ?", c, a);
+  assert.match((await boss.get(`/admin/forums/${below}`)).text, new RegExp(`<option value="${a}" selected>`));
+  assert.equal((await save(below, { description: "New words" })).status, 303); assert.equal(node(below).parent_id, a);
+
+  assert.equal((await save(c, { position: "99999999999999999999", hint: "h".repeat(1400) })).status, 303); assert.equal(node(c).hint.length, 1400);
+  assert.equal((await boss.post("/admin/fields", { title: "Far away", kind: "text", audience: "all", position: "99999999999999999999" })).status, 303);
+  assert.equal((await boss.post("/admin/pages/own/new", { title: "Far away", position: "-99999999999999999999" })).status, 303);
+
+  const list = ["H1", "H2", "AA", "BB", "CC"].map((t, i) => make(t, c, i)), order = () => db.all("SELECT title FROM nodes WHERE parent_id = ? AND id <> ? ORDER BY position, id", c, a).map((n) => n.title).join(" ");
+  db.run("UPDATE nodes SET parent_id = NULL WHERE id = ?", a);
+  await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "forums" }); setGroup("Lim", people);
+  for (const id of list.slice(0, 2)) db.run("INSERT INTO member_rights (user_id, node_id, name, value) VALUES (?, ?, 'view', -1)", uid("Lim"), id);
+  const move = (i: number, x: Record<string, string>) => lim.post(`/admin/forums/${list[i]}/move`, x);
+  await move(2, { place: "2" }); assert.equal(order(), "H1 H2 BB CC AA");
+  await move(2, { place: "1" }); assert.equal(order(), "H1 H2 BB AA CC");
+  await move(4, { place: "0" }); assert.equal(order(), "H1 H2 CC BB AA");
+  await move(2, { to: "up" }); assert.equal(order(), "H1 H2 CC AA BB"); await move(4, { to: "up" }); assert.equal(order(), "H1 H2 CC AA BB", "already the first one they see");
+  for (const id of [...list, below, a, c]) db.run("DELETE FROM nodes WHERE id = ?", id); await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "members" });
+});
+
+test("The list of groups counts everybody once", async () => {
+  const id = db.run("INSERT INTO groups (name) VALUES ('Counted')").id, n = async () => new RegExp(`members\\?group=${id}">(\\d+)<`).exec((await boss.get("/admin/groups")).text)![1];
+  for (const who of ["Anna", "Ben"]) db.run("INSERT INTO user_groups VALUES (?, ?, 0, 1)", uid(who), id);
+  assert.equal(await n(), "2"); const was = user("Anna").group_id; setGroup("Anna", id); assert.equal(await n(), "2");
+  setGroup("Anna", was); db.run("DELETE FROM user_groups WHERE group_id = ?", id); db.run("DELETE FROM groups WHERE id = ?", id);
+});

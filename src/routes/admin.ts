@@ -160,12 +160,14 @@ function whoCan(c: Ctx, n: Row): Raw {
   const names = (r: Right) => [...groups.filter(({ g, a }) => (g.id !== GUEST || r === "view") && (n.type === "forum" ? a.can(r, n.id) : a.weigh(r, n.id).yes)).map(({ g }) => tr(g.name)), ...single.filter((p) => p.list.some(([x, v]) => x === r && v > 0)).map((p) => p.username)];
   return html`<section class="panel form"><h2>Permissions</h2><dl class="known">${BASE.map((r) => html`<div><dt>${tr(RIGHTS[r])}</dt><dd>${names(r).join(", ") || tr("Only administrators")}</dd></div>`)}</dl><p class="row"><a class="btn quiet" href="${permissionsAt(n.id)}">Change the permissions</a></p></section>`;
 }
+/** At most category > forum > subforum. */
+const tooDeep = (c: Ctx, parent: Row, id?: number) => parent.type === "forum" && (c.access.nodes.get(parent.parent_id)?.type === "forum" || (!!id && childrenOf(c, id).length > 0));
 function nodeForm(c: Ctx, n: Row, error = ""): Raw {
   const inside = new Set<number>([n.id]);
   for (const x of c.access.nodes.values()) if (inside.has(x.parent_id)) inside.add(x.id);
   const parents: [string | number, string][] = [["", tr("Top level")],
-    ...[...c.access.nodes.values()].filter((x) => !inside.has(x.id) && known(c, x) && (x.type === "category" || !x.parent_id || c.access.nodes.get(x.parent_id)?.type === "category"))
-      .map((x): [number, string] => [x.id, x.type === "category" ? x.title : tr`Subforum of ${x.title}`])];
+    ...[...c.access.nodes.values()].filter((x) => !inside.has(x.id) && (x.id === n.parent_id || (known(c, x) && !tooDeep(c, x, n.id))))
+      .map((x): [number, string] => [x.id, !known(c, x) ? tr("A forum that you can't see") : x.type === "category" ? x.title : tr`Subforum of ${x.title}`])];
   const groups = db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id");
   const isForum = n.type === "forum", kind: string = n.kind ?? "", fresh = kind === "articles" ? tr("New area for articles") : kind === "blogs" ? tr("New area for blogs") : kind === "data" ? tr("New database") : kind === "gallery" ? tr("New gallery") : kind === "downloads" ? tr("New area for downloads") : tr("New forum");
   return adminPage(c, n.id ? n.title : isForum ? fresh : tr("New category"), html`${!!n.id && kind === "data" && html`<p><a class="btn quiet" href="/admin/forums/${n.id}/fields">Fields of the entries</a></p>`}${problem(error)}
@@ -185,7 +187,7 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
 }
 const nodeOr404 = (c: Ctx) => { const n = forumOf(c, c.id); if (!n) throw notFound(); return n; };
 
-get("/admin/forums/new", (c) => { c.needAdmin(); return c.html(nodeForm(c, { type: c.q("type") === "category" ? "category" : "forum", parent_id: Number(c.q("parent")) || null, kind: isKind(c.q("kind")) ? c.q("kind") : "", ...({ articles: { menu: 1, icon: "news" }, blogs: { menu: 1, icon: "book" }, data: { menu: 1, icon: "scroll" }, gallery: { menu: 1, icon: "camera" }, downloads: { menu: 1, icon: "download" } }[c.q("kind")]) })); });
+get("/admin/forums/new", (c) => { c.needAdmin(); return c.html(nodeForm(c, { type: c.q("type") === "category" ? "category" : "forum", parent_id: c.num("parent") || null, kind: isKind(c.q("kind")) ? c.q("kind") : "", ...({ articles: { menu: 1, icon: "news" }, blogs: { menu: 1, icon: "book" }, data: { menu: 1, icon: "scroll" }, gallery: { menu: 1, icon: "camera" }, downloads: { menu: 1, icon: "download" } }[c.q("kind")]) })); });
 get("/admin/forums/:id", (c) => { c.needAdmin(); return c.html(nodeForm(c, nodeOr404(c))); });
 
 /** No forum has this number. Asks what somebody may give in one that doesn't exist yet. */
@@ -195,7 +197,7 @@ async function saveNode(c: Ctx, old?: Row) {
   const f = await c.form();
   const type = old?.type ?? (f.str("type") === "category" ? "category" : "forum");
   const parentId = type === "forum" ? f.int("parent") || null : null;
-  const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: !f.has("questions") ? old?.questions ?? "" : f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: chosenSymbol(f.str("icon", 40), old?.icon) };
+  const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1500), questions: !f.has("questions") ? old?.questions ?? "" : f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: chosenSymbol(f.str("icon", 40), old?.icon) };
   v.kind = type === "forum" && isKind(f.str("kind")) ? f.str("kind") : ""; v.menu = f.has("menu") ? 1 : 0; v.private_topics = type === "forum" && f.has("private") ? 1 : 0; v.answers = !v.kind && f.has("answers") ? 1 : 0;
   // A new forum starts with one of the simple choices. A form that shows no permissions says so with "keep"
   const start = !old && f.has("access") ? f.str("access") : undefined, table = start === undefined && !f.has("keep") && (type === "forum" || f.has("rights"));
@@ -204,11 +206,12 @@ async function saveNode(c: Ctx, old?: Row) {
   v.display = f.has("display") ? f.str("display") === "cards" ? "cards" : "" : old?.display ?? ""; if (v.kind) v.questions = "";
   if (f.has("support")) { v.support_id = f.int("support") || null; v.guests = f.has("guests"); }
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
-  // At most category > forum > subforum, and never inside itself.
+  // Never inside itself
   for (let p = parentId ? c.access.nodes.get(parentId) : undefined, depth = 0; p; p = c.access.nodes.get(p.parent_id), depth++) {
     if (p.id === old?.id || depth > 4) return c.html(nodeForm(c, v, "A forum can't be inside itself."), 422);
   }
   if (parentId && parentId !== old?.parent_id && !forumOf(c, parentId)) return c.html(nodeForm(c, v, "The parent forum doesn't exist."), 422);
+  if (parentId && parentId !== old?.parent_id && tooDeep(c, c.access.nodes.get(parentId)!, old?.id)) return c.html(nodeForm(c, v, "Forums can only be two levels deep: a forum and its subforums."), 422);
   const id = AR.guarded(c.access, () => {
     let nodeId = old?.id;
     if (nodeId) db.run("UPDATE nodes SET title = ?, description = ?, hint = ?, questions = ?, parent_id = ?, position = ?, voting = ?, icon = ? WHERE id = ?", v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon, nodeId);
@@ -237,11 +240,13 @@ async function saveNode(c: Ctx, old?: Row) {
 post("/admin/forums/new", (c) => saveNode(c));
 post("/admin/forums/:id/move", async (c) => {
   c.needAdmin();
-  const n = nodeOr404(c), f = await c.form(), list = childrenOf(c, n.parent_id ?? null), at = list.findIndex((x) => x.id === n.id);
+  const n = nodeOr404(c), f = await c.form(), all = childrenOf(c, n.parent_id ?? null), list = all.filter((x) => known(c, x)), at = list.findIndex((x) => x.id === n.id);
   const to = f.has("place") ? Math.min(Math.max(0, f.int("place")), list.length - 1) : at + (f.str("to") === "up" ? -1 : 1);
   if (to >= 0 && to < list.length && to !== at) {
-    list.splice(to, 0, ...list.splice(at, 1));
-    db.tx(() => list.forEach((x, i) => db.run("UPDATE nodes SET position = ? WHERE id = ?", (i + 1) * 10, x.id)));
+    // The place counts among the forums on the page. Those that a limited administrator can't see keep theirs
+    const order = all.filter((x) => x.id !== n.id);
+    order.splice(order.findIndex((x) => x.id === list[to].id) + (to > at ? 1 : 0), 0, n);
+    db.tx(() => order.forEach((x, i) => db.run("UPDATE nodes SET position = ? WHERE id = ?", (i + 1) * 10, x.id)));
   }
   return c.redirect("/admin/forums");
 });
@@ -267,7 +272,7 @@ const STATES: Record<string, [string, string]> = { "": ["Everyone", "1 = 1"], ba
 const banned = (u: Row) => !!u.banned_at && (!u.banned_until || u.banned_until > Date.now());
 const stateTags = (u: Row) => html`${banned(u) && html`<span class="tag bad">Banned</span>`}${mailEnabled && !u.email_verified_at && html`<span class="tag">Not confirmed</span>`}${mailEnabled && u.mail_refused > 0 && html`<span class="tag bad">Unreachable</span>`}`;
 function memberPage(c: Ctx, error = "") {
-  const q = c.q("name").slice(0, 60), sort = Object.hasOwn(SORTS, c.q("sort")) ? c.q("sort") : "new", state = Object.hasOwn(STATES, c.q("state")) ? c.q("state") : "", group = Number(c.q("group")) || 0;
+  const q = c.q("name").slice(0, 60), sort = Object.hasOwn(SORTS, c.q("sort")) ? c.q("sort") : "new", state = Object.hasOwn(STATES, c.q("state")) ? c.q("state") : "", group = c.num("group");
   const like = `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`, groups = db.all("SELECT * FROM groups WHERE id <> ? ORDER BY id", GUEST), given = groups.filter((g) => !hasMore(c.access, g));
   const where = `u.deleted_at IS NULL AND (u.username_key LIKE ?1 ESCAPE '\\' OR u.email LIKE ?1 ESCAPE '\\') AND (?2 = 0 OR u.group_id = ?2 OR EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ?2)) AND ${STATES[state][1].replace(":now", String(Date.now()))}`;
   const total: number = db.value(`SELECT COUNT(*) FROM users u JOIN groups g ON g.id = u.group_id WHERE ${where}`, like, group);
@@ -410,7 +415,7 @@ const GROUP_COLORS = ["None", "Red", "Orange", "Green", "Teal", "Blue", "Violet"
 const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${problem(error)}${adder(tr("New group"), error && c.req.method === "POST" && c.path === "/admin/groups", html`<form method="post" class="panel form">${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="40"' })}
     <label class="check"><input type="checkbox" name="staff"> Staff: can ban members and moderates every forum that isn't set up differently</label>
     <button class="btn">Create group</button></form>`)}<div class="panel scroll"><table class="rows"><thead><tr><th>Group</th><th class="end">Members</th><th>Team</th><th>Uploads</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${db.all("SELECT g.*, (SELECT COUNT(*) FROM users WHERE group_id = g.id AND deleted_at IS NULL) + (SELECT COUNT(*) FROM user_groups WHERE group_id = g.id) n FROM groups g ORDER BY id").map((g) => html`<tr>
+  ${db.all("SELECT g.*, (SELECT COUNT(*) FROM users WHERE group_id = g.id AND deleted_at IS NULL) + (SELECT COUNT(*) FROM user_groups x JOIN users u ON u.id = x.user_id WHERE x.group_id = g.id AND u.group_id <> g.id AND u.deleted_at IS NULL) n FROM groups g ORDER BY id").map((g) => html`<tr>
     <td>${isTeam(g) && groupSign(g.id)}<b class="${g.color ? `gc-${g.color}` : ""}">${g.builtin ? tr(g.name) : g.name}</b>${g.areas && html` <span class="tag">Limited administrators</span>`}</td>
     <td class="end">${g.id === GUEST ? "–" : html`<a href="/admin/members?group=${g.id}">${fmt(g.n)}</a>`}</td><td>${g.is_staff ? tr("Yes") : tr("No")}</td>
     <td>${g.id === GUEST ? "–" : g.file_mb ? tr`${g.file_mb} MB per file, ${fmt(g.quota_mb)} MB in total` : tr("None")}</td>

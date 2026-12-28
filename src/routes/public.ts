@@ -85,7 +85,7 @@ const reportPage = (c: Ctx, v: Values = {}, error = "") => layout(c, { title: tr
     ${person(c, v, false)}<p class="hint">We need your name and email address, except for reports about the sexual abuse of children, which you can send without them. The author does not learn who reported the content.</p>
     <label class="check"><input type="checkbox" name="faith" required> I believe in good faith that what I wrote here is correct and complete.</label>${trap()}
     <button class="btn">Send report</button></form>` });
-get("/report", (c) => c.html(reportPage(c, { target: Number(c.q("post")) ? `${config.siteUrl}/post/${Number(c.q("post"))}` : "" })));
+get("/report", (c) => c.html(reportPage(c, { target: c.num("post") ? `${config.siteUrl}/post/${c.num("post")}` : "" })));
 post("/report", async (c) => {
   const f = await c.form();
   const v = { name: f.str("name", 100), email: f.str("email"), text: f.text("text").slice(0, 5000), target: f.str("target", 500), category: f.str("category") };

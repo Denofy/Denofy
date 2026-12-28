@@ -165,21 +165,25 @@ const commands: Record<string, Command> = {
     out(`Created ${to}. Switch it on under Admin, Extensions.`);
   } },
   theme: { usage: "theme [name]", text: "List all themes, or choose one", async run([id]) {
-    const { hasTheme, themes } = await import("./themes.ts");
-    if (!id) return table(["Folder", "Name", "Version", ""], themes().map((x) => [x.id, x.theme.name, x.theme.version, x.id === settings().theme ? "in use" : ""]));
-    if (!hasTheme(id)) throw new Wrong(`There is no theme “${id}”.`);
-    saveSettings({ theme: id }); note("Theme changed", id); out(`The forum uses ${id} now.`);
+    const { hasTheme, themes } = await import("./themes.ts"), { withExtensions } = await import("./extension.ts");
+    await withExtensions(() => {
+      if (!id) return table(["Folder", "Name", "Version", ""], themes().map((x) => [x.id, x.theme.name, x.theme.version, x.id === settings().theme ? "in use" : ""]));
+      if (!hasTheme(id)) throw new Wrong(`There is no theme “${id}”.`);
+      saveSettings({ theme: id }); note("Theme changed", id); out(`The forum uses ${id} now.`);
+    });
   } },
   "theme:new": { usage: "theme:new <folder> [name]", text: "Copy a theme, or the one in use, to a new folder, see https://docs.denofy.com/reference/themes", async run([id = "", from = settings().theme]) {
-    const { hasTheme, theme } = await import("./themes.ts");
+    const { hasTheme, theme } = await import("./themes.ts"), { withExtensions } = await import("./extension.ts");
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: theme:new my-theme");
-    if (!hasTheme(from)) throw new Wrong(`There is no theme “${from}”.`);
-    const to = newFolder("themes", id), { css, ...t } = theme(from);
-    if (existsSync(to)) throw new Wrong(`${to} already exists.`);
-    mkdirSync(to, { recursive: true });
-    writeFileSync(join(to, "theme.json"), JSON.stringify({ denofy: 1, ...t, name: id, description: "", author: "", version: "0.1.0" }, null, 2) + "\n");
-    writeFileSync(join(to, "theme.css"), css || "/* Changes after public/style.css. Prefer the colours in theme.json. */\n");
-    out(`Created ${to}. Try it under Admin, Themes. Reload that page after every change.`);
+    await withExtensions(() => {
+      if (!hasTheme(from)) throw new Wrong(`There is no theme “${from}”.`);
+      const to = newFolder("themes", id), { css, ...t } = theme(from);
+      if (existsSync(to)) throw new Wrong(`${to} already exists.`);
+      mkdirSync(to, { recursive: true });
+      writeFileSync(join(to, "theme.json"), JSON.stringify({ denofy: 1, ...t, name: id, description: "", author: "", version: "0.1.0" }, null, 2) + "\n");
+      writeFileSync(join(to, "theme.css"), css || "/* Changes after public/style.css. Prefer the colours in theme.json. */\n");
+      out(`Created ${to}. Try it under Admin, Themes. Reload that page after every change.`);
+    });
   } },
   keys: { usage: "keys", text: "List all API keys", run() {
     table(["Id", "Member", "Name", "Rights", "Last used"], db.all("SELECT k.*, u.username FROM api_keys k JOIN users u ON u.id = k.user_id ORDER BY k.id").map((k) => [k.id, k.username, k.name, k.scopes, k.used_at ? fullDate(k.used_at) : "never"]));

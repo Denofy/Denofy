@@ -106,7 +106,7 @@ function pageForm(c: Ctx, p: O.PageInput, error = "", unsaved = false): Raw {
 }
 function readPage(c: Ctx, f: Form, old?: Row): O.PageInput {
   const blocks: O.PageBlock[] = [];
-  for (let i = 0; i <= O.MAX_BLOCKS && f.has(`b${i}-type`); i++) blocks.push(O.block({ ...Object.fromEntries(["type", "width", "title", "image", "button", "href", "forum", "count", "look", "order"].map((k) => [k, f.str(`b${i}-${k}`, 500)])), text: f.text(`b${i}-text`), lines: f.text(`b${i}-lines`) }));
+  for (let i = 0; i <= O.MAX_BLOCKS && f.has(`b${i}-type`); i++) blocks.push({ ...O.block(Object.fromEntries(["type", "width", "title", "image", "button", "href", "forum", "count", "look", "order"].map((k) => [k, f.str(`b${i}-${k}`, 500)]))), /* whole, so that what is too long can be reported */ text: f.text(`b${i}-text`), lines: f.text(`b${i}-lines`) });
   const title = f.str("title", 100), known = new Set(db.all("SELECT id FROM groups WHERE is_admin = 0").map((g) => g.id)), chosen = f.ints("group").filter((g) => known.has(g));
   return { id: old?.id, slug: O.cleanSlug(f.str("slug", 60), title), title, description: f.str("description", 200), blocks, groups: chosen.includes(GUEST) && chosen.length === known.size ? [] : chosen, live: f.has("live") || f.has("first"), menu: f.has("menu"), icon: chosenSymbol(f.str("icon", 40), old?.icon), position: f.int("position") };
 }

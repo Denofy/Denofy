@@ -130,7 +130,7 @@ get("/groups", (c) => {
   const asked = new Set(c.user ? db.all("SELECT group_id FROM group_requests WHERE user_id = ?", c.user.id).map((r) => r.group_id) : []);
   return c.html(layout(c, { title: tr("Groups"), body: html`<h1>Groups</h1>${peopleTabs(c)}
     ${list.length ? list.map((g) => html`<section class="panel form"><h2>${g.name}</h2>${g.description && html`<p>${g.description}</p>`}<p class="hint">${plural(g.n, "member", "members")}.${g.joining === "auto" && tr` You get in automatically with: ${C.ruleText(g)}.`}</p>
-      ${mine.has(g.id) ? html`<div class="row"><span class="tag good">You are a member</span>${!mine.get(g.id)!.auto && html`<form method="post" action="/groups/${g.id}/leave" data-confirm="Leave “${g.name}”?"><button class="btn quiet small">Leave</button></form>`}</div>`
+      ${mine.has(g.id) ? html`<div class="row"><span class="tag good">You are a member</span>${(!mine.get(g.id)!.auto || g.joining !== "auto") && html`<form method="post" action="/groups/${g.id}/leave" data-confirm="Leave “${g.name}”?"><button class="btn quiet small">Leave</button></form>`}</div>`
       : !c.user || g.joining === "auto" || g.joining === "closed" ? "" : asked.has(g.id) ? html`<div class="row"><span class="tag">You asked to join</span><form method="post" action="/groups/${g.id}/leave"><button class="btn quiet small">Take back</button></form></div>`
       : html`<form method="post" action="/groups/${g.id}/join">${g.joining === "request" && field({ label: tr("Why would you like to join?"), name: "text", id: `why-${g.id}`, attrs: 'required maxlength="300"' })}<button class="btn">${g.joining === "request" ? tr("Ask to join") : tr("Join")}</button></form>`}</section>`)
     : html`<p class="empty panel">There are no groups to join.</p>`}` }));
@@ -151,7 +151,7 @@ post("/groups/:id/join", async (c) => {
 post("/groups/:id/leave", (c) => {
   const u = c.need();
   db.run("DELETE FROM group_requests WHERE user_id = ? AND group_id = ?", u.id, c.id);
-  db.run("DELETE FROM user_groups WHERE user_id = ? AND group_id = ? AND auto = 0", u.id, c.id);
+  db.run("DELETE FROM user_groups WHERE user_id = ? AND group_id = ? AND (auto = 0 OR group_id IN (SELECT id FROM groups WHERE joining <> 'auto'))", u.id, c.id);
   return c.redirect("/groups", "Done.");
 });
 
@@ -367,7 +367,7 @@ export const fieldValue = (f: Row) => {
 /* ---------- Live updates and messages from the browser ---------- */
 
 get("/api/live", (c) => {
-  const u = c.need(), topic = Number(c.q("topic")) || 0;
+  const u = c.need(), topic = c.num("topic");
   if (topic) topicOr404(c, topic);
   return { status: 200, headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" }, body: "", stream: (res) => connect(res, u.id, topic) };
 });

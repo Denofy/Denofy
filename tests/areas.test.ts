@@ -216,3 +216,33 @@ test("Export and deletion include entries, summaries and their fields", async ()
   assert.equal(db.value("SELECT COUNT(*) FROM topics WHERE user_id = ? AND summary <> ''", id), 0);
   assert.equal(db.value("SELECT COUNT(*) FROM data_values WHERE topic_id IN (SELECT id FROM topics WHERE user_id = ?)", id), 0);
 });
+
+test("Numbers of a database are shown as they were entered", async () => {
+  const { showValue } = await import("../src/routes/areas.ts"), { inLanguage } = await import("../src/i18n.ts"), field = { type: "number" } as any;
+  for (const [entered, shown] of [["0.0004", "0.0004"], ["1.23456", "1.23456"], ["1998", "1998"], ["0.1", "0.1"], ["-1234567.25", "-1234567.25"], ["1e-7", "0.0000001"], ["0", "0"]]) assert.equal(showValue(field, entered), shown);
+  inLanguage("de", () => assert.equal(showValue(field, "1234.5"), "1234,5"));
+});
+
+test("Numbers in addresses that no topic can have find nothing, and don't fail", async () => {
+  const t = F.createTopic(open, uid("Anna"), "Numbers", "Hello numbers"), entry = F.createTopic(blogs, uid("Anna"), "Numbered entry", "Text");
+  for (const n of ["1.5", "1e30", "Infinity", "-1", "99999999999999999999"]) for (const [who, path] of [
+    [guest, `/topic/${t}?by=${n}`], [guest, `/forum/${blogs}?by=${n}`], [guest, `/search?q=hello&label=${n}&forum=${n}`], [guest, `/new?page=${n}`], [admin, `/topic/${t}/stops?member=${n}`], [admin, `/member/${uid("Ben")}/warn?post=${n}`], [admin, `/admin/members?group=${n}`], [admin, `/admin/forums/new?parent=${n}`],
+    [b.Anna, `/new-topic?forum=${n}`], [b.Anna, `/topic/${t}?quote=${n}`], [b.Anna, `/api/status?topic=${n}`], [b.Anna, `/api/posts/${t}?after=${n}`], [guest, `/api/v1/topics?forum=${n}`], [guest, `/api/v1/topics?author=${n}&label=${n}`], [guest, `/api/v1/topics/${t}/posts?after=${n}`], [guest, `/api/v1/search?q=hello&label=${n}`], [guest, `/report?post=${n}`]] as const)
+    assert.ok((await who.get(path)).status < 500, path);
+  const far = "99999999999999999999";
+  assert.equal((await b.Anna.post("/watch", { kind: "forum", ref: far, level: "1" })).status, 404); assert.equal((await b.Anna.post("/api/position", { post: far })).status, 200);
+  for (const path of ["/sitemap/2", "/sitemap/999999999999999"]) assert.equal((await guest.get(path)).status, 404, path);
+  assert.equal(topic(entry).id, entry);
+});
+
+test("The API sends programs on to a merged topic with everything they asked for", async () => {
+  const from = F.createTopic(open, uid("Anna"), "Merged away", "Text"), to = F.createTopic(open, uid("Anna"), "Still here", "Text"); F.mergeTopics(topic(from), topic(to));
+  const r = await guest.get(`/api/v1/topics/${from}/posts?after=5&per_page=2`); assert.equal(r.status, 308); assert.equal(r.location, `/api/v1/topics/${to}/posts?after=5&per_page=2`);
+});
+
+test("Texts that are too long for a page are refused, not cut", async () => {
+  const count = () => db.value("SELECT COUNT(*) FROM own_pages"), before = count(), long = `${"word ".repeat(5000)}THE END`;
+  for (const x of [{ "b0-type": "text", "b0-text": long }, { "b0-type": "links", "b0-lines": `${"Rules | /rules | scroll\n".repeat(130)}THE END | /rules` }] as Record<string, string>[]) { const r = await page({ title: "Long page", ...x }); assert.equal(r.status, 422); assert.match(r.text, /too long/); assert.match(r.text, /THE END/); }
+  assert.match((await page({ title: "Long page", "b0-type": "text", "b0-text": long, do: "add", add: "text" })).text, /THE END/); assert.equal(count(), before);
+  assert.equal((await page({ title: "Long page", "b0-type": "text", "b0-text": "x".repeat(20_000) })).status, 303);
+});

@@ -46,7 +46,7 @@ const warnPage = (c: Ctx, u: Row, p?: Row, error = "", v = from(M.warningTypes()
     <div class="inline two">${field({ label: tr("Points"), name: "points", type: "number", value: v.points, attrs: 'required min="0" max="100"' })}${field({ label: tr("Days until it expires"), name: "days", type: "number", value: v.days, hint: tr("0 = never"), attrs: 'required min="0" max="3650"' })}</div>
     <button class="btn">Send warning</button></form>` });
 export const warned = (u: Row, banned: boolean) => banned ? tr`${u.username} was warned and is now banned, following the rules for points.` : tr`${u.username} was warned.`;
-get("/member/:id/warn", (c) => { const u = target(c, "warn"); return c.html(warnPage(c, u, quoted(c, Number(c.q("post")) || 0, u.id))); });
+get("/member/:id/warn", (c) => { const u = target(c, "warn"); return c.html(warnPage(c, u, quoted(c, c.num("post"), u.id))); });
 post("/member/:id/warn", async (c) => {
   const u = target(c, "warn");
   const f = await c.form();

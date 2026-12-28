@@ -199,7 +199,7 @@ export const readTime = (f: Form): number => Date.parse(f.str("at") + "Z") + Mat
 export const inTime = (at: number) => at > Date.now() && at < Date.now() + 366 * 86400_000;
 export const NOT_THEN = "Choose a time in the next twelve months.";
 export const timeField = (at: number | undefined, hint = "") => html`${field({ label: tr("Publish at (UTC)"), name: "at", type: "datetime-local", value: at ? inputTime(at) : "", hint })}<input type="hidden" name="tz" value="0">`;
-get("/new-topic", (c) => { c.need(); return c.html(topicForm(c, { forum: Number(c.q("forum")) || 0 })); });
+get("/new-topic", (c) => { c.need(); return c.html(topicForm(c, { forum: c.num("forum") })); });
 post("/new-topic", async (c) => {
   const u = c.need();
   const f = await c.form();
@@ -407,7 +407,7 @@ const guestForm = (t: Row, kind: string, text = "", error = "") => html`<section
   <div class="row"><button class="btn" name="to" value="register">Sign up and post</button><button class="btn quiet" name="to" value="login">I have an account</button></div></form></section>`;
 function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page, given = 0): Raw {
   const may = (r: Mod) => c.access.can(r, t.forum_id), mod = c.access.moderates(t.forum_id), node = c.access.nodes.get(t.forum_id)!, kind: string = node.kind;
-  const writer = c.req.method === "GET" && c.q("by") ? db.get("SELECT id, username FROM users WHERE id = ?", Number(c.q("by")) || 0) : undefined;
+  const writer = c.req.method === "GET" && c.q("by") ? db.get("SELECT id, username FROM users WHERE id = ?", c.num("by")) : undefined;
   const only = writer ? ` AND p.user_id = ${Number(writer.id)}` : "";
   const hidden = shown(c, t) + only;
   const stop = stopFor(c.access, t), slow = P.slowFor(c.access, t), votes = P.hasAnswers(c.access, t) && !writer, best = votes && bestFirst(c, t);
@@ -484,11 +484,11 @@ get("/topic/:id", (c) => {
     return c.redirect(postUrl(c, next, t, P.hasAnswers(c.access, t)));
   }
   if (c.user?.id !== t.user_id) db.run("UPDATE topics SET view_count = view_count + 1 WHERE id = ?", t.id);
-  return c.html(topicPage(c, t, c.q("quote") && c.user ? quoteOf(c, Number(c.q("quote")) || 0, t.id) : c.q("draft") && c.user ? draftOf(c.user.id, `topic-${t.id}`)?.body ?? "" : ""));
+  return c.html(topicPage(c, t, c.q("quote") && c.user ? quoteOf(c, c.num("quote"), t.id) : c.q("draft") && c.user ? draftOf(c.user.id, `topic-${t.id}`)?.body ?? "" : ""));
 });
 /** Posts that were written while the page was open. */
 get("/api/posts/:id", (c) => {
-  const u = c.need(), t = topicOr404(c, c.id), after = Number(c.q("after")) || 0;
+  const u = c.need(), t = topicOr404(c, c.id), after = c.num("after");
   const { posts, view } = showPosts(c, t, ` AND p.id > ${Math.trunc(after)}`, 50, 0, (p) => numberOf(c, t, p.id));
   const last = posts.at(-1)?.id ?? after;
   F.markRead(u.id, t.id, last);
@@ -743,7 +743,7 @@ post("/post/:id/report", async (c) => {
 
 /* ---------- Search ---------- */
 
-const finding = (c: Ctx): F.Find => ({ q: c.q("q").slice(0, 200), forum: Number(c.q("forum")) || 0, author: c.q("author").slice(0, 60), label: Number(c.q("label")) || 0, from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") });
+const finding = (c: Ctx): F.Find => ({ q: c.q("q").slice(0, 200), forum: c.num("forum"), author: c.q("author").slice(0, 60), label: c.num("label"), from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") });
 get("/search", (c) => {
   const f = finding(c), asked = !!(f.q || f.author);
   const { total, more, hits } = F.search(c.access, f, 20, (c.page - 1) * 20);
@@ -777,7 +777,7 @@ post("/api/preview", async (c) => {
 /** Names while somebody types @. The list of members is public, so this tells nothing new. */
 const lookups = new Limiter(120, MIN);
 get("/api/members", (c) => {
-  const u = c.need(), key = String(u.id), q = nameKey(c.q("q").trim().slice(0, 24)), topic = Number(c.q("topic")) || 0;
+  const u = c.need(), key = String(u.id), q = nameKey(c.q("q").trim().slice(0, 24)), topic = c.num("topic");
   if (!q) return c.json([]);
   if (lookups.blocked(key)) throw new HttpError(429, "Please slow down a little.");
   lookups.hit(key);
@@ -792,8 +792,8 @@ get("/api/status", (c) => {
   const u = c.need();
   let fresh = 0;
   if (c.q("topic")) {
-    const t = topicOr404(c, Number(c.q("topic")) || 0);
-    fresh = db.value("SELECT COUNT(*) FROM posts WHERE topic_id = ? AND id > ? AND deleted_at IS NULL", t.id, Number(c.q("after")) || 0);
+    const t = topicOr404(c, c.num("topic"));
+    fresh = db.value("SELECT COUNT(*) FROM posts WHERE topic_id = ? AND id > ? AND deleted_at IS NULL", t.id, c.num("after"));
   }
   return c.json({ notices: F.unreadNotices(c.access), messages: F.unreadConversations(u.id), fresh });
 });
