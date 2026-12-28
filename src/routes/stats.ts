@@ -87,7 +87,7 @@ get("/admin", (c: Ctx) => {
   const log = db.all("SELECT l.action, l.target, l.link, l.created_at, u.id user_id, u.username FROM mod_log l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 5");
   return c.html(adminPage(c, "Overview", html`
     <ul class="kpis">${cards.map(([l, n, more, sign, way]) => html`<li class="panel"><p><span>${icon(sign)}${l}</span><b data-roll>${fmt(n)}</b><small>${more}</small></p>${trend(way)}</li>`)}</ul>
-    <div class="duo"><section class="panel box todo"><h2>Waiting for you</h2>${todo.length ? html`<ul>${todo.map(([href, text, bad]) => html`<li${bad && raw(' class="bad"')}><a href="${href}">${text}</a></li>`)}</ul>` : html`<p class="hint done">${icon("check")}<span>Nothing. Everything is taken care of.</span></p>`}</section>
+    <div class="duo"><section class="panel box todo"><h2>Waiting for you</h2>${todo.length ? html`<ul>${todo.map(([href, text, bad]) => html`<li${bad && raw(' class="bad"')}><a href="${href}">${bad && html`<b>${tr("Important")}:</b> `}${text}</a></li>`)}</ul>` : html`<p class="hint done">${icon("check")}<span>Nothing. Everything is taken care of.</span></p>`}</section>
       ${doors.length > 0 && html`<nav class="panel box" aria-labelledby="often"><h2 id="often">Often needed</h2><div class="doorway">${doors.map(([href, label, sign]) => html`<a href="${href}">${symbol(sign)}${label}</a>`)}</div></nav>`}</div>
     <div class="duo wide">${bars(tr("Posts"), st.edges, st.posts, fmt(sum(st.posts)), change(sum(st.posts), st.before.posts))}
       <section class="panel box"><h2>Newest members</h2><ul class="brief">${fresh.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span>${tr(u.group_name)}, ${when(u.created_at)}</span></p></li>`)}</ul></section></div>

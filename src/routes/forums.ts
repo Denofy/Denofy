@@ -8,7 +8,7 @@ import { config } from "../config.ts";
 import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, goneTag, feedLink, forumSign, hue, icon, labelTag, forumsAt, layout, mark, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
+import { avatar, editor, field, goneTag, feedLink, forumSign, hang, hue, icon, labelTag, forumsAt, layout, mark, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as A from "../areas.ts";
 import { areaList, around, blogHead, comments, extraFields, facts, filterForm, filterOf, readExtras, readingTime, type Extras } from "./areas.ts";
@@ -452,7 +452,7 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page, give
         ${targets.length > 0 && html`<label class="sr" for="mv">Move to</label><select id="mv" name="forum">${targets.map((id) =>
           html`<option value="${id}">${c.access.nodes.get(id)!.title}</option>`)}</select>${!!node.private_topics && html`<label class="check"><input type="checkbox" name="reveal"> Others may read it there</label>`}${tool("move", tr("Move there"))}`}</form></div></details>`}</div>`;
   return layout(c, { title: t.title, crumbs: trail, meta, topic: writer ? undefined : { id: t.id, last: page === pages ? lastShown : 0 }, body: widgets(c, "topics", html`
-    <div class="title"><div>${tags.some(Boolean) && html`<p class="over">${tags}</p>`}<h1>${t.title}</h1>${kind ? t.summary && html`<p class="summary">${t.summary}</p>`
+    <div class="title"><div>${tags.some(Boolean) && html`<p class="over">${tags}</p>`}<h1${hang(t.title)}>${t.title}</h1>${kind ? t.summary && html`<p class="summary">${t.summary}</p>`
       : html`<p class="byline"><span>${icon("people")}${userLink(t.user_id, nameOf(t.user_id))}</span><span>${when(t.created_at)}</span><span>${icon("replies")}${fmt(t.reply_count)} ${counted(t.reply_count, "reply", "replies")}</span><span>${icon("eye")}${fmt(t.view_count)} ${counted(t.view_count, "view", "views")}</span></p>`}</div>${!kind && tools}</div>
     <div class="thread${kind ? " beside" : ""}">${kind && html`<aside class="about" aria-label="${tr("About this topic")}">${tools}
       <dl class="known"><div><dt>Comments</dt><dd>${fmt(t.reply_count)}</dd></div><div><dt>Views</dt><dd>${fmt(t.view_count)}</dd></div><div><dt>Started</dt><dd>${when(t.created_at)}</dd></div></dl>
@@ -499,7 +499,7 @@ get("/topic/:id/print", (c) => {
   const t = topicOr404(c, c.id), blocked = c.user ? F.blockedBy(c.user.id) : new Set<number>();
   const total: number = db.value("SELECT COUNT(*) FROM posts WHERE topic_id = ? AND deleted_at IS NULL", t.id);
   const posts = db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL ORDER BY p.id LIMIT ? OFFSET ?", t.id, PER_PRINT, (c.page - 1) * PER_PRINT);
-  return c.html(layout(c, { title: t.title, narrow: true, body: html`<div class="print"><p class="screen"><a href="${url("topic", t.id, t.title)}">Back to the topic</a></p><h1>${t.title}</h1>
+  return c.html(layout(c, { title: t.title, narrow: true, body: html`<div class="print"><p class="screen"><a href="${url("topic", t.id, t.title)}">Back to the topic</a></p><h1${hang(t.title)}>${t.title}</h1>
     <p class="hint">${config.siteUrl}/topic/${t.id}, printed ${fullDate(Date.now())}</p>${posts.filter((p) => !blocked.has(p.user_id)).map((p) => html`<article><h2>${p.username}, ${fullDate(p.created_at)}</h2>${attachedTags(p)}<div class="prose">${raw(p.html)}</div>${attachedView(c, p, t, "")}</article>`)}${pager(c, c.page, Math.ceil(total / PER_PRINT))}</div>` }));
 });
 get("/api/quote/:id", (c) => {

@@ -1,5 +1,5 @@
 /* A fine shadow under the blocks. */
-:root { --shadow: 0 1px 2px light-dark(#141a3a12, #0003); }
-.btn:not(.quiet, .danger, .light) { box-shadow: 0 1px 2px #0002; }
+:root { --shadow: 0 1px 2px light-dark(color-mix(in srgb, var(--shade) 7%, transparent), color-mix(in srgb, var(--shade) 20%, transparent)); }
+.btn:not(.quiet, .danger, .light) { box-shadow: 0 1px 2px color-mix(in srgb, color-mix(in oklab, var(--btn) 50%, #000) 25%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .cards li { transition: transform .15s, box-shadow .15s; } .cards li:hover { transform: translateY(-2px); } }
-.cards li:hover { box-shadow: 0 2px 4px light-dark(#141a3a12, #0004), 0 14px 32px light-dark(#141a3a1c, #0006); }
+.cards li:hover { box-shadow: 0 2px 4px light-dark(color-mix(in srgb, var(--shade) 7%, transparent), color-mix(in srgb, var(--shade) 27%, transparent)), 0 14px 32px light-dark(color-mix(in srgb, var(--shade) 11%, transparent), color-mix(in srgb, var(--shade) 40%, transparent)); }

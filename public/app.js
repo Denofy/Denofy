@@ -1192,7 +1192,7 @@ document.querySelector(".looks")?.addEventListener("submit", async (e) => {
     const step = (now) => {
       const t = now - start;
       if (t > length) { h.textContent = text; return; }
-      if (now - last > 45) { last = now; cells.forEach((s, i) => { if (t < ends[i]) { const signs = /[a-zA-Z]/.test(s.textContent) && !/[ijlrtfI]/.test(s.textContent) ? WIDE : THIN; s.dataset.c = signs[Math.floor(Math.random() * signs.length)]; } else delete s.dataset.c; }); }
+      if (now - last > 30) { last = now; cells.forEach((s, i) => { if (t < ends[i]) { const signs = /[a-zA-Z]/.test(s.textContent) && !/[ijlrtfI]/.test(s.textContent) ? WIDE : THIN; s.dataset.c = signs[Math.floor(Math.random() * signs.length)]; } else delete s.dataset.c; }); }
       requestAnimationFrame(step);
     };
     step(start);
