@@ -1,7 +1,9 @@
 /** Admin, Themes: choosing, trying out, sharing. */
 import { logAction } from "../forum.ts";
 import { html, raw, type Raw } from "../html.ts";
-import { get, notFound, post, type Ctx } from "../http.ts";
+import * as Cat from "../catalogue.ts";
+import { cataloguePart } from "./extensions.ts";
+import { get, HttpError, notFound, post, type Ctx } from "../http.ts";
 import { tr } from "../i18n.ts";
 import { ACCENTS, saveSettings, settings } from "../settings.ts";
 import { accentWith, dressed, lookAsTheme, weakSpots } from "../style.ts";
@@ -21,6 +23,13 @@ export function sketch(t: Theme): Raw {
   return raw(`<svg class="sketch" viewBox="0 0 ${both ? 200 : 100} ${both ? 100 : 50}" aria-hidden="true">${both ? half("light", 0) + half("dark", 100) : half(t.scheme as "light" | "dark", 0)}</svg>`);
 }
 
+/** Themes of others that aren't here yet, or are here in an older version. */
+function fromCatalogue(): Raw {
+  const names = new Set(themes().map((t) => t.theme.name.toLowerCase())), fresh = new Set(Cat.updates().filter((u) => u.kind === "theme").map((u) => u.offer.id));
+  const list = Cat.offers().filter((o) => o.kind === "theme" && o.file && (fresh.has(o.id) || !names.has(o.name.toLowerCase()))).sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id))).slice(0, 60);
+  return html`${cataloguePart("themes")}${list.length > 0 && html`<h2>From the catalogue</h2><ul class="shelf">${list.map((o) => html`<li class="panel"><h3><a href="${o.url}" rel="noopener">${o.name}</a>${fresh.has(o.id) && html` <span class="tag good">New version</span>`}</h3><p>${o.summary}</p><p class="hint">${tr`Version ${o.version}`}${o.author && tr` by ${o.author}`}</p>
+    <form method="post" action="/admin/themes/catalogue" class="row"><button class="btn small" name="id" value="${o.id}">${fresh.has(o.id) ? tr("Update") : tr("Add")}<span class="sr">: ${o.name}</span></button></form></li>`)}</ul>`}`;
+}
 function page(c: Ctx): Raw {
   const s = settings(), inUse = hasTheme(s.theme) ? s.theme : DEFAULT_THEME;
   return adminPage(c, "Themes", html`<p>A theme sets the look of the whole forum. Under <a href="/admin/style">Style</a> you adjust its colours, fonts and logo.</p>
@@ -30,6 +39,7 @@ function page(c: Ctx): Raw {
       ${weak.length > 0 && html`<details><summary>Hard to read in ${weak.length} places</summary><p class="hint">${weak.join(", ")}</p></details>`}
       <form method="post" action="/admin/themes/${id}" class="row">${variant && html`<input type="hidden" name="variant" value="${variant}">`}${!now && html`<button class="btn small" name="do" value="use">Use<span class="sr">: ${name}</span></button>`}${!now && !variant && id !== inUse && html`<button class="btn quiet small" name="do" value="try">Try out<span class="sr">: ${name}</span></button>`}${!variant && html`<a class="btn quiet small" href="/admin/themes/${id}/file" download>Download<span class="sr">: ${name}</span></a>`}${source === "upload" && id !== inUse && !variant && html`<button class="btn quiet small" name="do" value="delete" data-confirm="Delete the theme “${t.name}”?">Delete<span class="sr">: ${tr(t.name)}</span></button>`}</form></li>`; })}</ul>
     <form method="post" action="/admin/themes" class="panel form"><h2>Choice for members</h2><label class="check"><input type="checkbox" name="choice"${s.themeChoice === "1" && raw(" checked")}> Members can choose one of these themes in their settings</label><button class="btn">Save</button></form>
+    ${fromCatalogue()}
     <section class="panel form"><h2>Add a theme</h2><p>Themes are single files and contain no programs. One with the same name is replaced.</p><div data-asset="theme" data-to="/admin/themes/upload"><label class="btn quiet" for="a-theme">Choose file</label> <input class="sr" id="a-theme" type="file" accept=".json,application/json"><p class="hint" role="status">A theme file up to 200 kB</p></div></section>
     <section class="panel form"><h2>Share your style</h2><p>Your colours, fonts, corners and own CSS together with the theme in use, as one file for other forums. Logo and uploaded font are not included.</p><a class="btn quiet" href="/admin/style/file" download>Download my style as a theme</a></section>`);
 }
@@ -45,6 +55,13 @@ post("/admin/themes/upload", async (c) => {
   try { id = storeTheme(JSON.parse(text)); } catch (e) { return c.json({ error: tr(e instanceof SyntaxError ? "This is not a theme." : (e as Error).message) }, 422); }
   logAction(me.id, "Theme added", theme(id).name, "/admin/themes");
   return c.json({ ok: true, id });
+});
+post("/admin/themes/catalogue", async (c) => {
+  const me = c.needAdmin(), f = await c.form();
+  let id: string;
+  try { id = await Cat.addThemeFrom(f.str("id")); } catch (e) { throw new HttpError(422, (e as Error).message); }
+  logAction(me.id, "Theme added", theme(id).name, "/admin/themes");
+  return c.redirect("/admin/themes", "The theme is here now. Try it out before you use it.");
 });
 post("/admin/themes/:name", async (c) => {
   const me = c.needAdmin(), id = c.params.name, f = await c.form(), what = f.str("do"), variant = f.str("variant");

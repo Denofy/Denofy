@@ -104,6 +104,7 @@ export function start(form, tr) {
     if (!form.reportValidity()) return; // boxes to agree to, and questions of the forum
     look(false);
     form.ariaBusy = "true"; face("", '<span class="spin"></span>'); status.textContent = tr("One moment, please.");
+    await form.ready; // see signup.js
     let r, answer;
     try {
       [r] = await Promise.all([fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), headers: { Accept: "text/html", "X-Card": "1" } }), pause(calm.matches ? 0 : quick ? 300 : 600)]);
@@ -120,6 +121,7 @@ export function start(form, tr) {
       location.href = answer.to; return;
     }
     form.ariaBusy = "false"; face(label); status.textContent = "";
+    form.again?.(answer);
     const said = answer.querySelector(".key-note");
     if (said?.childElementCount) note.replaceChildren(...said.childNodes);
     else note.append(Object.assign(document.createElement("p"), { className: "note bad", role: "alert", textContent: answer.querySelector("main p")?.textContent || tr("That didn't work") }));

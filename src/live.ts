@@ -4,9 +4,10 @@
  */
 import type { ServerResponse } from "node:http";
 
-interface Client { userId: number; topicId: number; res: ServerResponse; end: NodeJS.Timeout }
+/** Guests have the number 0. They are told apart by their network. */
+interface Client { userId: number; net: string; topicId: number; res: ServerResponse; end: NodeJS.Timeout }
 const clients = new Set<Client>();
-const MAX = 5000, PER_PERSON = 8, HOUR = 3600_000;
+const MAX = 5000, PER_PERSON = 8, GUESTS = 2000, PER_NETWORK = 20, HOUR = 3600_000;
 
 let waiting = new Map<Client, Set<string>>();
 function tell(who: (c: Client) => boolean, event: string) {
@@ -31,11 +32,17 @@ export function tellUser(userId: number, push = true) {
 function forget(c: Client) { clients.delete(c); waiting.delete(c); clearTimeout(c.end); }
 function finish(c: Client) { forget(c); c.res.end(); }
 
-export function connect(res: ServerResponse, userId: number, topicId: number) {
-  const mine = [...clients].filter((c) => c.userId === userId);
+/** Is there no more room for guests? Members keep theirs. */
+export function guestsFull(net: string): boolean {
+  let all = 0, here = 0;
+  for (const c of clients) if (!c.userId) { all++; if (c.net === net) here++; }
+  return all >= GUESTS || here >= PER_NETWORK;
+}
+export function connect(res: ServerResponse, userId: number, topicId: number, net = "") {
+  const mine = userId ? [...clients].filter((c) => c.userId === userId) : [];
   if (clients.size >= MAX) return void res.end();
   if (mine.length >= PER_PERSON) finish(mine[0]);
-  const client: Client = { userId, topicId, res, end: setTimeout(() => finish(client), HOUR) };
+  const client: Client = { userId, net, topicId, res, end: setTimeout(() => finish(client), HOUR) };
   client.end.unref();
   clients.add(client);
   res.on("close", () => forget(client));

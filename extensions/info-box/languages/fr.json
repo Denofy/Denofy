@@ -1,0 +1,11 @@
+{
+ "Info box": "Encadré d’information",
+ "A box with your own text on the first page, for example opening hours or links.": "Un encadré avec votre propre texte sur la page d’accueil, par exemple des horaires ou des liens.",
+ "Heading": "Titre",
+ "Text": "Texte",
+ "You can use Markdown.": "Vous pouvez utiliser Markdown.",
+ "Place": "Lieu",
+ "Above the forums": "Au-dessus des forums",
+ "Beside the forums": "À côté des forums",
+ "Only show it to guests": "Afficher seulement aux visiteurs"
+}

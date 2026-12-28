@@ -11,6 +11,7 @@ import { href, isImage, maySeePage } from "../files.ts";
 import { published } from "../pages.ts";
 import { absolute, guest } from "../seo.ts";
 import { settings } from "../settings.ts";
+import { asset } from "../style.ts";
 import { url } from "../util.ts";
 
 /** Readers ask often. If nothing changed, the answer is empty. */
@@ -63,7 +64,12 @@ get("/topic/:id/feed", (c) => {
 /* ---------- Search engines ---------- */
 
 /** Pages that are useless in a search result, or different for everyone. */
-const PRIVATE = ["/search", "/new", "/new-topic", "/api/", "/post/", "/messages", "/notifications", "/account", "/login", "/register", "/forgot", "/reset/", "/invite/", "/invites", "/calendar/new", "/bookmarks", "/following", "/watch", "/alert/", "/confirm/", "/unsubscribe/", "/objection/", "/case/", "/report", "/mod", "/admin", "/member"];
+const PRIVATE = ["/search", "/new", "/new-topic", "/api/", "/post/", "/messages", "/notifications", "/account", "/login", "/register", "/forgot", "/reset/", "/invite/", "/invites", "/calendar/new", "/calendar/address", "/calendar/feed/", "/groups/", "/bookmarks", "/following", "/watch", "/alert/", "/confirm/", "/unsubscribe/", "/objection/", "/case/", "/report", "/mod", "/admin", "/member"];
+/** Lets browsers search the forum from their address bar. */
+get("/opensearch.xml", (c) => {
+  const s = settings();
+  return { status: 200, headers: { "Content-Type": "application/opensearchdescription+xml; charset=utf-8", "Cache-Control": "public, max-age=86400" }, body: `<?xml version="1.0" encoding="UTF-8"?>\n<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/"><ShortName>${xml([...s.name].slice(0, 16).join(""))}</ShortName><Description>${xml(tr`Search ${s.name}`)}</Description><InputEncoding>UTF-8</InputEncoding><Image width="192" height="192" type="image/png">${xml(absolute(asset("icon") || "/static/icon-192.png"))}</Image><Url type="text/html" method="get" template="${xml(absolute("/search"))}?q={searchTerms}"/></OpenSearchDescription>` };
+});
 get("/robots.txt", (c) => {
   const s = settings();
   const all = s.indexing === "1" ? [...PRIVATE.map((p) => `Disallow: ${p}`), "", `Sitemap: ${absolute("/sitemap.xml")}`] : ["Disallow: /"];

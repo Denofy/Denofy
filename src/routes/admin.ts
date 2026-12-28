@@ -12,6 +12,7 @@ import { ban, unban } from "../moderation.ts";
 import { disable } from "../twofactor.ts";
 import { config, mailEnabled } from "../config.ts";
 import { saveSettings, settings } from "../settings.ts";
+import { fits, LEVELS } from "../forum-tree.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, choice, chosenSymbol, field, forumSign, icon, when, layout, pager, problem, select, symbolPicker, userLink, groupSign, signPicker, teamTag } from "../views/layout.ts";
 import { forgetTitles, labels, logAction } from "../forum.ts";
@@ -63,7 +64,11 @@ get("/admin/settings", (c) => {
       ${choice(tr("Ask stopforumspam.com at sign-up"), "spamDb", [["0", tr("No, nothing leaves this server")], ["hold", tr("Yes, and review the posts of hits")], ["refuse", tr("Yes, and refuse hits")]], s.spamDb)}
       <p class="hint">If you turn this on, the IP address and a hash of the email address are sent there with every sign-up. Say so in your privacy policy.</p>
       ${field({ label: tr("Question at sign-up"), name: "signupQuestion", value: s.signupQuestion, hint: tr("Something people in your field know, but programs don't. Leave empty for none."), attrs: 'maxlength="150"' })}
-      ${field({ label: tr("Accepted answers"), name: "signupAnswer", value: s.signupAnswer, hint: tr("Separate several with commas. Upper and lower case don't matter."), attrs: 'maxlength="200"' })}</section>
+      ${field({ label: tr("Accepted answers"), name: "signupAnswer", value: s.signupAnswer, hint: tr("Separate several with commas. Upper and lower case don't matter."), attrs: 'maxlength="200"' })}
+      ${choice(tr("Instead of the question"), "signupCheck", [["", tr("Nothing, everyone answers it")], ["calc", tr("The browser does a small calculation")], ["recaptcha", tr("reCAPTCHA by Google")]], s.signupCheck)}
+      <p class="hint">Both need a question above, for everyone without JavaScript. The calculation takes about a second and asks nobody else. It slows programs down, but doesn't stop all of them. With reCAPTCHA, browsers load a part of the sign-up page from Google and data of your visitors goes there. Say so in your privacy policy.</p>
+      ${field({ label: tr("reCAPTCHA: website key"), name: "recaptchaKey", value: s.recaptchaKey, hint: tr("From Google, for reCAPTCHA v2 with the checkbox."), attrs: 'maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false"' })}
+      ${field({ label: tr("reCAPTCHA: secret key"), name: "recaptchaSecret", type: "password", hint: s.recaptchaSecret ? tr("Leave empty to keep the saved one.") : tr("It is saved in the database of the forum, and so in its backups, too."), attrs: 'maxlength="100" autocomplete="new-password"' })}</section>
       <section class="panel form"><h2 id="s-posts">Posts</h2>
       ${select(tr("Members can change and delete their own posts"), "editMinutes", [["0", tr("Always")], ["15", tr("For 15 minutes")], ["60", tr("For an hour")], ["1440", tr("For a day")], ["10080", tr("For a week")], ["43200", tr("For 30 days")]], s.editMinutes)}
       ${choice(tr("Signatures below posts"), "signatures", [["1", tr("Yes, short ones without pictures")], ["0", tr("No")]], s.signatures)}
@@ -96,7 +101,11 @@ post("/admin", async (c) => {
   const f = await c.form();
   if (f.str("staff2fa") === "1" && !me.totp_at) throw new HttpError(422, "Set up two-factor login for your own account first, or you would lock yourself out.");
   if (f.str("signupQuestion") && !f.str("signupAnswer").replaceAll(",", "").trim()) throw new HttpError(422, "The question at sign-up needs an accepted answer.");
+  const check = ["calc", "recaptcha"].includes(f.str("signupCheck")) ? f.str("signupCheck") : "", captcha = { recaptchaKey: f.str("recaptchaKey", 100), recaptchaSecret: f.str("recaptchaKey") ? f.secret("recaptchaSecret").trim().slice(0, 100) || settings().recaptchaSecret : "" };
+  if (check && !f.str("signupQuestion")) throw new HttpError(422, "Also set a question at sign-up. Without one, nobody without JavaScript could sign up.");
+  if (check === "recaptcha" && !(captcha.recaptchaKey && captcha.recaptchaSecret)) throw new HttpError(422, "Enter both keys from Google for reCAPTCHA.");
   saveSettings({
+    ...(f.has("signupCheck") ? { signupCheck: check, ...captcha } : {}),
     name: f.str("name", 40) || "Denofy", tagline: f.str("tagline", 120),
     registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1",
     ...(f.has("invites") ? { invites: ["members", "regular"].includes(f.str("invites")) ? f.str("invites") : "staff", welcomeText: f.text("welcomeText").slice(0, 600), introForum: String(f.int("introForum")) } : {}),
@@ -143,7 +152,7 @@ get("/admin/forums", (c) => {
       <span class="hint">${n.type === "category" ? tr("Category") : `${n.kind ? `${kindName(n.kind)}, ` : ""}${n.kind ? plural(n.topic_count, "entry", "entries") : plural(n.topic_count, "topic", "topics")}`}</span>
       <span class="node-acts"><form method="post" action="/admin/forums/${n.id}/move">${i > 0 ? html`<button class="act" name="to" value="up" title="Move up" aria-label="Move ${n.title} up">↑</button>` : html`<span class="act off" aria-hidden="true">↑</span>`}${
         i < list.length - 1 ? html`<button class="act" name="to" value="down" title="Move down" aria-label="Move ${n.title} down">↓</button>` : html`<span class="act off" aria-hidden="true">↓</span>`}</form>
-        ${(n.type === "category" || !n.parent_id || c.access.nodes.get(n.parent_id)?.type === "category") && !n.kind && html`<a class="act add" href="/admin/forums/new?type=forum&amp;parent=${n.id}">${n.type === "category" ? tr("Add a forum") : tr("Add a subforum")}</a>`}
+        ${fits(c.access.nodes, n.id) && !n.kind && html`<a class="act add" href="/admin/forums/new?type=forum&amp;parent=${n.id}">${n.type === "category" ? tr("Add a forum") : tr("Add a subforum")}</a>`}
         ${n.type !== "category" && html`<a class="act" href="${url("forum", n.id, n.title)}">Open</a>`}<a class="act" href="${permissionsAt(n.id)}">Permissions<span class="sr"> ${n.title}</span></a><a class="act" href="/admin/forums/${n.id}">Edit</a></span></div>${tree(n.id)}</li>`)}</ul>` : html``;
   };
   return c.html(adminPage(c, tr("Forums"), html`<div class="row"><a class="btn" href="/admin/forums/new?type=forum">New forum</a><a class="btn quiet" href="/admin/forums/new?type=category">New category</a><details class="menu"><summary class="btn quiet">New area</summary><div><a href="/admin/forums/new?kind=articles">Articles</a><a href="/admin/forums/new?kind=blogs">Blogs</a><a href="/admin/forums/new?kind=data">Database</a><a href="/admin/forums/new?kind=gallery">Gallery</a><a href="/admin/forums/new?kind=downloads">Downloads</a></div></details></div>
@@ -160,8 +169,7 @@ function whoCan(c: Ctx, n: Row): Raw {
   const names = (r: Right) => [...groups.filter(({ g, a }) => (g.id !== GUEST || r === "view") && (n.type === "forum" ? a.can(r, n.id) : a.weigh(r, n.id).yes)).map(({ g }) => tr(g.name)), ...single.filter((p) => p.list.some(([x, v]) => x === r && v > 0)).map((p) => p.username)];
   return html`<section class="panel form"><h2>Permissions</h2><dl class="known">${BASE.map((r) => html`<div><dt>${tr(RIGHTS[r])}</dt><dd>${names(r).join(", ") || tr("Only administrators")}</dd></div>`)}</dl><p class="row"><a class="btn quiet" href="${permissionsAt(n.id)}">Change the permissions</a></p></section>`;
 }
-/** At most category > forum > subforum. */
-const tooDeep = (c: Ctx, parent: Row, id?: number) => parent.type === "forum" && (c.access.nodes.get(parent.parent_id)?.type === "forum" || (!!id && childrenOf(c, id).length > 0));
+const tooDeep = (c: Ctx, parent: Row, id?: number) => !fits(c.access.nodes, parent.id, id);
 function nodeForm(c: Ctx, n: Row, error = ""): Raw {
   const inside = new Set<number>([n.id]);
   for (const x of c.access.nodes.values()) if (inside.has(x.parent_id)) inside.add(x.id);
@@ -208,10 +216,10 @@ async function saveNode(c: Ctx, old?: Row) {
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
   // Never inside itself
   for (let p = parentId ? c.access.nodes.get(parentId) : undefined, depth = 0; p; p = c.access.nodes.get(p.parent_id), depth++) {
-    if (p.id === old?.id || depth > 4) return c.html(nodeForm(c, v, "A forum can't be inside itself."), 422);
+    if (p.id === old?.id || depth > 50) return c.html(nodeForm(c, v, "A forum can't be inside itself."), 422);
   }
   if (parentId && parentId !== old?.parent_id && !forumOf(c, parentId)) return c.html(nodeForm(c, v, "The parent forum doesn't exist."), 422);
-  if (parentId && parentId !== old?.parent_id && tooDeep(c, c.access.nodes.get(parentId)!, old?.id)) return c.html(nodeForm(c, v, "Forums can only be two levels deep: a forum and its subforums."), 422);
+  if (parentId && parentId !== old?.parent_id && tooDeep(c, c.access.nodes.get(parentId)!, old?.id)) return c.html(nodeForm(c, v, tr`Forums can be ${LEVELS} levels deep at most.`), 422);
   const id = AR.guarded(c.access, () => {
     let nodeId = old?.id;
     if (nodeId) db.run("UPDATE nodes SET title = ?, description = ?, hint = ?, questions = ?, parent_id = ?, position = ?, voting = ?, icon = ? WHERE id = ?", v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon, nodeId);

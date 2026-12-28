@@ -5,7 +5,7 @@ import { db } from "../db.ts";
 import { languages, wordsOf } from "../i18n.ts";
 import { isLook } from "../views/layout.ts";
 
-const SCRIPTS = ["app", "card", "password", "rich", "suggest"];
+const SCRIPTS = ["app", "card", "password", "rich", "signup", "suggest"];
 /** Every text the scripts in the browser ask for. */
 export const scriptTexts = [...new Set([...SCRIPTS.map((f) => readFileSync(new URL(`../../public/${f}.js`, import.meta.url), "utf8")).join("\n").matchAll(/\btr\("((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string))];
 

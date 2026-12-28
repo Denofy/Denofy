@@ -123,6 +123,7 @@ get("/account/privacy", (c) => {
       ${choice(tr("Who sees the details on my profile"), "see_profile", tr("Location, cover, about me, your answers in the profile, groups, badges, how many reactions and solutions you have, your level, and the list of your recent posts."))}
       ${choice(tr("Who sees when I'm online and when I was last here"), "see_online", tr("Others don't find you in the list of members who are online."))}
       ${choice(tr("Who may write private messages to me"), "may_write", tr("Whoever you write to can always answer you."))}
+      <label class="check"><input type="checkbox" name="show_read"${u.show_read === 1 && raw(" checked")}> Show in private messages what I have read</label><p class="hint">You then see it from others who show it, too. Nobody else sees anything.</p>
       <p class="hint">${tr`“Members I follow” are those you chose to follow on their profile.`} <a href="/following">${n ? tr`You follow ${plural(n, "member", "members")}.` : tr("You don't follow anybody yet.")}</a></p>
       <button class="btn">Save</button></form>
     <section class="panel form"><h2>What these settings can't hide</h2><ul class="checks">
@@ -135,6 +136,7 @@ get("/account/privacy", (c) => {
 post("/account/privacy", async (c) => {
   const u = c.need(), f = await c.form();
   for (const [k, allowed] of Object.entries(W.CHOICES)) if ((allowed as readonly string[]).includes(f.str(k))) db.run(`UPDATE users SET ${k} = ? WHERE id = ?`, f.str(k), u.id);
+  db.run("UPDATE users SET show_read = ? WHERE id = ?", f.has("show_read") ? 1 : 0, u.id);
   return c.redirect("/account/privacy", "Privacy settings saved.");
 });
 
@@ -146,7 +148,7 @@ get("/admin/notices", (c) => {
   const off = offAtStart();
   return c.html(adminPage(c, tr("Notifications"), html`<p>What new members hear about from the start. Everybody can change it for themselves in the settings, and nothing changes for members who are already here.</p>
     <form method="post" class="panel form"><div class="scroll"><table class="rights notices"><thead><tr><th>What</th>${WAYS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
-      ${KINDS.map((k) => html`<tr><th scope="row">${tr(k.label)}</th>${WAYS.map(([w, l]) => canChoose(k, w) ? html`<td><input type="checkbox" class="switch" name="${w}:${k.key}" aria-label="${tr(k.label)}: ${tr(l)}"${!off.has(`${w}:${k.key}`) && raw(" checked")}></td>` : html`<td><span class="hint">${tr("Always")}</span></td>`)}</tr>`)}</tbody></table></div>
+      ${KINDS.map((k) => html`<tr><th scope="row">${tr(k.label)}</th>${WAYS.map(([w, l]) => canChoose(k, w) ? html`<td><input type="checkbox" class="switch" name="${w}:${k.key}" aria-label="${tr(k.label)}: ${tr(l)}"${!off.has(`${w}:${k.key}`) && raw(" checked")}></td>` : html`<td><span class="hint">${k.whole ? tr("Like messages") : tr("Always")}</span></td>`)}</tr>`)}</tbody></table></div>
       ${!mailEnabled && html`<p class="hint">No mail server is set up, so nothing is sent.</p>`}<p class="hint">The weekly letter and news by email stay off until somebody asks for them.</p><button class="btn">Save</button></form>`));
 });
 post("/admin/notices", async (c) => {
@@ -160,12 +162,12 @@ post("/admin/notices", async (c) => {
 get("/account/notifications", (c) => {
   const u = c.need();
   const box = (name: string, on: unknown, label: string) => html`<td><input type="checkbox" class="switch" name="${name}" aria-label="${label}"${on && raw(" checked")}></td>`;
-  const always = html`<td><span class="hint">${tr("Always")}</span></td>`, never = html`<td><span aria-hidden="true">–</span><span class="sr">${tr("Not possible")}</span></td>`;
+  const like = html`<td><span class="hint">${tr("Like messages")}</span></td>`, always = html`<td><span class="hint">${tr("Always")}</span></td>`, never = html`<td><span aria-hidden="true">–</span><span class="sr">${tr("Not possible")}</span></td>`;
   return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`${accountHead(c)}<h2>What you hear about</h2>
     <form method="post" action="/account/notifications" class="panel form"><input type="hidden" name="all" value="1">
       <div class="scroll"><table class="rights notices"><thead><tr><th>What</th><th>${tr("Here")}</th>${mailEnabled && html`<th>${tr("Email")}</th>`}<th>${tr("Device")}</th></tr></thead><tbody>
       ${KINDS.map((k) => { const label = tr(k.label); return html`<tr><th scope="row">${label}</th>${k.here === false ? always : box(`here-${k.key}`, wants(u, "here", k.key), tr`${label}: here on the forum`)}
-        ${mailEnabled && (k.mail ? box(k.mail, wants(u, "mail", k.key), tr`${label}: by email`) : always)}${box(`push-${k.key}`, wants(u, "push", k.key), tr`${label}: on your devices`)}</tr>`; })}
+        ${mailEnabled && (k.whole ? like : k.mail ? box(k.mail, wants(u, "mail", k.key), tr`${label}: by email`) : always)}${k.whole ? like : box(`push-${k.key}`, wants(u, "push", k.key), tr`${label}: on your devices`)}</tr>`; })}
       ${mailEnabled && html`<tr><th scope="row">Once a week: the highlights of the forum</th>${never}${box("weekly", u.mail_weekly, tr("Once a week: the highlights of the forum"))}${never}</tr>`}</tbody></table></div>
       <ul class="checks"><li><b>Here:</b> behind the bell and in the list of notifications.</li>
         ${mailEnabled && html`<li><b>Email:</b> only if it is still unread after a few minutes, several together in one email.${!u.email_verified_at && html` You have to <a href="/account">confirm your address</a> first.`} Emails about the safety of your account always arrive.</li>`}
@@ -182,7 +184,7 @@ post("/account/notifications", async (c) => {
     }
     if (!f.has("all")) return; // a page from before the update only knew about emails
     const off = (way: string, kinds: typeof KINDS) => kinds.filter((k) => !f.has(`${way}-${k.key}`)).map((k) => k.key).join(" ");
-    db.run("UPDATE users SET here_off = ?, push_off = ? WHERE id = ?", off("here", KINDS.filter((k) => k.here !== false)), off("push", KINDS), u.id);
+    db.run("UPDATE users SET here_off = ?, push_off = ? WHERE id = ?", off("here", KINDS.filter((k) => k.here !== false)), off("push", KINDS.filter((k) => !k.whole)), u.id);
     // What was only sent by email and never opened would keep new replies in the same topic quiet
     for (const table of ["notifications", "alerts"]) db.run(`DELETE FROM ${table} WHERE user_id = ? AND hidden = 1 AND created_at < ?`, u.id, Date.now() - 3600_000);
   });

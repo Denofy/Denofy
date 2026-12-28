@@ -13,6 +13,7 @@
     "seed": "node --disable-warning=ExperimentalWarning src/seed.ts",
     "backup": "node --disable-warning=ExperimentalWarning src/make-backup.ts",
     "restore": "node --disable-warning=ExperimentalWarning src/restore.ts",
+    "fetch-copy": "node --disable-warning=ExperimentalWarning src/fetch-copy.ts",
     "reset-2fa": "node --disable-warning=ExperimentalWarning src/reset-2fa.ts",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
   },

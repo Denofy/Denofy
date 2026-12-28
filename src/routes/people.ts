@@ -9,8 +9,11 @@ import { type Access, type Team, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned, nameKey } from "../auth.ts";
 import { Limiter, DAY, HOUR, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, hue, icon, layout, mark, pager, problem, select, tally, userLink, when, teamTag } from "../views/layout.ts";
+import { avatar, botTag, editor, field, hue, icon, layout, mark, pager, problem, select, tally, userLink, when, teamTag } from "../views/layout.ts";
 import { inbox, isShow, latest } from "../views/inbox.ts";
+import * as Bot from "../bot.ts";
+import { settings } from "../settings.ts";
+import { reactionButtons, whoReacted } from "../views/reactions.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import * as Msg from "../messages.ts";
@@ -19,6 +22,7 @@ import { badgeView, fieldValue, openGroups, peopleTabs, watchMenu } from "./comm
 import * as C from "../community.ts";
 import { levelsOf } from "../levels.ts";
 import { memberTools } from "./tools.ts";
+import { preparedField, withPrepared } from "./prepared.ts";
 import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import * as W from "../who.ts";
@@ -31,7 +35,7 @@ import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 const SORTS: Record<string, string> = { "": "Most posts", new: "Newest", active: "Recently active", name: "By name" };
 const SHOWS: Record<string, string> = { "": "Everyone", online: "Online now", team: "Team" };
 const PER_PAGE = 30, STRIP = 6, STAFF = "(g.is_staff = 1 OR g.areas <> '')";
-const FROM = "FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL";
+const FROM = "FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL AND u.is_bot = 0";
 
 /** A few people side by side, with one line about each. */
 const strip = (title: string, href: string, list: Row[], line: (u: Row) => Raw) => list.length > 0 && html`<section class="panel box"><div class="section"><h2>${title}</h2><a href="${href}">Show all<span class="sr"> (${title})</span></a></div>
@@ -104,7 +108,7 @@ get("/member/:id", (c) => {
   return c.html(layout(c, { title: u.username, body: html`
     <div class="profile panel">${coverView(u, all)}
       <div class="whois"><span class="face">${avatar(u as any, "xl")}${online && u.last_seen_at > Date.now() - 10 * MIN && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
-        <div><h1>${u.username}</h1><p>${title}${u.is_staff ? html` ${teamTag(u.group_id, u.group_name)}` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
+        <div><h1>${u.username}${u.is_bot === 1 && html` ${botTag()}`}</h1><p>${title}${u.is_staff ? html` ${teamTag(u.group_id, u.group_name)}` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
           <p class="byline">${all && u.location && html`<span>${symbol("map")}${u.location}</span>`}<span>${symbol("calendar")}<span>Joined ${shortDate(u.created_at)}</span></span>${online && html`<span>${icon("eye")}<span>Last seen: ${when(u.last_seen_at)}</span></span>`}${by && html`<span>${icon("people")}<span>Invited by ${userLink(by.id, by.username)}</span></span>`}</p>${formerly(c, u)}</div>
         <div class="row">${c.user && !mine && html`${c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}${watchMenu(c, "member", u.id, u.username)}
           ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}`}
@@ -191,7 +195,7 @@ function pmThrottle(c: Ctx) {
   if (limit.blocked(key)) throw new HttpError(429, "You've sent a lot of messages in the last hour. Try again later.");
   limit.hit(key);
 }
-const members = (id: number) => db.all("SELECT u.id, u.username, u.avatar_at FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? ORDER BY u.username_key", id);
+const members = (id: number) => db.all("SELECT u.id, u.username, u.avatar_at, u.is_bot FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? ORDER BY u.username_key", id);
 
 const TALKS = 50;
 get("/messages", (c) => {
@@ -209,7 +213,7 @@ get("/messages", (c) => {
     ${(q || list.length > 0) && html`<form class="panel form inline" action="/messages">${field({ label: tr("Search in your messages"), name: "q", type: "search", value: q, attrs: 'maxlength="100"' })}<button class="btn">Search</button>${q && html` <a class="btn quiet" href="/messages">All messages</a>`}</form>`}
     ${found && !found.total && !found.titles.length ? html`<p class="empty panel">Nothing found.</p>` : found ? html`${list.length > 0 && html`<h2>Subjects</h2>`}` : ""}
     ${list.length ? html`<ul class="people one panel">${list.map((m) => html`<li${m.new_count > 0 && raw(' class="fresh"')}>${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
-      <p><a href="/messages/${m.id}"><b>${m.title}</b></a>${tally(m.new_count)}<span>${members(m.id).filter((x) => x.id !== u.id).map((x) => x.username).join(", ")}, ${when(m.created_at)}</span></p></li>`)}</ul>`
+      <p><a href="/messages/${m.id}"><b>${m.title}</b></a>${tally(m.new_count)}<span>${members(m.id).filter((x) => x.id !== u.id).map((x) => x.is_bot ? tr`${x.username} (bot)` : x.username).join(", ")}, ${when(m.created_at)}</span></p></li>`)}</ul>`
     : !found && html`<p class="empty panel">No messages yet.</p>`}
     ${found && found.hits.length > 0 && html`<h2>${plural(found.total, "message", "messages")}</h2><ul class="hits panel">${found.hits.map((h) => html`<li><h3><a href="/message/${h.id}">${h.title}</a></h3><p>${mark(h.snippet)}</p><p class="hint">${h.username}, ${when(h.created_at)}</p></li>`)}</ul>`}
     ${found ? pager(c, c.page, Math.ceil(found.total / size)) : pager(c, c.page, Math.ceil(all / TALKS))}` }));
@@ -217,7 +221,7 @@ get("/messages", (c) => {
 
 const newPage = (c: Ctx, v: { to?: string; title?: string; body?: string }, error = ""): Raw => (c.noFiles = !c.access.fine("attach"), layout(c, { title: tr("New message"), narrow: true, body: html`<h1>New message</h1>${problem(error)}
   <form method="post" action="/messages/new" class="panel form">${field({ label: tr("To"), name: "to", value: v.to, hint: tr("Separate several names with commas, ten at most."), attrs: "required" })}
-    ${field({ label: tr("Subject"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120"' })}${editor(v.body, "new-message")}<button class="btn">Send message</button></form>` }));
+    ${field({ label: tr("Subject"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120"' })}${preparedField(c)}${editor(v.body, "new-message")}<button class="btn">Send message</button></form>` }));
 /** Members named in a field, separated by commas, and what is wrong with them. */
 function recipients(c: Ctx, text: string): { ids: number[]; error: string } {
   const found = [...new Set(text.split(",").map((s) => s.trim().replace(/^@/, "")).filter(Boolean))].map((n) => [n, F.lookupUser(n)] as const);
@@ -230,6 +234,8 @@ post("/messages/new", async (c) => {
   const u = needMessages(c);
   const f = await c.form();
   const v = { to: f.str("to", 400), title: f.str("title", 400), body: f.text("body") };
+  const filled = withPrepared(c, f, v.body);
+  if (filled !== undefined) return c.html(newPage(c, { ...v, body: filled }));
   const { ids, error: who } = recipients(c, v.to);
   const error = who || (ids.length > Msg.MOST ? "Ten recipients at most." : F.checkTitle(v.title) || F.checkBody(v.body) || F.checkPictures(v.body) || refused(c, `${v.title} ${v.body}`) || filesRefused(c.access, v.body));
   if (error) return c.html(newPage(c, v, error), 422);
@@ -250,29 +256,41 @@ const conversationPage = (c: Ctx, x: Row, draft = "", error = "", add?: { names:
   const page = Math.min(c.q("page") ? c.page : pages, pages);
   const list = db.all("SELECT m.*, u.username, u.avatar_at FROM messages m JOIN users u ON u.id = m.user_id WHERE conversation_id = ? AND m.id >= ? ORDER BY m.id LIMIT 30 OFFSET ?", x.id, x.since_id, (page - 1) * 30), added = Msg.addedWith(x.id);
   db.run("UPDATE conversation_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?", list.at(-1)?.id ?? 0, x.id, c.user!.id);
-  const people = members(x.id), left = db.all("SELECT u.username FROM conversation_left l JOIN users u ON u.id = l.user_id WHERE l.conversation_id = ? ORDER BY l.left_at", x.id);
+  const reactions = Msg.reactionsTo(list.map((m) => m.id)), mayReact = !c.access.mustConfirm;
+  // Only among members who show it themselves. It stands below the last message each of them has read
+  const readers = c.user!.show_read ? db.all("SELECT u.id, u.username, m.last_read_id FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? AND u.show_read = 1 AND u.id <> ? ORDER BY u.username_key", x.id, c.user!.id) : [];
+  const readTo = (i: number) => readers.filter((r) => r.last_read_id >= list[i].id && !(list[i + 1]?.id <= r.last_read_id) && (i < list.length - 1 || page === pages) && list[i].user_id !== r.id).map((r) => r.username);
+  const talk = Bot.isTalk(x.id, c.user!.id), people = members(x.id), left = db.all("SELECT u.username FROM conversation_left l JOIN users u ON u.id = l.user_id WHERE l.conversation_id = ? ORDER BY l.left_at", x.id);
   const pageLink = (n: number, l: string) => html`<a href="?page=${n}">${l}</a>`;
   c.noFiles = !c.access.fine("attach");
   return layout(c, { title: x.title, narrow: true, body: html`<p class="up-link"><a href="/messages">All messages</a></p><h1>${x.title}</h1>
     <p class="hint">Participants: ${people.map((m, i) => html`${i > 0 && ", "}${userLink(m.id, m.username)}`)}${left.length > 0 && html`. No longer part of it: ${left.map((m) => m.username).join(", ")}`}</p>
     ${pages > 1 && html`<nav class="pager" aria-label="Pages">${page > 1 && pageLink(page - 1, tr("Older"))}${page < pages && pageLink(page + 1, tr("Newer"))}</nav>`}
     ${x.since_id > 0 && page === 1 && html`<p class="hint">You were added later. What was written before stays with the others.</p>`}
-    ${list.map((m) => m.added ? html`<p class="hint msg-note" id="m${m.id}">${added.has(m.id) ? tr`${m.username} added ${added.get(m.id)!.map((a) => a.username).join(", ")}` : tr`${m.username} added somebody who is no longer here`}, ${when(m.created_at)}</p>` : html`<article class="msg${m.user_id === c.user!.id ? " own" : ""}" id="m${m.id}">${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
+    ${list.map((m, i) => html`${m.added ? html`<p class="hint msg-note" id="m${m.id}">${added.has(m.id) ? tr`${m.username} added ${added.get(m.id)!.map((a) => a.username).join(", ")}` : tr`${m.username} added somebody who is no longer here`}, ${when(m.created_at)}</p>` : html`<article class="msg${m.user_id === c.user!.id ? " own" : ""}" id="m${m.id}">${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
       <div class="panel"><p class="hint">${userLink(m.user_id, m.username)}, ${when(m.created_at)}${m.edited_at && !m.deleted_at && html`, <span title="${fullDate(m.edited_at)}">edited</span>`}</p>${m.deleted_at ? html`<p class="hint">This message was deleted.</p>` : html`<div class="prose">${raw(m.html)}</div>
-      <div class="msg-acts">${m.user_id !== c.user!.id ? html`<a class="act" href="/message/${m.id}/report">Report</a>` : html`${Msg.mayChange(c.access, m) && html`<a class="act" href="/message/${m.id}/edit">Edit</a>`}<form method="post" action="/message/${m.id}/delete" data-confirm="Delete this message for everybody? This can't be undone."><button class="act">Delete</button></form>`}</div>`}</div></article>`)}
-    ${problem(error)}${people.length > 1 || !left.length ? html`<form method="post" action="/messages/${x.id}" class="panel form">${editor(draft, `message-${x.id}`, tr("Your message"))}<button class="btn">Send message</button></form>` : html`<p class="empty panel">Everyone else has left this conversation.</p>`}
+      <div class="msg-acts">${m.user_id !== c.user!.id ? html`<a class="act" href="/message/${m.id}/report">Report</a>` : html`${Msg.mayChange(c.access, m) && html`<a class="act" href="/message/${m.id}/edit">Edit</a>`}<form method="post" action="/message/${m.id}/delete" data-confirm="Delete this message for everybody? This can't be undone."><button class="act">Delete</button></form>`}</div>${(m.user_id !== c.user!.id || reactions.has(m.id)) && reactionButtons({ at: `/message/${m.id}`, id: `m${m.id}`, list: reactions.get(m.id) ?? [], me: c.user!.id, can: m.user_id !== c.user!.id && mayReact })}`}</div></article>`}${readTo(i).length > 0 && html`<p class="hint read-to">${icon("eye")} ${tr`Read by ${readTo(i).join(", ")}`}</p>`}`)}
+    ${talk && settings().botTour === "1" && !talk.tour && html`<form method="post" action="/messages/${x.id}/tour"><button class="btn quiet">${tr("Start the tour")}</button></form>`}
+    ${problem(error)}${people.length > 1 || !left.length ? html`<form method="post" action="/messages/${x.id}" class="panel form">${preparedField(c)}${editor(draft, `message-${x.id}`, tr("Your message"))}<button class="btn">Send message</button></form>` : html`<p class="empty panel">Everyone else has left this conversation.</p>`}
     ${mayAdd(c, x) && html`<details class="panel more-people" id="add"${add && raw(" open")}><summary>Add people</summary>${problem(add?.error ?? "")}<form method="post" action="/messages/${x.id}/add">${field({ label: tr("Names"), name: "names", value: add?.names, hint: tr("Separate several names with commas. They only see what is written from now on, and everybody sees that you added them."), attrs: "required" })}<button class="btn">Add</button></form></details>`}
     <form method="post" action="/messages/${x.id}/leave" data-confirm="Leave this conversation? You won't be able to read it any more."><button class="btn quiet">Leave conversation</button> <span class="hint">You can't read it any more then and get no new messages. The others keep what you wrote.</span></form>` });
 };
 get("/messages/:id", (c) => c.html(conversationPage(c, conversation(c))));
 post("/messages/:id", async (c) => {
-  const x = conversation(c);
-  const body = (await c.form()).text("body");
+  const x = conversation(c), f = await c.form(), body = f.text("body"), filled = withPrepared(c, f, body);
+  if (filled !== undefined) return c.html(conversationPage(c, x, filled));
   const error = messageProblem(c, x, body);
   if (error) return c.html(conversationPage(c, x, body, error), 422);
   pmThrottle(c);
   dropDraft(c.user!.id, `message-${x.id}`);
   return c.redirect(`/messages/${x.id}#m${F.addMessage(x.id, c.user!.id, body)}`);
+});
+post("/messages/:id/tour", (c) => {
+  const x = conversation(c), b = Bot.bot();
+  if (!b || !Bot.isTalk(x.id, c.user!.id) || settings().botTour !== "1") throw notFound();
+  pmThrottle(c);
+  Bot.startTour(b, c.user!);
+  return c.redirect(`/messages/${x.id}#m${db.value("SELECT last_message_id FROM conversations WHERE id = ?", x.id)}`);
 });
 /** The one who started a conversation decides who is part of it. */
 const mayAdd = (c: Ctx, x: Row) => c.access.fine("message") && Msg.starterOf(x.id) === c.user!.id && members(x.id).length <= Msg.MOST;
@@ -293,6 +311,16 @@ function oneMessage(c: Ctx): Row {
   return m;
 }
 get("/message/:id", (c) => { const m = oneMessage(c); return c.redirect(linkTo(c.user!.id, m)); });
+post("/message/:id/react", async (c) => {
+  const u = c.needConfirmed(), m = oneMessage(c), type = (await c.form()).str("type");
+  if (m.user_id === u.id) throw forbidden("You can't react to your own message.");
+  const old = db.value("SELECT type FROM message_reactions WHERE message_id = ? AND user_id = ?", m.id, u.id);
+  if (!F.isReaction(type) && type !== old) throw new HttpError(400, "Unknown reaction.");
+  if (type !== old && F.blockedBy(m.user_id).has(u.id)) throw forbidden();
+  Msg.reactTo(m, u, type);
+  return c.redirect(linkTo(u.id, m));
+});
+get("/message/:id/reactions", (c) => { const m = oneMessage(c); return c.html(layout(c, { title: tr("Who reacted"), narrow: true, body: html`<h1>Who reacted</h1><p class="up-link"><a href="${linkTo(c.user!.id, m)}">Back to the message</a></p>${whoReacted(Msg.reactionsTo([m.id]).get(m.id) ?? [])}` })); });
 /** One's own. Messages of others are treated as if they weren't there. */
 function ownMessage(c: Ctx): Row {
   const m = oneMessage(c);

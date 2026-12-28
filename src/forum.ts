@@ -12,6 +12,7 @@ import { readable, renderMarkdown, textOf, withoutSpoilers } from "./markdown.ts
 import { notMuted, watchers, watching } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
 import { copyStops } from "./stops.ts";
+import { moveNotes } from "./topic-care.ts";
 import { checkText } from "./rules.ts";
 import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { place, pushed, wants } from "./notices.ts";
@@ -40,7 +41,25 @@ export const isReaction = (key: string) => reactions().some((r) => r.key === key
 export const lookupUser = (name: string) =>
   (db.get("SELECT id, username FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(name))
     ?? db.get("SELECT u.id, u.username FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL ORDER BY o.id LIMIT 1", nameKey(name))) as { id: number; username: string } | undefined;
-export const render = (body: string) => renderMarkdown(body, lookupUser, { card: cardOf, own: ownTitle, file: files.infoOf });
+/* ---------- Mentioning groups ---------- */
+
+/** Names of groups may have spaces, a mention can't: @Helping-hands. */
+export const handleOf = (name: string) => name.trim().replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 24);
+/** More would be a message to everybody. */
+export const MOST_IN_GROUP = 200;
+export const mentionable = () => db.all("SELECT * FROM groups WHERE mentions <> '' AND id NOT IN (1, 2) ORDER BY id").filter((g) => handleOf(g.name).length >= 3);
+export const lookupGroup = (name: string) => { const key = nameKey(name), g = mentionable().find((x) => nameKey(handleOf(x.name)) === key); return g && { id: Number(g.id), username: handleOf(g.name), group: true }; };
+const inGroup = "u.deleted_at IS NULL AND (u.group_id = ?1 OR EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ?1))";
+export function mayMention(u: Row, g: Row): boolean {
+  if (g.mentions === "all" || (g.mentions && db.get("SELECT 1 FROM groups WHERE id = ? AND is_staff = 1", u.group_id))) return true;
+  return g.mentions === "members" && !!db.get(`SELECT 1 FROM users u WHERE ${inGroup} AND u.id = ?2`, g.id, u.id);
+}
+/** Whom a mention of these groups reaches, if this member may mention them. */
+function peopleIn(groups: number[], byId: number): number[] {
+  const by = groups.length ? db.get("SELECT * FROM users WHERE id = ?", byId) : undefined;
+  return by ? mentionable().filter((g) => groups.includes(Number(g.id)) && mayMention(by, g)).slice(0, 5).flatMap((g) => db.all(`SELECT u.id FROM users u WHERE ${inGroup} AND u.banned_at IS NULL ORDER BY u.last_seen_at DESC LIMIT ${MOST_IN_GROUP}`, g.id).map((u) => Number(u.id))) : [];
+}
+export const render = (body: string) => renderMarkdown(body, (name) => lookupUser(name) ?? lookupGroup(name), { card: cardOf, own: ownTitle, file: files.infoOf });
 /** Pictures of a text that say nothing to people who can't see them. */
 const bare = (body: string): string[] => /\]\(/.test(body) ? renderMarkdown(body, () => undefined, { file: files.infoOf }).bare : [];
 /** Where descriptions are required, every new picture needs one. Those that were in the text `before` may stay as they are. */
@@ -72,6 +91,8 @@ function refreshTopic(id: number) {
   const last = db.get(
     `SELECT p.id, p.user_id, p.created_at FROM posts p JOIN topics t ON t.id = p.topic_id
      WHERE p.topic_id = ? AND (p.deleted_at IS NULL OR p.id = t.first_post_id) ORDER BY p.id DESC LIMIT 1`, id)!;
+  const bot = Number(settings().botId);
+  if (bot) db.run("UPDATE topics SET bot_replies = (SELECT COUNT(*) FROM posts WHERE topic_id = topics.id AND user_id = ? AND deleted_at IS NULL) WHERE id = ?", bot, id);
   db.run(
     `UPDATE topics SET last_post_id = ?, last_post_at = ?, last_user_id = ?,
        reply_count = (SELECT COUNT(*) FROM posts WHERE topic_id = topics.id AND deleted_at IS NULL AND id <> topics.first_post_id)
@@ -95,7 +116,7 @@ export const blockedBy = (userId: number): Set<number> => new Set(db.all(
 
 /* ---------- Notifications ---------- */
 
-type NoticeType = "topic" | "mention" | "reply" | "reaction" | "solution";
+type NoticeType = "topic" | "mention" | "reply" | "reaction" | "solution" | "solved";
 function notify(userId: number, actorId: number, type: NoticeType, postId: number) {
   if (userId === actorId || blockedBy(userId).has(actorId)) return;
   const to = place(userId, type);
@@ -117,14 +138,13 @@ function canSee(userId: number, topicId: number): boolean {
   const user = db.get("SELECT * FROM users WHERE id = ?", userId), topic = db.get("SELECT * FROM topics WHERE id = ?", topicId);
   return !!user && !!topic && new Access(user).sees(topic);
 }
-function announce(topic: Row, postId: number, authorId: number, r: { mentions: number[]; links: string[] }) {
-  const { mentions } = r;
+function announce(topic: Row, postId: number, authorId: number, r: { mentions: number[]; groups: number[]; links: string[] }) {
   queueLinks(postId, topic.forum_id, r.links);
   tellTopic(topic.id);
   emit(db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) === postId ? "topic.published" : "post.published", { topicId: topic.id, postId });
   if (db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) === postId) openSupport(topic);
   const told = new Set([authorId]);
-  for (const id of mentions.slice(0, 20)) {
+  for (const id of [...r.mentions.slice(0, 20), ...peopleIn(r.groups, authorId)]) {
     if (told.has(id) || !canSee(id, topic.id)) continue;
     told.add(id);
     notify(id, authorId, "mention", postId);
@@ -177,7 +197,7 @@ function insertPost(topicId: number, userId: number, body: string, searchTitle: 
   const { id } = db.run("INSERT INTO posts (topic_id, user_id, body, html, created_at) VALUES (?, ?, ?, ?, ?)", topicId, userId, body, r.html, Date.now());
   S.put(id, searchTitle, withoutSpoilers(body));
   files.bind("post_id", id, r.files, userId);
-  return { id, mentions: r.mentions, links: r.links };
+  return { id, mentions: r.mentions, groups: r.groups, links: r.links };
 }
 
 /** New members wait for approval if the administration has turned that on, and so do texts that match a rule. */
@@ -332,7 +352,7 @@ export function hide(post: Row, topic: Row) {
 
 /* ---------- Splitting and merging ---------- */
 
-const isPrivate = (forumId: number) => !!db.value("SELECT private_topics FROM nodes WHERE id = ?", forumId);
+export const isPrivate = (forumId: number) => !!db.value("SELECT private_topics FROM nodes WHERE id = ?", forumId);
 /** Whether others than the author and the team could read a private topic at its new place. `to` is a forum or a topic. */
 export const reveals = (from: Row, to: Row) => isPrivate(from.forum_id) && !(isPrivate(to.forum_id) && (to.user_id === undefined || to.user_id === from.user_id));
 export const REVEALS = "This topic is private. At the new place, others can read it. Tick the box if you really want that.";
@@ -388,7 +408,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE posts SET topic_id = ? WHERE topic_id = ?", to.id, from.id);
     S.change(from.first_post_id, { title: "" });
     db.run("INSERT OR IGNORE INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", to.id, from.id);
-    copyStops(from.id, to.id);
+    copyStops(from.id, to.id); moveNotes(from.id, to.id);
     for (const t of ["follows", "topic_reads"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, from.id);
     if (db.get("SELECT 1 FROM polls WHERE topic_id = ?", from.id) && !db.get("SELECT 1 FROM polls WHERE topic_id = ?", to.id)) {
       db.run("INSERT INTO polls (topic_id, question, multi, closes_at, most, change, names, later) SELECT ?, question, multi, closes_at, most, change, names, later FROM polls WHERE topic_id = ?", to.id, from.id);
@@ -403,7 +423,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE topics SET support_topic_id = ? WHERE support_topic_id = ? AND id <> ?", to.id, from.id, to.id);
     if (from.support_topic_id && from.support_topic_id !== to.id) db.run("UPDATE topics SET support_topic_id = COALESCE(support_topic_id, ?) WHERE id = ?", from.support_topic_id, to.id);
     db.run("UPDATE topics SET merged_into = ? WHERE merged_into = ?", to.id, from.id);
-    db.run("UPDATE topics SET merged_into = ?, deleted_at = ?, pending = 0, pinned = 0, first_post_id = NULL, solution_id = NULL, reply_count = 0, view_count = 0 WHERE id = ?", to.id, Date.now(), from.id);
+    db.run("UPDATE topics SET merged_into = ?, deleted_at = ?, pending = 0, pinned = 0, lock_by = NULL, first_post_id = NULL, solution_id = NULL, reply_count = 0, view_count = 0 WHERE id = ?", to.id, Date.now(), from.id);
     db.run("UPDATE topics SET view_count = view_count + ? WHERE id = ?", from.view_count, to.id);
     refreshFirst(to.id); refreshTopic(to.id); refreshForum(from.forum_id); refreshForum(to.forum_id);
     if (isPrivate(to.forum_id) && !isPrivate(from.forum_id)) forgetTitles([from.id]);
@@ -444,7 +464,12 @@ export function setSolution(topic: Row, post: Row, byId: number) {
     forgetXp(post.user_id);
     if (topic.solution_id) forgetXp(db.value("SELECT user_id FROM posts WHERE id = ?", topic.solution_id));
     db.run("UPDATE topics SET solution_id = ? WHERE id = ?", clear ? null : post.id, topic.id);
-    if (!clear) { notify(post.user_id, byId, "solution", post.id); emit("topic.solved", { topicId: topic.id, postId: post.id }); }
+    if (clear) return;
+    notify(post.user_id, byId, "solution", post.id);
+    // Another solution later is no news for them
+    for (const { user_id: id } of db.all("SELECT user_id FROM follows f WHERE topic_id = ?1 AND user_id <> ?2 AND NOT EXISTS (SELECT 1 FROM notifications n JOIN posts p ON p.id = n.post_id WHERE n.user_id = f.user_id AND n.type = 'solved' AND p.topic_id = ?1)", topic.id, post.user_id))
+      if (canSee(id, topic.id)) notify(id, byId, "solved", post.id);
+    emit("topic.solved", { topicId: topic.id, postId: post.id });
   });
 }
 
@@ -598,9 +623,13 @@ export function addMessage(conversationId: number, userId: number, body: string)
   return db.tx(() => {
     body = filterText(body);
     const r = render(body);
-    return arrive(conversationId, userId, db.run("INSERT INTO messages (conversation_id, user_id, html, body, words, created_at) VALUES (?, ?, ?, ?, ?, ?)", conversationId, userId, r.html, body, S.lineFor(textOf(r.html)), Date.now()).id, r.files);
+    const id = arrive(conversationId, userId, db.run("INSERT INTO messages (conversation_id, user_id, html, body, words, created_at) VALUES (?, ?, ?, ?, ?, ?)", conversationId, userId, r.html, body, S.lineFor(textOf(r.html)), Date.now()).id, r.files);
+    for (const f of afterMessage) f(conversationId, userId, body, r.html);
+    return id;
   });
 }
+/** Gets every message members write, for the bot. Nothing else may use it: messages are private. */
+export const afterMessage: ((conversationId: number, userId: number, body: string, html: string) => void)[] = [];
 /** Whatever is new in a conversation: tells the others and counts as read for its author. */
 export function arrive(conversationId: number, userId: number, id: number, keys: string[] = []): number {
   for (const m of db.all("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?", conversationId, userId)) tellUser(m.user_id, place(m.user_id, "message")?.push);
@@ -736,8 +765,10 @@ export function trending(a: Access, where: string, days: number, limit: number):
   const list = new Map(topicList(a, `t.id IN ${idList(top.map((t) => t.id))}`, "t.id", limit).map((t) => [t.id, t]));
   return top.map((t) => ({ ...list.get(t.id)!, people: Number(t.people) }));
 }
+/** Nobody has replied, apart from the bot. */
+export const ALONE = "(t.reply_count = 0 OR t.reply_count = t.bot_replies)";
 /** First topics of new members that nobody has answered. */
-export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.moderated)} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0
+export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.moderated)} AND ${FORUMS_ONLY} AND ${ALONE} AND t.locked = 0
   AND t.created_at BETWEEN ${Date.now() - 14 * 86400_000} AND ${Date.now() - 12 * 3600_000}
   AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.user_id = t.user_id AND p.id < t.first_post_id)
   AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = u.group_id AND g.is_staff = 1)`, "t.id", 20);

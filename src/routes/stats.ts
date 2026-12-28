@@ -69,7 +69,7 @@ get("/admin", (c: Ctx) => {
   c.needAdmin();
   const s = settings(), st = stats("30"), week = Date.now() - 7 * DAY, one = (sql: string, ...args: (string | number)[]): number => db.value(sql, ...args);
   const cards: [string, number, string, string, number[]][] = [
-    [tr("Members"), one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "people", st.members],
+    [tr("Members"), one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND is_bot = 0"), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "people", st.members],
     [tr("Topics"), one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "forums", st.topics],
     [tr("Posts"), one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL"), tr`${fmt(one("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL AND created_at > ?", week))} new in 7 days`, "replies", st.posts],
     [tr("Online now"), one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - 10 * MIN), tr`${fmt(one("SELECT COUNT(*) FROM users WHERE last_seen_at > ?", Date.now() - DAY))} members in 24 hours`, "news", st.active]];

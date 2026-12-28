@@ -10,14 +10,18 @@ export interface NoticeKind {
   mail?: string;
   /** False = always shown on the site. */
   here?: false;
+  /** Only on or off. Emails and devices then follow another kind. */
+  whole?: true;
 }
 export const KINDS: NoticeKind[] = [
   { key: "mention", label: "Someone mentions me", mail: "mentions" },
   { key: "reply", label: "New replies in topics I follow", mail: "replies" },
   { key: "solution", label: "My reply is marked as the solution", mail: "solutions" },
-  { key: "reaction", label: "Reactions to my posts", mail: "reactions" },
+  { key: "solved", label: "A topic I follow is solved", mail: "solved" },
+  { key: "reaction", label: "Reactions to my posts and messages", mail: "reactions" },
   { key: "topic", label: "New topics in forums and labels and from members I follow", mail: "topics" },
   { key: "message", label: "New private messages", mail: "messages", here: false },
+  { key: "bot", label: "Messages from the forum's bot", whole: true },
   { key: "reminder", label: "Reminders for bookmarks and for events I take part in", mail: "reminders" },
   { key: "badge", label: "Badges I receive", mail: "badges" },
   { key: "group", label: "Everything else, such as news about my groups and invitations", mail: "groups" },
@@ -46,7 +50,7 @@ export function pushed(u: Row, column: string): string {
 }
 
 /** Can this be chosen? Some things are always shown, or never emailed. */
-export const canChoose = (k: NoticeKind, way: Way) => way === "mail" ? !!k.mail : way === "push" || k.here !== false;
+export const canChoose = (k: NoticeKind, way: Way) => k.whole ? way === "here" : way === "mail" ? !!k.mail : way === "push" || k.here !== false;
 /** What is off for new members, as here:… mail:… push:… */
 export const offAtStart = () => new Set(settings().noticesOff.split(" ").filter(Boolean));
 /** Gives a new member what the administrators chose. Everybody can change it afterwards. */

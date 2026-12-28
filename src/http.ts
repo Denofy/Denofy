@@ -61,6 +61,8 @@ export class Ctx {
   readonly badKey: boolean = false;
   /** Only the content of an administration page is wanted, without anything around it: for the search in there. */
   bare = false;
+  /** Lets one page load more than others. */
+  policy?: (csp: string) => string;
   /** Set by pages whose editor belongs to a forum where this member can't attach files. */
   noFiles = false;
   private outCookies: string[] = [];
@@ -332,7 +334,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
   }
   if (c && !c.api && req.method === "GET" && out.status === 200 && !c.path.startsWith("/admin") && String(out.headers["Content-Type"]).startsWith("text/html")) countView(!!c.user, String(req.headers["user-agent"] ?? ""));
-  const page = String(out.headers["Content-Type"]).startsWith("text/html") ? { "Content-Security-Policy": SECURITY["Content-Security-Policy"].replace("'self' https: data: blob:", imageSources()) } : {};
+  const page = String(out.headers["Content-Type"]).startsWith("text/html") ? { "Content-Security-Policy": (c?.policy ?? String)(SECURITY["Content-Security-Policy"].replace("'self' https: data: blob:", imageSources())) } : {};
   const headers: Record<string, string | string[]> = { ...SECURITY, ...page, ...(HTTPS ? { "Strict-Transport-Security": "max-age=15552000" } : {}), ...out.headers };
   if (c?.api && !c.mcp) headers["Access-Control-Allow-Origin"] = "*";
   if (c?.api && !c.mcp && out.status === 401) headers["WWW-Authenticate"] = "Bearer";

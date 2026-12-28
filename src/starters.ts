@@ -3,6 +3,7 @@
  * says what this forum really does: a line with {{x}} in front, or the part in {{x|…}}, is only there if x is the case.
  */
 import { db } from "./db.ts";
+import { checkNow } from "./signup-check.ts";
 import { settings } from "./settings.ts";
 
 const TEXTS: Record<string, Record<string, string>> = {
@@ -90,6 +91,8 @@ We only use cookies the forum needs: \`sid\` keeps you logged in, \`dev\` recogn
 
 [[Hosting provider and email provider, with address. Is there a data processing agreement?]]
 
+{{captcha}}On the page for signing up, your browser loads reCAPTCHA by Google, which tells people from programs. For that, Google gets your IP address and information about your browser and what you do on that page. If you don't want that, turn off JavaScript for this page and answer the question instead.
+{{captcha}}
 {{spam}}When you sign up, we ask the database of stopforumspam.com whether your connection is known for spam. For that, your IP address and a hash of your email address are sent there.
 {{spam}}
 {{hooks}}We send new public posts and the names of new members to other services: [[which ones, for example Discord, and what for]]
@@ -206,6 +209,8 @@ Wir verwenden nur Cookies, die das Forum braucht: \`sid\` hält dich angemeldet,
 
 [[Hosting-Anbieter und E-Mail-Anbieter mit Anschrift. Gibt es einen Vertrag zur Auftragsverarbeitung?]]
 
+{{captcha}}Auf der Seite für die Registrierung lädt dein Browser reCAPTCHA von Google, das Menschen von Programmen unterscheidet. Dafür bekommt Google deine IP-Adresse und Angaben über deinen Browser und dein Verhalten auf dieser Seite. Wenn du das nicht möchtest, schalte JavaScript für diese Seite aus und beantworte stattdessen die Frage.
+{{captcha}}
 {{spam}}Bei der Registrierung fragen wir die Datenbank von stopforumspam.com, ob deine Verbindung für Spam bekannt ist. Dafür werden deine IP-Adresse und ein Hash deiner E-Mail-Adresse dorthin geschickt.
 {{spam}}
 {{hooks}}Wir schicken neue öffentliche Beiträge und die Namen neuer Mitglieder an andere Dienste: [[welche, zum Beispiel Discord, und wofür]]
@@ -244,7 +249,7 @@ function facts(): Record<string, string> {
   const s = settings(), services = db.all("SELECT name FROM login_services WHERE active = 1 ORDER BY name").map((x) => x.name).join(", "), yes = (x: unknown) => x ? "1" : "";
   const days = (n: string) => Number(n) > 0 ? n : "";
   return {
-    minAge: days(s.minAge), age: days(s.minAge), noage: yes(!days(s.minAge)), calendar: yes(s.calendar !== "0"), spam: yes(s.spamDb !== "0"), login: services, services,
+    minAge: days(s.minAge), age: days(s.minAge), noage: yes(!days(s.minAge)), calendar: yes(s.calendar !== "0"), spam: yes(s.spamDb !== "0"), captcha: yes(checkNow() === "recaptcha"), login: services, services,
     ip: yes(db.get("SELECT 1 FROM rules WHERE kind = 'ip' LIMIT 1")), hooks: yes(db.get("SELECT 1 FROM webhooks WHERE active = 1 LIMIT 1")),
     proxy: yes(s.outsidePictures === "1"), direct: yes(s.outsidePictures !== "1"),
     unused: days(s.unusedDays), unusedDays: s.unusedDays, unconfirmed: days(s.unconfirmedDays), unconfirmedDays: s.unconfirmedDays, log: days(s.logDays), logDays: s.logDays,

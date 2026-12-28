@@ -363,7 +363,7 @@ test("Reading comfort", async () => {
 test("Pages hear about changes at once", async () => {
   const t = start("Anna", "Live topic"), port = (server.address() as AddressInfo).port;
   const hidden = db.value("SELECT id FROM topics WHERE title = 'Hidden thing'");
-  assert.match((await guest.get(`/api/live?topic=${t}`)).location, /login/);
+  assert.match((await guest.get("/api/live")).location, /login/); assert.equal((await guest.get(`/api/live?topic=${hidden}`)).status, 404);
   assert.equal((await b.Ben.get(`/api/live?topic=${hidden}`)).status, 404);
   let text = "";
   const req = request({ port, path: `/api/live?topic=${t}`, headers: { cookie: [...b.Ben.jar].map(([k, v]) => `${k}=${v}`).join("; ") } });

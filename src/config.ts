@@ -30,6 +30,9 @@ export const config = {
   trustProxy: env.TRUST_PROXY === "1",
   /** Where daily backups go. "off" turns them off. */
   backupDir: env.BACKUP_DIR ?? "",
+  /** Another place for encrypted copies of the backups and the uploaded files, see elsewhere.ts, and the password for them. */
+  backupCopy: env.BACKUP_COPY ?? "",
+  backupCopyKey: env.BACKUP_COPY_KEY ?? "",
   /** Uploaded files. */
   filesDir: env.FILES_DIR ?? "",
   /** Webhooks and login services may be on the operator's own network, e.g. a local Keycloak. */
@@ -43,6 +46,8 @@ export const config = {
   ownDir: env.FORUM_OWN ?? fileURLToPath(new URL("../own", import.meta.url)),
   /** Set by install.sh: where the forum asks for an update and reads how it went, see server/update.ts. */
   updateDir: env.UPDATE_DIR ?? "",
+  /** Where plugins and themes are shared, see catalogue.ts. "off" = nowhere. */
+  catalogueUrl: (env.CATALOGUE_URL || "https://forum.denofy.com/plugins").replace(/\/+$/, ""),
   /** For those who make releases of their own, see https://docs.denofy.com/reference/releasing. */
   releasesUrl: (env.RELEASES_URL || RELEASES_URL).replace(/\/+$/, ""),
   releaseKeys: env.RELEASE_KEY ? [env.RELEASE_KEY] : RELEASE_KEYS,
@@ -55,6 +60,8 @@ export const config = {
 };
 if (config.backupDir === "off") config.backupDir = "";
 else config.backupDir ||= join(config.dataDir, "backups");
+if (config.catalogueUrl === "off") config.catalogueUrl = "";
+else if (!/^https?:$/.test(URL.canParse(config.catalogueUrl) ? new URL(config.catalogueUrl).protocol : "")) throw new Error("CATALOGUE_URL has to be an address that starts with https://.");
 config.oldDb ||= join(config.dataDir, "forum.db");
 config.filesDir ||= join(config.dataDir, "files");
 config.siteUrl = config.baseUrl.replace(/\/+$/, "") || `http://localhost:${config.port}`;

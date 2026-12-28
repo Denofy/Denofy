@@ -39,6 +39,7 @@ export const MENU: MenuGroup[] = [
   ] },
   { area: "looks", label: "Looks and pages", icon: "palette", pages: [
     { href: "/admin/home", label: "Layout" },
+    { href: "/admin/menu", label: "Main menu" },
     { href: "/admin/widgets", label: "Widgets" },
     { href: "/admin/themes", label: "Themes" },
     { href: "/admin/style", label: "Style" },
@@ -55,17 +56,20 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/labels", label: "Labels" },
     { href: "/admin/reactions", label: "Reactions" },
     { href: "/admin/feeds", label: "Feeds", area: FULL },
+    { href: "/admin/articles", label: "Comments elsewhere", area: FULL },
   ] },
   { area: "members", label: "Members", icon: "people", pages: [
     { href: "/admin/members", label: "Members" },
     { href: "/admin/groups", label: "Groups", find: ["/admin/groups/2/limits"] },
     { href: "/admin/fields", label: "Profile fields" },
+    { href: "/admin/bot", label: "Bot" },
     { href: "/admin/notices", label: "Notifications" },
     { href: "/admin/mailings", label: "Messages", area: FULL },
     { href: "/admin/badges", label: "Badges", also: ["/admin/ranks", "/admin/levels"] },
   ] },
   { area: "moderation", label: "Moderation", icon: "shield", pages: [
     { href: "/admin/warnings", label: "Warnings" },
+    { href: "/admin/replies", label: "Prepared replies" },
     { href: "/admin/rules", label: "Rules" },
     { href: "/admin/announcements", label: "Announcements" },
     { href: "/admin/calendar", label: "Calendar" },

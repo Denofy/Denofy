@@ -6,7 +6,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 ## Next version
 
-Repairs 56 mistakes that we found while going through all code.
+Less work for the team, more safety for the operator, an easier move from other forum software, and two more languages. Also repairs 56 mistakes that we found while going through all code.
 
 **Please check**
 
@@ -17,6 +17,19 @@ Repairs 56 mistakes that we found while going through all code.
 
 **New**
 
+- **For the team:** prepared replies, notes on topics that only the team sees, and topics that lock themselves
+- **A bot,** off at first: it welcomes new members, offers a short tour, reminds, congratulates and answers in topics that stay unanswered. It follows your rules and sends nothing to other companies. See **Admin → Members → Bot**
+- **The main menu** can be put together under **Admin → Looks and pages → Main menu**: order, names, symbols, submenus, and who sees an entry
+- **Against programs that sign up:** a small calculation by the browser, or reCAPTCHA with your own keys. Both are off at first and need a question for everyone without JavaScript
+- **Emails that come back later:** your mail provider can report addresses that don't exist and complaints. The address for it is under **Admin → General → Email**
+- **Backups** can also go to another place, encrypted and with the uploaded files. See [Backups and updates](docs/BACKUPS.md#a-copy-in-another-place)
+- **For members:** everybody who follows a topic hears when it is solved. See who reacted. Mention a group, if it allows that. React to private messages, and show who has read them, if you want. A private address keeps the calendar on your phone up to date. New replies also appear for guests. Browsers can search the forum from the address bar
+- **Moving here:** from WoltLab Suite, Burning Board, Simple Machines and vBulletin, too, and with private messages, polls, profile pictures and signatures. See [Import](https://docs.denofy.com/reference/import)
+- **Extensions and themes:** you hear about new versions in the catalogue, install themes from there with one click, and the forum helps to find the extension that breaks something. It asks forum.denofy.com for the list only if you turn that on, see [Running Denofy on a server](docs/INSTALL.md#the-catalogue)
+- **French and Spanish.** Nobody who speaks them from home has read through them yet. Please report what sounds wrong
+- **Languages from right to left** can be added
+- **Comments below the articles of another website,** see **Admin → Forums → Comments elsewhere**
+- **Groups follow the login service,** if you say which group there is which group here
 - **Calendar:** changing, cancelling and ending events that repeat keeps answers and reminders right
 - **Texts:** links keep brackets that belong to them, and spoilers stay hidden in the search and in previews
 - **Pictures and files** in legal pages, announcements, widgets, profiles and events are shown to everybody who may see the text, and are no longer cleaned up
@@ -24,7 +37,7 @@ Repairs 56 mistakes that we found while going through all code.
 - **Emails and push messages** are in the language of the member from the subject on
 - **Reading:** after merging and moving topics, posts you haven't read are shown as new. All conversations can be reached, page by page
 - **Moderation:** no case is left out of the queue any more, and removing a spammer also takes replies in hidden topics
-- **Administration:** forums can only be two levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
+- **Administration:** forums can be five levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
 - **Addresses with odd numbers** no longer lead to an error page
 
 **Security**

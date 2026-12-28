@@ -1,7 +1,7 @@
 /** Admin, Style: colours, fonts, logo and own CSS. Also what makes the forum installable as an app. */
 import { language, tr, trPairs } from "../i18n.ts";
 import { get, notFound, post, type Ctx, type Form } from "../http.ts";
-import { html, raw } from "../html.ts";
+import { html, raw, spoken } from "../html.ts";
 import { db } from "../db.ts";
 import { logAction } from "../forum.ts";
 import { saveSettings, settings } from "../settings.ts";
@@ -97,6 +97,7 @@ post("/admin/style/:name/remove", (c) => {
 /* ---------- First page and menu ---------- */
 
 const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) => {
+  const s = settings();
   const lines = (label: string, name: string, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="4" maxlength="2000" spellcheck="false" aria-describedby="h-${name}">${"\n"}${v[name]}</textarea><small id="h-${name}">${hint}</small></div>`;
   return adminPage(c, tr("Layout"), html`${problem(error)}
     ${upload("banner", tr("Picture on the first page"), tr`A wide picture behind the heading, best at 1600 by 500 pixels. It is darkened behind the text so that it stays readable. JPEG, PNG or WebP up to ${SIZE(ASSETS.banner.max)}.`, true)}
@@ -106,8 +107,9 @@ const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) =>
       ${select(tr("Show the latest news from this forum"), "newsForum", forumOptions(c, tr("None"), v.newsForum), v.newsForum)}
       <p class="hint">The newest topic with its first picture, and a link to all of them. Only for those who can see the forum.</p><p class="hint">What stands beside the forums is under <a href="/admin/widgets">Widgets</a>.</p></section>
     <section class="panel form"><h2>Menu</h2>
-      ${lines(tr("More entries for the menu"), "menuLinks", tr("One per line: name, address and, if you like, a symbol, with vertical lines between them. Example: Play | https://play.example.org | game"))}
-      <details><summary>Names of the symbols</summary><p class="hint names">${Object.keys(SYMBOLS).map((k) => html`<span>${symbol(k)}<code>${k}</code></span> `)}</p></details></section>
+      <p class="hint">${tr("Order, names, symbols, submenus and who sees what are under")} <a href="/admin/menu">${tr("Main menu")}</a>.</p>
+      ${s.mainMenu ? "" : lines(tr("More entries for the menu"), "menuLinks", tr("One per line: name, address and, if you like, a symbol, with vertical lines between them. Example: Play | https://play.example.org | game"))}
+      ${!s.mainMenu && html`<details><summary>Names of the symbols</summary><p class="hint names">${Object.keys(SYMBOLS).map((k) => html`<span>${symbol(k)}<code>${k}</code></span> `)}</p></details>`}</section>
     <section class="panel form"><h2>Footer</h2>
       ${field({ label: tr("A few words about the forum"), name: "footerText", value: v.footerText, hint: tr("Without them, the heading of the first page appears."), attrs: 'maxlength="300"' })}
       ${lines(tr("More links in the footer"), "footerLinks", tr("One per line: name and address with a vertical line between them. Example: Wiki | https://wiki.example.org"))}
@@ -118,7 +120,7 @@ get("/admin/home", (c) => { c.needAdmin(); return c.html(homePage(c)); });
 post("/admin/home", async (c) => {
   c.needAdmin();
   const f = await c.form(), text = (n: string) => f.text(n).slice(0, 2000).trim();
-  const v = { tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0), menuLinks: text("menuLinks"), footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks") };
+  const v = { tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0), menuLinks: settings().mainMenu ? settings().menuLinks : text("menuLinks"), footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks") };
   const bad = (lines: string, good: (l: string) => unknown[]) => lines.split("\n").find((l) => l.trim() && !good(l).length);
   const wrong = bad(v.menuLinks, ownLinks) ?? bad(v.footerLinks, ownLinks) ?? bad(v.socialLinks, socialLinks);
   if (wrong) return c.html(homePage(c, tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.`, v), 422);
@@ -139,5 +141,5 @@ get("/manifest.webmanifest", () => {
   }) };
 });
 /** Kept on the device by the service worker, so it must not contain anything personal. */
-get("/offline", (c) => c.html(html`<html lang="${language()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${tr("No connection")}</title><meta name="robots" content="noindex">
+get("/offline", (c) => c.html(html`<html ${spoken()}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${tr("No connection")}</title><meta name="robots" content="noindex">
   <link rel="stylesheet" href="/static/style.css"></head><body><main class="wrap narrow"><h1>No connection</h1><p>The forum can't be reached right now. Texts you were writing are kept as drafts on this device.</p><p><a class="btn" href="">Try again</a></p></main></body></html>`));

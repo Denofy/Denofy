@@ -1,11 +1,11 @@
 /** Stands before every page: maintenance mode, unwanted programs, and limits for visitors who aren't logged in. */
-import { language, tr } from "./i18n.ts";
+import { tr } from "./i18n.ts";
 import { performance } from "node:perf_hooks";
 import type { Ctx, Res } from "./http.ts";
 import { AI_AGENTS } from "./agents.ts";
 import { config } from "./config.ts";
 import { db } from "./db.ts";
-import { html } from "./html.ts";
+import { html, spoken } from "./html.ts";
 import { isBlocked } from "./rules.ts";
 import { settings } from "./settings.ts";
 import { MIN, network } from "./util.ts";
@@ -20,7 +20,7 @@ export const state = {
 function notice(status: number, title: string, text: string, retry: number): Res {
   return {
     status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...(retry ? { "Retry-After": String(retry) } : {}) },
-    body: "<!doctype html>" + html`<html lang="${language()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+    body: "<!doctype html>" + html`<html ${spoken()}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
       <link rel="stylesheet" href="/static/style.css"></head><body><main class="wrap narrow"><h1>${title}</h1><p class="pre">${text}</p></main></body></html>`.s,
   };
 }

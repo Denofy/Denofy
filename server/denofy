@@ -14,6 +14,7 @@ Usage: denofy <command>
 
   update               Install the newest version
   restore [file]       Stop the forum, restore a backup, start it again. Without a file: list them
+  fetch-copy [latest]  Fetch a backup from the other place, see BACKUP_COPY. Without a word: list them
   log                  What the forum says, the newest last
   start, stop, restart
 
@@ -42,6 +43,9 @@ case $1 in
     run src/restore.ts "$@" || code=$?
     systemctl start "$service"
     exit "$code" ;;
+  fetch-copy)
+    shift
+    run src/fetch-copy.ts "$@" ;;
   log)
     exec journalctl -u "$service" -n 200 -f ;;
   start | stop | restart)

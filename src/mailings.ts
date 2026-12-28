@@ -13,7 +13,7 @@ export const NOBODY_LEFT_OUT: Filter = { groups: [], seenIn: 0, notSeen: 0, join
 export const filterOf = (m: Row): Filter => { try { return { ...NOBODY_LEFT_OUT, ...JSON.parse(m.filter) }; } catch { return NOBODY_LEFT_OUT; } };
 
 /** Who can be reached at all, no matter what was chosen. */
-const HERE = "u.deleted_at IS NULL AND u.held = 0 AND (u.banned_at IS NULL OR (u.banned_until IS NOT NULL AND u.banned_until <= ?1)) AND u.id <> ?2";
+const HERE = "u.deleted_at IS NULL AND u.is_bot = 0 AND u.held = 0 AND (u.banned_at IS NULL OR (u.banned_until IS NOT NULL AND u.banned_until <= ?1)) AND u.id <> ?2";
 function fits(f: Filter): string {
   const now = Date.now(), n = (x: number) => String(Math.trunc(Number(x)) || 0), ago = (days: number) => n(now - days * DAY), groups = f.groups.map(n).join(",");
   return [HERE, ...(groups ? [`(u.group_id IN (${groups}) OR EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id IN (${groups})))`] : []),

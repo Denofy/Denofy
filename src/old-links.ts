@@ -16,6 +16,21 @@ export function newPlace(path: string, query: URLSearchParams): string {
   if (/\/viewtopic\.php$/.test(path)) return to("phpbb", "post", q("p")) || to("phpbb", "topic", q("t"));
   if (/\/viewforum\.php$/.test(path)) return to("phpbb", "forum", q("f"));
   if (/\/memberlist\.php$/.test(path)) return to("phpbb", "member", q("u"));
+  // vBulletin: showthread.php?t=12, showthread.php?12-title, threads/12-title
+  const first = /^(\d+)(?:-|$)/.exec([...query.keys()][0] ?? "")?.[1];
+  if (/\/show(?:thread|post)\.php$/.test(path)) { const id = to("vbulletin", "post", q("p") ?? q("postid")) || to("vbulletin", "topic", q("t") ?? q("threadid") ?? first); if (id) return id; }
+  if (/\/forumdisplay\.php$/.test(path)) { const id = to("vbulletin", "forum", q("f") ?? q("forumid") ?? first); if (id) return id; }
+  if (/\/member\.php$/.test(path)) { const id = to("vbulletin", "member", q("u") ?? q("userid") ?? first); if (id) return id; }
+  if ((m = /\/(threads|forums|members)\/(\d+)-[^/]*(?:\/.*)?$/.exec(path))) { const id = to("vbulletin", { threads: "topic", forums: "forum", members: "member" }[m[1]]!, m[2]); if (id) return id; }
+  // SMF: index.php?topic=12.msg34#msg34, index.php?board=3.0, index.php?action=profile;u=5
+  if (/\/(?:index\.php)?$/.test(path)) {
+    const all = [...query].map(([k, v]) => `${k}=${v}`).join(";");
+    if ((m = /(?:^|;)topic=(\d+)(?:\.(?:msg(\d+))?)?/.exec(all))) return to("smf", "post", m[2]) || to("smf", "topic", m[1]);
+    if ((m = /(?:^|;)board=(\d+)/.exec(all))) return to("smf", "forum", m[1]);
+    if (/(?:^|;)action=profile(?:;|$)/.test(all) && (m = /(?:^|;)u=(\d+)/.exec(all))) return to("smf", "member", m[1]);
+  }
+  // WoltLab: thread/12-title/?postID=34, also as index.php?thread/12-title/&postID=34
+  if ((m = /\/(thread|board|user)\/(\d+)(?:-[^/]*)?\/?$/.exec(/\/(?:index\.php)?$/.test(path) && /^(thread|board|user)\/\d+/.test([...query.keys()][0] ?? "") ? `/${[...query.keys()][0]}` : path))) return to("woltlab", "post", q("postID")) || to("woltlab", { thread: "topic", board: "forum", user: "member" }[m[1]]!, m[2]);
   if (/\/showthread\.php$/.test(path)) return to("mybb", "post", q("pid")) || to("mybb", "topic", q("tid"));
   if (/\/forumdisplay\.php$/.test(path)) return to("mybb", "forum", q("fid"));
   if (/\/member\.php$/.test(path)) return to("mybb", "member", q("uid"));

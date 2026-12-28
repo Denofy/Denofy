@@ -98,7 +98,9 @@ export function show(n: Node | string, x: Context): string {
     case "plain": case "noparse": return escape(plainText(n));
     case "quote": {
       const text = inner().replace(/^\s+|\s+$/g, "");
-      const name = n.value.split(/, ?(?:post|member): /)[0].trim(), id = attr(n, "post_id") || attr(n, "post") || attr(n, "pid"), to = id ? x.post(id) : undefined;
+      // vBulletin: [quote=Name;12], SMF: [quote author=Name link=topic=3.msg12#msg12 date=1]
+      const name = (/^\s*author=(.{1,100}?)(?:\s+(?:link|date)=|$)/i.exec(n.attrs)?.[1] ?? n.value.replace(/;n?\d+$/, "").split(/, ?(?:post|member): /)[0]).trim();
+      const id = attr(n, "post_id") || attr(n, "post") || attr(n, "pid") || (/;(\d+)$/.exec(n.value) ?? /\smsg=(\d+)|[.=]msg=?(\d+)/.exec(n.attrs))?.slice(1).find(Boolean), to = id ? x.post(id) : undefined;
       const head = name ? `**${escape(name)}** ${to ? `[wrote](/post/${to})` : "wrote"}:\n\n` : "";
       return block((head + text).split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n"));
     }
@@ -120,7 +122,7 @@ export function show(n: Node | string, x: Context): string {
       const text = plainText(n).trim(), to = address(text) || (/^[\w-]{5,20}$/.test(text) ? VIDEO[n.tag === "youtube" ? "youtube" : n.value.toLowerCase()]?.(text) ?? "" : "");
       return to ? block(to) : escape(text);
     }
-    case "attach": return x.file(plainText(n).trim());
+    case "attach": { const id = /(?:^|\s)id=["']?(\d+)/i.exec(n.attrs)?.[1]; return x.file(id ?? plainText(n).trim()); }
     case "attachment": return x.file(n.value.trim() || plainText(n).trim(), plainText(n).trim());
     case "table": {
       const rows = n.children.filter((c): c is Node => typeof c !== "string" && c.tag === "tr").map((r) => r.children.filter((c): c is Node => typeof c !== "string" && (c.tag === "td" || c.tag === "th")).map((c) => c.children.map((y) => show(y, x)).join("").trim().replace(/\s*\n\s*/g, " ").replaceAll("|", "\\|")));

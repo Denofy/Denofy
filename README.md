@@ -24,7 +24,7 @@ Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no fram
 ## Why Denofy
 
 - **It is all there.** Forums, articles, blogs, a gallery, downloads, small databases and your own pages use the same members, permissions, search and moderation. What you don't need never appears.
-- **It is easy to run.** Your whole forum is one database and a folder with uploads. It runs with PostgreSQL, MySQL or MariaDB, and the installer can set one up. No cache server, and only the two packages that talk to the databases. Backups are made and checked every day.
+- **It is easy to run.** Your whole forum is one database and a folder with uploads. It runs with PostgreSQL, MySQL or MariaDB, and the installer can set one up. No cache server, and only the two packages that talk to the databases. Backups are made and checked every day, and encrypted copies can go to another place.
 - **It respects people.** No trackers, no cookies except for the login and notices, nothing loaded from other servers by the forum itself. Members can take their data with them, or have it deleted.
 - **It is fair.** Whoever is moderated sees why, and can object. Even while banned.
 - **It works for everyone.** On a phone, with a keyboard, with a screen reader, and without JavaScript.
@@ -73,7 +73,7 @@ sudo sh Denofy/install.sh
 
 The installer asks a few questions and shows what it will do before it does it. For Docker, add `--docker`. [Installation in detail](https://docs.denofy.com/reference/install) explains both, and how to do it by hand. Everything you can set is in [Server settings](https://docs.denofy.com/reference/settings), including [email](https://docs.denofy.com/reference/settings#email).
 
-**Moving from another forum?** Denofy brings members, topics, posts and files along, with passwords and old links. See [Moving from another forum](https://docs.denofy.com/reference/import) for what can be imported.
+**Moving from another forum?** Denofy brings members, topics, posts, private messages and files along, with most passwords and old links: from phpBB, MyBB, Flarum, XenForo, Discourse, WoltLab, Simple Machines and vBulletin. So far this was only tested with small, handmade data. See [Moving from another forum](https://docs.denofy.com/reference/import).
 
 ## What it can do
 
@@ -84,8 +84,8 @@ The installer asks a few questions and shows what it will do before it does it. 
 - Polls, solutions, votes for answers, several labels, scheduled topics, drafts on all devices, edit history
 - Similar topics below a topic and while typing a title, hints and questions per forum
 - Files by dragging, pasting or choosing. Only people who can read a post can open its files
-- New replies appear without reloading. Continue where you stopped on another device
-- Search across every forum a person may see, unanswered topics, highlights, filters
+- New replies appear without reloading, also for guests. Continue where you stopped on another device
+- Search across every forum a person may see, unanswered topics, highlights, filters. Also from the address bar of the browser
 </details>
 
 <details>
@@ -94,29 +94,31 @@ The installer asks a few questions and shows what it will do before it does it. 
 - **Articles** by the editors and **blogs** by members, with comments
 - **Gallery** with albums and captions, **downloads** with versions, ratings and a topic for questions
 - **Databases** with your own fields, as a table or cards
-- **Calendar** with repeated events, places, answers and reminders
+- **Calendar** with repeated events, places, answers and reminders, also in the calendar of your phone
 - **Own pages** from blocks, one of them as the first page of your site
+- **Comments elsewhere:** your blog or website shows comments from the forum [below its articles](https://docs.denofy.com/admin/extending#comments-below-your-articles)
 </details>
 
 <details>
 <summary><b>Members</b></summary>
 
-- Profiles with your own fields and a cover, badges and ranks, reactions, private messages
+- Profiles with your own fields and a cover, badges and ranks, reactions, private messages with reactions
 - Follow or mute forums, labels and members. Bookmarks with reminders, an optional weekly letter
 - For every kind of notification: here, by email, on the device, or not at all
-- Groups that people join openly, on request, or automatically by rules everyone can read
+- Groups that people join openly, on request, or automatically by rules everyone can read. Groups can be mentioned
 - Visitors can write a reply first and sign up afterwards
+- A [bot](https://docs.denofy.com/admin/members#the-bot) that welcomes new members and shows them around, if you want one
 - First steps for newcomers, invitations, and a hint to the team when a first topic stays unanswered
 </details>
 
 <details>
 <summary><b>Moderation</b></summary>
 
-- Pin, lock, move, split and merge, many at once. Slow mode, reports, approval, warnings with points, bans, log
+- Pin, lock, move, split and merge, many at once. Prepared replies, notes for the team, locking later, slow mode, reports, approval, warnings with points, bans, log
 - Cases the team shares and discusses where only it can read
 - A bin from which everything removed can come back, merging of posts, official answers
 - Trusted members can improve wiki posts, and their reports hide a post until a moderator decides
-- Against spam: questions at sign-up, rules for words, links, names and address ranges, a spammer removed in one step
+- Against spam: a question or a small calculation at sign-up, reCAPTCHA if you want it, rules for words, links, names and address ranges, a spammer removed in one step
 </details>
 
 <details>
@@ -125,7 +127,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 - Permissions per group, category, forum and member, with “Never”, single rights for moderators, an overview, and an explanation of why somebody may do something
 - Limited administrators, who look after the design but don't see the members, for example
 - Two themes in blue and green, each light and dark, a style editor for colours, fonts, logo and CSS, and [your own themes](https://docs.denofy.com/reference/themes) as a single file
-- Your own words for every text of the interface, your own reactions, announcements for certain groups, pages or times
+- Your own main menu with submenus, your own words for every text of the interface, your own reactions, announcements for certain groups, pages or times
 - Statistics without tracking: how fast questions get replies, whether new members stay
 - Rules with consent, privacy policy, imprint, reports of illegal content without an account
 - Updates with one click that go back by themselves if the new version doesn't start. Works as soon as releases are signed
@@ -134,10 +136,10 @@ The installer asks a few questions and shows what it will do before it does it. 
 <details>
 <summary><b>Security and other software</b></summary>
 
-- Two-factor login, passkeys, list of devices, email on new logins, accounts from other services (OpenID Connect)
+- Two-factor login, passkeys, list of devices, email on new logins, accounts from other services (OpenID Connect), with the groups people have there
 - REST API with personal keys, signed webhooks, Discord and Slack, Atom feeds. See [API and webhooks](https://docs.denofy.com/reference/connecting)
-- [Extensions](https://docs.denofy.com/reference/extensions) through a stable interface, switched on without a restart, with an official [catalogue for plugins and themes](https://docs.denofy.com/reference/manual#plugins-and-themes)
-- English and German, [more can be added](https://docs.denofy.com/reference/translating)
+- [Extensions](https://docs.denofy.com/reference/extensions) through a stable interface, switched on without a restart. If one breaks something, the forum helps to find it. An official one is a [catalogue for plugins and themes](https://docs.denofy.com/reference/manual#plugins-and-themes)
+- English, German, French and Spanish, [more can be added](https://docs.denofy.com/reference/translating), also those written from right to left
 - Checked against WCAG 2.2 AA by ourselves, see [Accessibility](https://docs.denofy.com/reference/accessibility)
 </details>
 
@@ -151,6 +153,7 @@ How fast it is, measured with one million posts, is in [Speed](https://docs.deno
 | `npm run dev` | Start and reload on changes |
 | `npm run seed` | Fill an empty database with samples |
 | `npm run backup` | Make a backup now, also while the forum is running |
+| `npm run fetch-copy -- latest` | Fetch the backup from [another place](https://docs.denofy.com/reference/backups#a-copy-in-another-place) |
 | `npm run restore -- <file>` | Restore a backup, see [Backups and updates](https://docs.denofy.com/reference/backups) |
 | `npm run reset-2fa -- <name>` | Turn off two-factor login for a locked-out account |
 | `npm run denofy` | Members, settings, import and more, see [Command line](https://docs.denofy.com/reference/command-line) |

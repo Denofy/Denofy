@@ -144,7 +144,7 @@ function pageForm(c: Ctx, slug: string, body?: string, error = "") {
   if (!info) throw notFound();
   const old = P.page(slug);
   const text = body ?? old?.body ?? starter(slug);
-  const members: number = P.isAgreed(slug) ? db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL") : 0;
+  const members: number = P.isAgreed(slug) ? db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND is_bot = 0") : 0;
   return adminPage(c, info.title, html`<h2>${tr(info.title)}</h2>${problem(error)}
     ${!old && !body && text && html`<p class="note">This is a starting text. ${text.includes("[[") && tr("Fill in the parts in [[double brackets]]. ")}Read all of it and change what doesn't fit. It is not legal advice.</p>`}
     <form method="post" class="panel form">${editor(text, "", info.title, "body", false)}

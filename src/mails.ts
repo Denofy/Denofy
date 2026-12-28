@@ -128,7 +128,7 @@ export const sendCaseWaiting = (x: Row) => {
 const DELAY = 2 * MIN;
 export const LINE: Record<string, (who: string, title: string) => string> = {
   topic: (who, title) => tr`${who} started the topic ${title}`, mention: (who, title) => tr`${who} mentioned you in ${title}`,
-  reply: (who, title) => tr`${who} replied in ${title}`, reaction: (who, title) => tr`${who} reacted to your post in ${title}`, solution: (who, title) => tr`${who} marked your reply as the solution in ${title}`,
+  reply: (who, title) => tr`${who} replied in ${title}`, reaction: (who, title) => tr`${who} reacted to your post in ${title}`, solution: (who, title) => tr`${who} marked your reply as the solution in ${title}`, solved: (who, title) => tr`${who} marked a solution in ${title}`,
 };
 
 /** One notification in words. A reply that brings a new version says so. */

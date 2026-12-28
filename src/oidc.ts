@@ -3,6 +3,8 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { isBanned } from "./auth.ts";
+import { alert, joinGroup } from "./community.ts";
+import { tr } from "./i18n.ts";
 import { send } from "./fetch.ts";
 import { API_RESOURCE, APP_SCOPES, MCP_RESOURCE, SCOPES as KEY_SCOPES } from "./keys.ts";
 import { goodRedirect, idFor, isAddress, mayConnect, programsOn } from "./programs.ts";
@@ -55,11 +57,13 @@ export async function begin(s: Row, next: string, userId = 0): Promise<{ to: str
   for (const [k, v] of trips) if (v.until < Date.now() || trips.size > 5000) trips.delete(k);
   trips.set(state, t);
   const to = new URL(info.authorization_endpoint);
-  for (const [k, v] of Object.entries({ response_type: "code", client_id: s.client_id, redirect_uri: callback(s.id), scope: "openid profile email", state, nonce: t.nonce, code_challenge: s256(t.verifier), code_challenge_method: "S256" })) to.searchParams.set(k, v);
+  for (const [k, v] of Object.entries({ response_type: "code", client_id: s.client_id, redirect_uri: callback(s.id), scope: `openid profile email${mapped(s.id).length && info.scopes_supported?.includes?.("groups") ? " groups" : ""}`, state, nonce: t.nonce, code_challenge: s256(t.verifier), code_challenge_method: "S256" })) to.searchParams.set(k, v);
   return { to: to.href, state };
 }
 export const abandon = (state: string) => trips.delete(state);
-export interface Visitor { service: number; subject: string; email: string; verified: boolean; name: string; next: string; userId: number }
+export interface Visitor { service: number; subject: string; email: string; verified: boolean; name: string; next: string; userId: number;
+  /** What the service calls the groups of this person. Not there if nobody wants to know, or it couldn't be asked. */
+  groups?: string[] }
 export async function finish(s: Row, state: string, code: string, now = Date.now()): Promise<Visitor> {
   const t = trips.get(state);
   trips.delete(state);
@@ -76,8 +80,40 @@ export async function finish(s: Row, state: string, code: string, now = Date.now
   if (claims.iss !== info.issuer || !audience.includes(s.client_id) || (audience.length > 1 && claims.azp !== s.client_id)) throw new Error("The token is meant for somebody else");
   if (!(claims.exp * 1000 > now - MIN) || claims.nonce !== t.nonce) throw new Error("The token has expired or belongs to another login");
   if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255) throw new Error("The service doesn't say who this is");
-  return { service: s.id, subject: claims.sub, email: typeof claims.email === "string" ? claims.email.slice(0, 200) : "", verified: claims.email_verified === true || claims.email_verified === "true",
+  let groups: string[] | undefined;
+  if (mapped(s.id).length) {
+    groups = groupsIn(claims, s.groups_claim);
+    // Some only say it when asked for more about the person
+    if (!groups && typeof info.userinfo_endpoint === "string") try {
+      const more = await send(info.userinfo_endpoint, { headers: { Authorization: `Bearer ${JSON.parse(r.body).access_token}` } }), x = more.status === 200 ? JSON.parse(more.body) : undefined;
+      if (x?.sub === claims.sub) groups = groupsIn(x, s.groups_claim) ?? [];
+    } catch { /* then everything stays as it is */ } else groups ??= [];
+  }
+  return { ...(groups ? { groups } : {}), service: s.id, subject: claims.sub, email: typeof claims.email === "string" ? claims.email.slice(0, 200) : "", verified: claims.email_verified === true || claims.email_verified === "true",
     name: String(claims.preferred_username ?? claims.name ?? claims.nickname ?? "").split("@")[0].replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^[_-]+/, "").slice(0, 24), next: t.next, userId: t.userId };
+}
+/** `path` is a name, or several with dots between them, such as realm_access.roles. Nothing if it isn't there. */
+export function groupsIn(claims: Row, path: string): string[] | undefined {
+  const name = path || "groups";
+  const x = Object.hasOwn(claims, name) ? claims[name] : name.split(".").reduce((at: any, k) => typeof at === "object" && at !== null && Object.hasOwn(at, k) ? at[k] : undefined, claims);
+  return x === undefined || x === null ? undefined : [x].flat().filter((g) => typeof g === "string").slice(0, 1000);
+}
+/** Which of their groups lead to which of ours. Never to one of the team: whoever runs the service would otherwise decide who runs the forum. */
+export const mapped = (serviceId: number) => db.all("SELECT m.theirs, m.group_id, g.name FROM service_groups m JOIN groups g ON g.id = m.group_id WHERE m.service_id = ? AND g.is_staff = 0 AND g.areas = '' AND g.builtin = 0 ORDER BY g.name, m.theirs", serviceId);
+/** After every login: into the groups the service names, and out of those it doesn't name any more. Who was put in by hand stays. */
+export function followGroups(userId: number, v: Visitor) {
+  if (!v.groups) return;
+  const all = mapped(v.service), mine = new Set(v.groups), should = new Set(all.filter((m) => mine.has(m.theirs)).map((m) => m.group_id));
+  for (const id of new Set(all.map((m) => m.group_id as number))) {
+    const old = db.get("SELECT auto FROM user_groups WHERE user_id = ? AND group_id = ?", userId, id);
+    if (should.has(id) && !old) { joinGroup(userId, id, 2); const name = all.find((m) => m.group_id === id)!.name; alert(userId, () => tr`You are now in the group “${name}”`, "/groups"); }
+    if (!should.has(id) && old?.auto === 2) db.run("DELETE FROM user_groups WHERE user_id = ? AND group_id = ?", userId, id);
+  }
+}
+/** When a service doesn't count any more, for one member or for all: what came from it goes. */
+export function forgetGroups(serviceId: number, userId?: number) {
+  const ids = [...new Set(mapped(serviceId).map((m) => m.group_id as number))], who = userId === undefined ? db.all("SELECT user_id FROM identities WHERE service_id = ?", serviceId).map((i) => i.user_id as number) : [userId];
+  for (const g of ids) for (const u of who) db.run("DELETE FROM user_groups WHERE user_id = ? AND group_id = ? AND auto = 2", u, g);
 }
 export const memberOf = (v: Visitor) => db.get("SELECT u.* FROM identities i JOIN users u ON u.id = i.user_id WHERE i.service_id = ? AND i.subject = ?", v.service, v.subject);
 /** Returns an error message or an empty string. */

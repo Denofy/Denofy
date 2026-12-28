@@ -46,5 +46,5 @@ test("The Minecraft theme is easy to read in all its colours, and translated", a
   assert.deepEqual(Object.keys(t.variants), ["red", "violet"]);
   assert.deepEqual(S.weakSpots(t), []);
   for (const v of ["", "red", "violet"]) for (const scheme of ["light", "dark"] as const) assert.ok(S.contrast("#ffffff", S.dressed(t, v)[scheme].bar!) >= 4.5, `header ${v} ${scheme}`);
-  assert.deepEqual(missingIn("minecraft", "de"), { missing: [], unused: [], broken: [] });
+  for (const code of ["de", "fr", "es"]) assert.deepEqual(missingIn("minecraft", code), { missing: [], unused: [], broken: [] }, code);
 });

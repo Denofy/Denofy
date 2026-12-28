@@ -143,77 +143,79 @@ Built-in areas beside the forum. Each can be switched off, uses the same groups,
 - **Comfort and control** (built, in the beta 0.10.0): what people miss when they come from other forum software
 - **Gallery and downloads** (built, in the beta 0.10.0): albums; files with versions, change notes, ratings and support topic
 - **Calendar and order** (built, in the beta 0.10.0): calendar with answers and reminders, a bin for what was removed, and the last things people miss when they come from other forum software
-- **1.5 Less work for the team, more safety for the operator** (proposed, see below)
-- **1.6 Moving in and growing** (proposed, see below)
+- **1.5 Less work for the team, more safety for the operator** (built, except for one point that waits, see below)
+- **1.6 Moving in and growing** (built, except for two points that wait, see below)
 - **1.7 Paid memberships:** groups for money through a payment provider, with invoices, a button to cancel and a button to withdraw from the contract. German law asks for both buttons. Needs legal advice first
 
 Denofy stays in beta until everything under 1.0 is done. What is built already comes with the beta 0.10.0, see [the changes](CHANGELOG.md).
 
 ### 1.5 in detail
 
-What the comparison of December 2026 showed to be missing, the most useful first.
+What the comparison of December 2026 showed to be missing. All of it comes with the next version.
 
 **For the team**
-- [ ] Prepared replies: texts the team needs again and again, inserted into any post with one click. Today there are only prepared texts for warnings
-- [ ] Notes on a topic that only the team sees. Today they exist for members and reports
-- [ ] Topics that lock themselves, on a date or after a time without replies
+- [x] Prepared replies: texts the team needs again and again, inserted into any post with one click
+- [x] Notes on a topic that only the team sees
+- [x] Topics that lock themselves, on a date or after a time without replies
 
 **A bot for the forum**
-- [ ] A bot with its own name and picture, set up in the administration and marked as a bot everywhere. Off at first. It follows fixed rules and sends nothing to other companies
-- [ ] It welcomes new members with a private message. The team writes the text, with placeholders such as the member's name, and can send it at once or after the first post. Today there is only a greeting on the first page
-- [ ] More messages to switch on one by one, each with its own text: a reminder for members who haven't written yet, congratulations on a new trust level, a reply in topics that stay unanswered
-- [ ] A short tour in a private message, for whoever wants it: the bot explains quoting, mentioning and formatting, and answers when a step worked
-- [ ] Members can turn off the bot's messages, like every other kind
+- [x] A bot with its own name and picture, set up in the administration and marked as a bot everywhere. Off at first. It follows fixed rules and sends nothing to other companies
+- [x] It welcomes new members with a private message. The team writes the text, with placeholders such as the member's name, and can send it at once or after the first post
+- [x] More messages to switch on one by one, each with its own text: a reminder for members who haven't written yet, congratulations on a new trust level, a reply in topics that stay unanswered
+- [x] A short tour in a private message, for whoever wants it: the bot explains quoting, mentioning and formatting, and answers when a step worked
+- [x] Members can turn off the bot's messages, like every other kind
 
 **Against spam and overload**
-- [ ] A small calculation for the browser at sign-up, without another company and without riddles. Off at first, with the question as the way for everyone without JavaScript. It slows programs down and doesn't stop all of them
-- [ ] Support for reCAPTCHA at sign-up, for operators who want it and enter their own keys. Off by default because data goes to Google, and loaded on no other page. The question stays as the way for everyone without JavaScript
-- [ ] Take in what a mail provider reports later: addresses that don't exist, and people who marked an email as spam. Today only what the mail server refuses right away counts
+- [x] A small calculation for the browser at sign-up, without another company and without riddles. Off at first, with the question as the way for everyone without JavaScript. It slows programs down and doesn't stop all of them
+- [x] Support for reCAPTCHA at sign-up, for operators who want it and enter their own keys. Off by default because data goes to Google, and loaded on no other page. The question stays as the way for everyone without JavaScript
+- [x] Take in what a mail provider reports later: addresses that don't exist, and people who marked an email as spam
 - [ ] Say in `robots.txt` what AI may do with the texts, in the common form that is being agreed on. Waits until that standard is finished
 
 **Data and duties**
-- [ ] Copy backups to another place, encrypted and together with the uploaded files. Today only the database is saved, on the same machine
+- [x] Copy backups to another place, encrypted and together with the uploaded files
 - [x] Accounts nobody uses: a reminder by email, then deletion after a time you choose. Off at first
 - [x] A minimum age that is confirmed at sign-up. The forum keeps the yes, not a date of birth
 - [x] A guide for operators about their duties: reports, reasons, risks, minors, stored data. No legal advice, but a list of what to clarify
 
 **The main menu**
-- [ ] Put the menu together in the administration: change the order, rename entries, choose symbols and hide what the forum doesn't need, also for built-in entries such as Members or Calendar. Works with a keyboard and without JavaScript. Today the order is fixed, and own entries are lines of text that come last
-- [ ] Entries with a submenu, one level deep, on phones too
-- [ ] Choose who sees an entry: everyone, guests, members or certain groups. This only hides the entry, the rights of the page behind it stay as they are
-- [ ] A preview before saving, and one click back to the standard menu
+- [x] Put the menu together in the administration: change the order, rename entries, choose symbols and hide what the forum doesn't need, also for built-in entries such as Members or Calendar. Works with a keyboard and without JavaScript
+- [x] Entries with a submenu, one level deep, on phones too
+- [x] Choose who sees an entry: everyone, guests, members or certain groups. This only hides the entry, the rights of the page behind it stay as they are
+- [x] A preview before saving, and one click back to the standard menu
 
 **For members**
 - [x] Search in your own private messages
 - [x] Change and delete your own private messages. Everybody sees that a message was changed, and what was reported stays as it was for the team
 - [x] Add people to a conversation later. They see only what is written from then on
-- [ ] Everyone who follows a topic hears when it is solved. Today only the author of the solution does
-- [ ] See who reacted, on phones too. Today at most twelve names appear, and only when pointing with a mouse
-- [ ] Your calendar on your phone stays up to date through a private address, instead of a file you download once
-- [ ] Mention a whole group, if its settings allow it
-- [ ] React to private messages
-- [ ] Show in a conversation who has read it, only for members who want that and show it themselves
-- [ ] New replies appear for guests, too, without reloading. Today only for members
-- [ ] Search the forum from the address bar of the browser (OpenSearch)
-- [ ] Emails with a simple design, always with the plain text beside it
+- [x] Everyone who follows a topic hears when it is solved
+- [x] See who reacted, on phones too
+- [x] Your calendar on your phone stays up to date through a private address, instead of a file you download once
+- [x] Mention a whole group, if its settings allow it
+- [x] React to private messages
+- [x] Show in a conversation who has read it, only for members who want that and show it themselves
+- [x] New replies appear for guests, too, without reloading
+- [x] Search the forum from the address bar of the browser (OpenSearch)
+- [x] Emails with a simple design, always with the plain text beside it
 
 ### 1.6 in detail
 
 **Moving in**
-- [ ] Import from more forum software, starting with what is common in German-speaking countries, and from the new versions of those we already read
-- [ ] Import private messages, polls, profile pictures and signatures, which stay behind today
-- [ ] More than one level of forums inside forums, so that a forum that moves keeps its structure
+- [x] Import from more forum software, starting with what is common in German-speaking countries, and from the new versions of those we already read
+- [x] Import private messages, polls, profile pictures and signatures
+- [x] More than one level of forums inside forums, so that a forum that moves keeps its structure
 
 **Extensions and themes**
-- [ ] Administrators hear when an extension or theme they use has a new version in the catalogue
-- [ ] Install themes from the catalogue with one click. Themes can't run code. Extensions can do everything the server can, so installing them needs a decision about signatures first
-- [ ] Find the extension that breaks something, by switching them off step by step
+- [x] Administrators hear when an extension or theme they use has a new version in the catalogue
+- [x] Install themes from the catalogue with one click. Themes can't run code
+- [ ] Install extensions with one click, too. They can do everything the server can, so this needs a decision about signatures first
+- [x] Find the extension that breaks something, by switching them off step by step
 
 **More people**
-- [ ] More languages, starting with French and Spanish. Today there are English and German
-- [ ] Languages written from right to left
-- [ ] Comments of the forum below the articles of another website
-- [ ] Groups follow the login service, for clubs and companies that manage their members elsewhere
+- [x] French and Spanish, beside English and German
+- [ ] Somebody who speaks French or Spanish from home reads through these two languages. So far, nobody has
+- [x] Languages written from right to left
+- [x] Comments of the forum below the articles of another website
+- [x] Groups follow the login service, for clubs and companies that manage their members elsewhere
 
 **Other programs**
 - [x] Programs act for a member after asking for permission on a page of the forum, instead of with a key that has to be copied

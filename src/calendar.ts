@@ -218,10 +218,10 @@ function fold(line: string): string {
 }
 const basic = (t: number) => new Date(t).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
 /** A calendar file (RFC 5545). Every date stands for itself and in UTC, which all programs understand. */
-export function ics(dates: Date1[], name: string): string {
+export function ics(dates: Date1[], name: string, /** An address that is asked again and again. */ again = false): string {
   const host = new URL(config.siteUrl).hostname;
   const lines = dates.flatMap((d) => { const e = d.event; return ["BEGIN:VEVENT", `UID:event-${e.id}-${d.day}@${host}`, `DTSTAMP:${basic(e.edited_at ?? e.created_at)}`,
     ...(e.all_day ? [`DTSTART;VALUE=DATE:${dayOf(d.from).replaceAll("-", "")}`, `DTEND;VALUE=DATE:${dayOf(d.to + DAY).replaceAll("-", "")}`] : [`DTSTART:${basic(moment(d.from))}`, ...(d.to > d.from ? [`DTEND:${basic(moment(d.to))}`] : [])]),
     `SUMMARY:${text(e.title)}`, ...(e.place ? [`LOCATION:${text(e.place)}`] : []), ...(e.html ? [`DESCRIPTION:${text(plain(e.html).slice(0, 2000))}`] : []), `URL:${config.siteUrl}${link(d)}`, ...(d.off ? ["STATUS:CANCELLED"] : []), "END:VEVENT"]; });
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Denofy//Calendar//EN", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${text(name)}`, ...lines, "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Denofy//Calendar//EN", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${text(name)}`, ...(again ? ["REFRESH-INTERVAL;VALUE=DURATION:P1D", "X-PUBLISHED-TTL:P1D"] : []), ...lines, "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
 }

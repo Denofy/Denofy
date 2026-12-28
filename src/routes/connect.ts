@@ -1,7 +1,7 @@
 /** Passkeys, logging in with other accounts, and logging in elsewhere with an account of this forum. */
-import { counted, language, tr } from "../i18n.ts";
+import { counted, tr } from "../i18n.ts";
 import { get, HttpError, notFound, post, safePath, type Ctx, type Res } from "../http.ts";
-import { html, raw } from "../html.ts";
+import { html, raw, spoken } from "../html.ts";
 import { checkAccount, confirmAdmin, createUser, isBanned, signups } from "../auth.ts";
 import { config } from "../config.ts";
 import { db, type Row } from "../db.ts";
@@ -29,7 +29,7 @@ import { reauth, reauthFields } from "./reauth.ts";
 
 /** Leads to another site. A redirect after a form would be stopped by the rule that forms only go to this site. */
 function leave(to: string, name: string): Res {
-  return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }, body: "<!doctype html>" + html`<html lang="${language()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }, body: "<!doctype html>" + html`<html ${spoken()}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>One moment</title><meta http-equiv="refresh" content="0;url=${to}"><link rel="stylesheet" href="/static/style.css"></head><body><main class="wrap narrow"><h1>One moment</h1><p><a class="btn" href="${to}">Continue to ${name}</a></p></main></body></html>`.s };
 }
 const banned = (u: Row) => tr`This account is banned${u.banned_until ? tr` until ${numericDate(u.banned_until)}` : ""}.${u.ban_reason ? tr` Reason: ${u.ban_reason}` : ""}`;
@@ -105,6 +105,7 @@ post("/account/services/:id/connect", async (c) => {
 post("/account/services/:id/disconnect", async (c) => {
   const u = c.need();
   if (!waysLeft(u, { service: c.id })) return c.redirect("/account/security", LAST_WAY);
+  O.forgetGroups(c.id, u.id);
   db.run("DELETE FROM identities WHERE user_id = ? AND service_id = ?", u.id, c.id);
   return c.redirect("/account/security", "Disconnected.");
 });
@@ -136,12 +137,14 @@ get("/login/with/:id/done", async (c) => {
   if (v.userId) {
     if (c.user?.id !== v.userId) return info(c, "Not connected", "You were logged out in the meantime.");
     const before = O.memberOf(v), error = O.connect(v.userId, v);
+    if (!error) O.followGroups(v.userId, v);
     if (!error && !before) sendNewLogin(c.user!, tr`your account at ${s.name}`);
     return c.redirect("/account/security", error || tr`You can now log in with ${s.name}.`);
   }
   const u = O.memberOf(v);
   if (u) {
     if (isBanned(u)) return info(c, "No access", banned(u), 403);
+    O.followGroups(u.id, v);
     if (u.totp_at) { c.setCookie("mfa", startChallenge(u.id), 600); return c.redirect(`/login/code?next=${encodeURIComponent(v.next)}`); }
     signIn(c, u.id);
     return c.redirect(v.next);
@@ -171,6 +174,7 @@ post("/login/with/finish", async (c) => {
   const { id, error } = await createUser(x.username, x.email, newToken());
   if (!id) return again(error!);
   const failed = O.connect(id, v); // a second tab may have been faster
+  if (!failed) O.followGroups(id, v);
   const known = v.verified && x.email.toLowerCase() === v.email.toLowerCase();
   db.run("UPDATE users SET no_password = 1, held = ?, email_verified_at = ? WHERE id = ?", suspect ? 1 : 0, known ? Date.now() : null, id);
   if (f.has("news") && offersNews()) setNews(id, true);
@@ -277,11 +281,15 @@ const programsPart = () => { const on = P.programsOn(), all = P.programs(); retu
   ${all.map((x) => html`<article class="panel form"><h3>${x.name} ${!x.api && html`<span class="tag bad">Blocked</span>`}</h3><p class="pre">${x.url}</p><p>Used by ${x.n} ${counted(x.n, "member", "members")}.</p>
     <form method="post" action="/admin/logins/clients/${x.id}/api"><input type="hidden" name="api" value="${x.api ? "0" : "1"}"><button class="btn ${x.api ? "danger" : "quiet"}">${x.api ? tr("Block") : tr("Unblock")}<span class="sr"> ${x.name}</span></button></form></article>`)}`; };
 
+/** Whoever manages members elsewhere does it only there. One line for each group: theirs = ours. */
+const groupsPart = (s: Row) => { const all = O.mapped(s.id); return html`<details${all.length > 0 && raw(" open")}><summary>Groups</summary><form method="post" action="/admin/logins/services/${s.id}/groups"><p>Members enter and leave these groups at every login, as the service says. Whoever you add by hand stays. Groups of the team can't be given this way.</p>
+    <div class="field"><label for="g-${s.id}">Groups that belong together</label><textarea id="g-${s.id}" name="groups" rows="4" maxlength="20000" aria-describedby="gh-${s.id}">${"\n"}${all.map((m) => `${m.theirs} = ${m.name}`).join("\n")}</textarea><small id="gh-${s.id}">One per line: the name there, an equals sign, the name here. For example: club-members = Members of the club</small></div>
+    ${field({ label: tr("Name of the claim"), name: "claim", id: `gc-${s.id}`, value: s.groups_claim, hint: tr("Where the service says it. Usually groups, with Keycloak also realm_access.roles."), attrs: 'maxlength="200" placeholder="groups"' })}<button class="btn quiet">Save</button></form></details>`; };
 const loginsPage = (c: Ctx, error = "", fresh?: { name: string; id: string; secret: string }) => adminPage(c, tr("Logins"), html`${problem(error)}
   ${fresh && html`<section class="note ok" role="status"><p>“${fresh.name}” can now use accounts of this forum. ${fresh.secret && html`<b>The secret is only shown now.</b>`}</p><pre class="key">Client ID: ${fresh.id}${fresh.secret && `\nClient secret: ${fresh.secret}`}\nIssuer: ${config.siteUrl}</pre></section>`}
   <h2>Log in here with other accounts</h2><p>Works with every service that speaks OpenID Connect, for example Google, Microsoft, GitLab, Keycloak or Authentik.</p>
   ${db.all("SELECT s.*, (SELECT COUNT(*) FROM identities i WHERE i.service_id = s.id) n FROM login_services s ORDER BY name").map((s) => html`<article class="panel form"><h3>${s.name} ${!s.active && html`<span class="tag">Off</span>`}</h3>
-    <p>${s.issuer}. Used by ${s.n} ${counted(s.n, "member", "members")}.</p><p>Address to enter at the service: <code>${O.callback(s.id)}</code></p>
+    <p>${s.issuer}. Used by ${s.n} ${counted(s.n, "member", "members")}.</p><p>Address to enter at the service: <code>${O.callback(s.id)}</code></p>${groupsPart(s)}
     <div class="row"><form method="post" action="/admin/logins/services/${s.id}"><input type="hidden" name="action" value="${s.active ? "off" : "on"}"><button class="btn quiet">${s.active ? tr("Turn off") : tr("Turn on")}<span class="sr"> ${s.name}</span></button></form>
     <form method="post" action="/admin/logins/services/${s.id}" data-confirm="Delete “${s.name}”? Members who only use this need a new password."><input type="hidden" name="action" value="delete"><button class="btn danger">Delete<span class="sr"> ${s.name}</span></button></form></div></article>`)}
   ${adder(tr("Add a service"), false, html`<form method="post" action="/admin/logins/services" class="panel form">${field({ label: tr("Name"), name: "name", id: "s-name", hint: tr("Members see “Log in with …”."), attrs: 'required maxlength="40"' })}
@@ -309,10 +317,32 @@ post("/admin/logins/services", async (c) => {
 post("/admin/logins/services/:id", async (c) => {
   const u = c.needAdmin(), s = db.get("SELECT * FROM login_services WHERE id = ?", c.id), action = (await c.form()).str("action");
   if (!s) throw notFound();
-  if (action === "delete") db.run("DELETE FROM login_services WHERE id = ?", s.id);
+  if (action === "delete") { O.forgetGroups(s.id); db.run("DELETE FROM login_services WHERE id = ?", s.id); }
   else db.run("UPDATE login_services SET active = ? WHERE id = ?", action === "on" ? 1 : 0, s.id);
   logAction(u.id, action === "delete" ? "Login service deleted" : `Login service turned ${action === "on" ? "on" : "off"}`, s.name, "/admin/logins");
   return c.redirect("/admin/logins", "Saved.");
+});
+post("/admin/logins/services/:id/groups", async (c) => {
+  const u = c.needAdmin(), f = await c.form(), s = db.get("SELECT * FROM login_services WHERE id = ?", c.id);
+  if (!s) throw notFound();
+  const pairs: [string, number][] = [];
+  for (const line of f.text("groups").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 300)) {
+    const at = line.lastIndexOf("="), theirs = line.slice(0, at).trim(), ours = line.slice(at + 1).trim();
+    const g = at > 0 && theirs && theirs.length <= 200 ? db.get("SELECT * FROM groups WHERE LOWER(name) = LOWER(?) ORDER BY id", ours) : undefined;
+    if (!g) return c.html(loginsPage(c, tr`There is no group for this line: ${line.slice(0, 200)}`), 422);
+    if (g.is_staff || g.is_admin || g.areas || g.builtin) return c.html(loginsPage(c, tr`“${g.name}” can't be given by a login service. Choose a group that isn't part of the team.`), 422);
+    pairs.push([theirs, g.id]);
+  }
+  db.tx(() => {
+    // Who is in a group that isn't on the list any more came in through the service, too
+    const kept = new Set(pairs.map(([, g]) => g)), gone = O.mapped(s.id).filter((m) => !kept.has(m.group_id));
+    for (const m of gone) db.run("DELETE FROM user_groups WHERE group_id = ? AND auto = 2 AND user_id IN (SELECT user_id FROM identities WHERE service_id = ?)", m.group_id, s.id);
+    db.run("DELETE FROM service_groups WHERE service_id = ?", s.id);
+    for (const [theirs, g] of pairs) db.run("INSERT OR IGNORE INTO service_groups (service_id, theirs, group_id) VALUES (?, ?, ?)", s.id, theirs, g);
+    db.run("UPDATE login_services SET groups_claim = ? WHERE id = ?", f.str("claim", 200), s.id);
+  });
+  logAction(u.id, "Groups of a login service changed", s.name, "/admin/logins");
+  return c.redirect("/admin/logins", "Saved. It counts from the next login of each member.");
 });
 post("/admin/logins/clients", async (c) => {
   const u = c.needAdmin(), f = await c.form(), name = f.str("name", 40), redirects = O.cleanRedirects(f.text("redirects"));

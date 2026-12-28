@@ -7,23 +7,30 @@ import { fits, isFree, nameKey } from "../auth.ts";
 import { db, type Row } from "../db.ts";
 import * as files from "../files.ts";
 import { render } from "../forum.ts";
-import { withoutSpoilers } from "../markdown.ts";
+import { readImage } from "../images.ts";
+import { textOf, withoutSpoilers } from "../markdown.ts";
 import * as search from "../search.ts";
+import { LEVELS } from "../forum-tree.ts";
+import { MAX_LINES, MAX_SIGNATURE, signatureProblem } from "../signature.ts";
 import { DAY, fmt } from "../util.ts";
 import { sources, type Place, type Upload } from "./sources.ts";
 import { Dump } from "./sql.ts";
 
 export interface Options {
   kind: string; file: string; folder?: string;
+  /** The profile pictures, if they aren't in the folder with the files. */
+  pictures?: string;
   /** Show everything to everybody at once. Otherwise only the team sees the imported forums. */
   open?: boolean;
   /** Old address. Links to it are kept relative, so they lead to the new place. */
   url?: string;
   log?: (line: string) => void;
 }
-export interface Report { members: number; matched: number; renamed: [from: string, to: string][]; noPassword: number; noEmail: number; forums: number; topics: number; posts: number; files: number; filesMissing: number; filesRefused: number; likes: number; failed: number }
+export interface Report { members: number; matched: number; renamed: [from: string, to: string][]; noPassword: number; noEmail: number; forums: number; topics: number; posts: number; files: number; filesMissing: number; filesRefused: number; likes: number; failed: number; pictures: number; picturesMissing: number; polls: number; messages: number }
 
 const EMAIL = /^[\w.!#$%&'*+/=?^`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/i;
+/** The same as for pictures that members choose themselves. */
+const PICTURE_BYTES = 2_000_000, PICTURE_SIDE = 1024;
 const cut = (s: string, n: number) => [...s.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]+/gu, " ").trim()].slice(0, n).join("");
 
 function freeName(wanted: string): string {
@@ -41,31 +48,54 @@ export async function importForum(o: Options): Promise<Report> {
   const source = Object.hasOwn(sources, o.kind) ? sources[o.kind] : undefined, log = o.log ?? (() => {});
   if (!source) throw new Error(`Can't import from “${o.kind}”. Possible are ${Object.keys(sources).join(", ")}.`);
   if (db.get("SELECT 1 FROM old_ids WHERE source = ? LIMIT 1", o.kind)) throw new Error(`A forum from ${source.title} was already imported. Restore the backup from before to start over.`);
-  const folder = o.folder ? realpathSync(o.folder) : "", temp = mkdtempSync(join(tmpdir(), "denofy-import-"));
+  const folders = [o.folder, o.pictures].map((f) => f ? realpathSync(f) : ""), temp = mkdtempSync(join(tmpdir(), "denofy-import-"));
   try {
-    const d = new Dump(join(temp, "old.db"), source.tables);
+    const d = new Dump(join(temp, "old.db"), source.tables, source.rename);
     log(`Reading ${o.file} …`);
     await d.load(o.file, source.core, (n) => log(`  ${fmt(n)} rows`));
     for (const [table, column] of source.indexes) d.index(table, column);
-    const report = db.tx(() => transfer(o.kind, d, folder, o, log));
+    const report = db.tx(() => transfer(o.kind, d, folders, o, log));
     d.db.close();
     return report;
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
 
-function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: string) => void): Report {
+function transfer(kind: string, d: Dump, [folder, pictures]: string[], o: Options, log: (s: string) => void): Report {
   const source = sources[kind], now = Date.now();
-  const r: Report = { members: 0, matched: 0, renamed: [], noPassword: 0, noEmail: 0, forums: 0, topics: 0, posts: 0, files: 0, filesMissing: 0, filesRefused: 0, likes: 0, failed: 0 };
+  const r: Report = { members: 0, matched: 0, renamed: [], noPassword: 0, noEmail: 0, forums: 0, topics: 0, posts: 0, files: 0, filesMissing: 0, filesRefused: 0, likes: 0, failed: 0, pictures: 0, picturesMissing: 0, polls: 0, messages: 0 };
   const remember = (what: string, old: string | number, id: number) => db.run("INSERT OR IGNORE INTO old_ids VALUES (?, ?, ?, ?)", kind, what, String(old), id);
   const past = (t: number) => t > 0 && t < now ? Math.trunc(t) : now;
 
+  /** The dump must not lead to other files on this computer. */
+  const read = (below: string, path: string): Buffer | undefined => {
+    try { const real = realpathSync(join(below, path)); return real.startsWith(below + sep) && statSync(real).isFile() ? readFileSync(real) : undefined; } catch { return undefined; }
+  };
+  const nothing = { file: () => "", post: () => undefined };
+  /** Shorter and without pictures if need be, because signatures here are small. */
+  const signature = (text: string): string => {
+    const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, MAX_LINES).join("\n");
+    for (const s of [text, lines(text), lines([...textOf(render(text).html)].slice(0, MAX_SIGNATURE).join("").replace(/[\\*_`[\]#>|~]/g, "\\$&")).slice(0, MAX_SIGNATURE).replace(/\\$/, "")]) if (!signatureProblem(s)) return s;
+    return "";
+  };
+  const picture = (id: number, paths: string[]) => {
+    const data = [pictures, folder].filter(Boolean).flatMap((f) => paths.map((p) => () => read(f, p))).reduce<Buffer | undefined>((found, next) => found ?? next(), undefined);
+    let x: ReturnType<typeof readImage> = null;
+    try { x = data && data.length <= PICTURE_BYTES ? readImage(data) : null; } catch { /* a damaged one stays behind */ }
+    if (!x || Math.max(x.width, x.height) > PICTURE_SIDE) { r.picturesMissing++; return; }
+    db.run("INSERT INTO avatars VALUES (?, ?, ?)", id, x.mime, x.data);
+    db.run("UPDATE users SET avatar_at = ? WHERE id = ?", now, id);
+    r.pictures++;
+  };
+
   // Members. Nobody gets team rights from the old forum.
   const users = new Map<number, number>();
+  /** Accounts here with the same email. They only get private messages if both forums know that the address is really theirs. */
+  const unsure = new Set<number>();
   for (const u of source.users(d)) {
     const email = u.email.trim().toLowerCase(), good = EMAIL.test(email) && email.length <= 200;
-    const same = good ? db.get("SELECT id FROM users WHERE email = ?", email) : undefined;
+    const same = good ? db.get("SELECT id, email_verified_at FROM users WHERE email = ?", email) : undefined;
     let id: number = same?.id;
-    if (same) r.matched++;
+    if (same) { r.matched++; if (!same.email_verified_at || !u.verified) unsure.add(u.id); }
     else {
       const name = freeName(u.name), created = past(u.created);
       if (name !== u.name) r.renamed.push([u.name, name]);
@@ -76,6 +106,8 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
       id = db.run(`INSERT INTO users (username, username_key, email, pass_hash, created_at, last_seen_at, email_verified_at, location, title, bio, banned_at, banned_until, ban_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         name, nameKey(name), good ? email : `no-address-${kind}-${u.id}`, u.pass || "none", created, Math.min(u.seen > 0 ? u.seen : created, now - 3 * DAY), good && u.verified ? created : null, cut(u.location ?? "", 60), cut(u.title ?? "", 40), (u.bio ?? "").trim().slice(0, 1000),
         u.banned ? now : null, u.banned ? u.bannedUntil || null : null, u.banned ? cut(u.reason ?? "", 500) : "").id;
+      try { const s = u.signature?.(nothing).trim(); if (s) db.run("UPDATE users SET signature = ? WHERE id = ?", signature(s), id); } catch { /* then without */ }
+      if (u.picture?.length) picture(id, u.picture);
       r.members++;
     }
     users.set(u.id, id);
@@ -87,7 +119,7 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
   /** Stands for everybody who has no account any more, like a deleted member. */
   const former = () => guest ||= db.run("INSERT INTO users (username, username_key, email, pass_hash, created_at, last_seen_at, deleted_at) VALUES (?1, ?2, ?2, 'none', ?3, 0, ?3)", "Former member", `former member ${kind}`, now).id;
 
-  // Forums. We have categories, forums in them and one level below. Whatever is deeper moves up.
+  // Forums. We have categories, and in them forums inside forums, see forum-tree.ts. Whatever is deeper moves up.
   const old = new Map<number, Place>(), places = new Map<number, { id: number; kind: string; depth: number }>(), labels = new Map<number, number>();
   for (const p of source.places(d)) old.set(p.id, p);
   const addForum = (title: string, description: string, type: string, parent: number | null, position: number) => {
@@ -104,9 +136,9 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
     let up = p.parent ? place(p.parent, [...seen, oldId]) : undefined;
     const kind = p.kind === "category" && !up ? "category" : "forum";
     let above = p.parent;
-    // 0: category, 1: forum, 2: forum in a forum
-    while (up && up.depth >= 2) { above = old.get(above)?.parent ?? 0; up = places.get(above); }
-    const made = { id: addForum(p.title, p.description, kind, up?.id ?? null, p.position), kind, depth: kind === "category" ? 0 : up?.kind === "forum" ? 2 : 1 };
+    // 0: category, 1: forum, 2: forum in a forum, and so on
+    while (up && up.depth >= LEVELS) { above = old.get(above)?.parent ?? 0; up = places.get(above); }
+    const made = { id: addForum(p.title, p.description, kind, up?.id ?? null, p.position), kind, depth: kind === "category" ? 0 : (up?.depth ?? 0) + 1 };
     places.set(oldId, made);
     remember("forum", oldId, made.id);
     if (p.slug) remember("slug", p.slug.toLowerCase(), made.id);
@@ -138,12 +170,8 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
   if (folder && source.uploads) for (const f of source.uploads(d)) { const l = uploads.get(f.post); if (l) l.push(f); else uploads.set(f.post, [f]); }
   const store = (f: Upload, owner: number): Row | undefined => {
     for (const p of f.paths) {
-      let data: Buffer;
-      try {
-        const real = realpathSync(join(folder, p)); // the dump must not lead to other files on this computer
-        if (!real.startsWith(folder + sep) || !statSync(real).isFile()) continue;
-        data = readFileSync(real);
-      } catch { continue; }
+      const data = read(folder, p);
+      if (!data) continue;
       const made = files.store(new Access(db.get("SELECT * FROM users WHERE id = ?", owner)!), f.name || "file", data, true);
       if (typeof made === "string") { r.filesRefused++; return undefined; }
       r.files++;
@@ -190,6 +218,41 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
   if (source.likes) for (const l of source.likes(d)) {
     const post = posts.get(l.post), user = users.get(l.user);
     if (post && user && db.value("SELECT user_id FROM posts WHERE id = ?", post) !== user) r.likes += db.run("INSERT OR IGNORE INTO reactions VALUES (?, ?, 'thanks', ?)", post, user, past(l.at)).changes;
+  }
+  if (source.polls) for (const p of source.polls(d)) {
+    const topic = topics.get(p.topic), options = p.options.map((x) => ({ id: x.id, text: cut(x.text, 100) })).filter((x) => x.text);
+    if (!topic || !first.has(topic) || options.length < 2 || db.get("SELECT 1 FROM polls WHERE topic_id = ?", topic)) continue;
+    const most = Math.min(Math.max(0, Math.trunc(p.most) || 0), options.length), multi = most !== 1, ids = new Map<number, number>(), voted = new Map<number, number>();
+    db.run("INSERT INTO polls (topic_id, question, multi, closes_at, most, change, names, later) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", topic, cut(p.question, 150) || titles.get(topic) || cut(db.value("SELECT title FROM topics WHERE id = ?", topic), 150),
+      multi ? 1 : 0, p.closes > 0 ? Math.trunc(p.closes) : null, multi && most < options.length ? most : 0, p.change ? 1 : 0, p.names ? 1 : 0, p.later ? 1 : 0);
+    for (const x of options) ids.set(x.id, db.run("INSERT INTO poll_options (topic_id, text) VALUES (?, ?)", topic, x.text).id);
+    for (const v of p.votes) {
+      const option = ids.get(v.option), user = users.get(v.user), n = user ? voted.get(user) ?? 0 : 0;
+      if (option && user && (!most || n < most)) voted.set(user, n + db.run("INSERT OR IGNORE INTO poll_votes VALUES (?, ?)", option, user).changes);
+    }
+    r.polls++;
+  }
+  if (source.messages) {
+    const talks = new Map<string, { id: number; members: Set<number>; last: number }>();
+    for (const m of source.messages(d)) {
+      const members = [...new Set(m.members.filter((u) => users.has(u) && !unsure.has(u)).map((u) => users.get(u)!))];
+      if (!members.length) continue;
+      let talk = talks.get(m.key), body: string;
+      try { body = m.text({ file: (_, name) => name ? `(${name.replace(/[\[\]()\n]/g, "")})` : "", post: (x) => posts.get(Number(x)) }); } catch { r.failed++; body = ""; }
+      if (base) body = body.replaceAll(`](${base}/`, "](/");
+      if (!users.has(m.user) && m.guest) body = `*Written by ${cut(m.guest, 50).replace(/[*_`\[\]\\]/g, "")}*\n\n${body}`;
+      body ||= "(empty)";
+      const html = render(body).html;
+      if (!talk) talks.set(m.key, talk = { id: db.run("INSERT INTO conversations (title) VALUES (?)", cut(m.title, 120) || "Untitled").id, members: new Set(), last: 0 });
+      const id = db.run("INSERT INTO messages (conversation_id, user_id, html, body, words, created_at) VALUES (?, ?, ?, ?, ?, ?)", talk.id, users.get(m.user) ?? former(), html, body, search.lineFor(textOf(html)), past(m.created)).id;
+      // Whoever doesn't have the messages before, or threw them away, starts with this one.
+      for (const u of members) if (!talk.members.has(u)) { talk.members.add(u); db.run("INSERT INTO conversation_members (conversation_id, user_id, since_id) VALUES (?, ?, ?)", talk.id, u, talk.last ? id : 0); }
+      talk.last = id;
+      if (++r.messages % 10_000 === 0) log(`  ${fmt(r.messages)} private messages`);
+    }
+    // They count as read, and nobody gets an email about them.
+    for (const t of talks.values()) { db.run("UPDATE conversations SET last_message_id = ? WHERE id = ?", t.last, t.id); db.run("UPDATE conversation_members SET last_read_id = ?1, mailed_id = ?1 WHERE conversation_id = ?2", t.last, t.id); }
+    log(`${fmt(r.messages)} private messages`);
   }
   recount();
   // Everything old counts as read, or thousands of topics would be new for everybody.

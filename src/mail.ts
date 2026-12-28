@@ -80,6 +80,14 @@ function refused(userId: number, address: string, answer: string, now: number) {
   db.run("UPDATE email_tokens SET refused = 1 WHERE user_id = ? AND email = ?", userId, address);
 }
 
+/** The provider says afterwards that nothing will ever arrive there, see returned.ts. Then one report is enough. */
+export function refusedForGood(address: string, answer: string, now = Date.now()) {
+  const why = answer.replace(/[^\s<>]+@[^\s<>]+/g, "(address)").slice(0, 500);
+  db.run("UPDATE users SET mail_refused = ?, mail_refused_at = ?, mail_answer = ? WHERE email = ? AND deleted_at IS NULL", REFUSALS, now, why, address);
+  db.run("DELETE FROM mail_queue WHERE recipient = ?", address);
+  db.run("UPDATE email_tokens SET refused = 1 WHERE email = ?", address);
+}
+
 let busy = false;
 export async function flush(now = () => Date.now()): Promise<void> {
   if (busy) return;

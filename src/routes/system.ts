@@ -1,10 +1,11 @@
 /** Health check for monitoring, and the "System" page for administrators. */
 import { tr } from "../i18n.ts";
-import { get, HttpError, post, type Ctx } from "../http.ts";
+import { get, HttpError, notFound, post, type Ctx } from "../http.ts";
 import { html } from "../html.ts";
 import { config, mailEnabled, VERSION } from "../config.ts";
 import { db } from "../db.ts";
-import { backup } from "../backup.ts";
+import { backup, copyNow } from "../backup.ts";
+import { placeOf, wrongSetup } from "../elsewhere.ts";
 import { list } from "../backup-files.ts";
 import { clearErrors, errors, logError } from "../errors.ts";
 import { logAction } from "../forum.ts";
@@ -31,6 +32,8 @@ function problems(): string[] {
     !mailEnabled && "Email is not set up. Members can't reset their password themselves.",
     !config.backupDir && "Automatic backups are turned off (BACKUP_DIR=off).",
     config.backupDir && Date.now() - newest > 2 * DAY && "There is no backup from the last two days.",
+    wrongSetup(),
+    config.backupCopy && !wrongSetup() && newest - Number(settings().copiedAt) > 2 * DAY && "The newest backups were not copied to the other place. The reason is in the error list.",
     !config.production && "NODE_ENV is not set to production.",
   ].filter((p) => typeof p === "string" && !!p) as string[];
 }
@@ -47,7 +50,9 @@ const page = (c: Ctx) => {
       <button class="btn${s.maintenance === "1" ? "" : " quiet"}" name="on" value="${s.maintenance === "1" ? 0 : 1}">${s.maintenance === "1" ? tr("Turn off") : tr("Turn on")}</button></form>
     <section class="panel form"><h2>Backups</h2>${config.backupDir ? html`<p>Made and checked once a day in <code>${config.backupDir}</code>. Copy them to another machine regularly: if the disk breaks, these are gone, too. How to restore one is in docs/BACKUPS.md.</p>
       ${files.length ? html`<div class="scroll"><table><thead><tr><th>Made</th><th>File</th><th>Size</th><th>Why</th></tr></thead><tbody>${files.slice(0, 20).map((f) => html`<tr><td>${when(f.at)}</td><td><code>${f.name}</code></td><td>${size(f.size)}</td><td>${f.note ? (NOTE[f.note] && tr(NOTE[f.note])) ?? tr("Before an update") : tr("Daily")}</td></tr>`)}</tbody></table></div>` : html`<p>None yet.</p>`}
-      <form method="post" action="/admin/system/backup"><button class="btn quiet">Back up now</button></form>` : html`<p>Turned off by the server settings.</p>`}</section>
+      <form method="post" action="/admin/system/backup"><button class="btn quiet">Back up now</button></form>
+      <h3>In another place</h3>${config.backupCopy && !wrongSetup() ? html`<p>Every backup is also copied to <code>${placeOf(config.backupCopy).shown}</code>, encrypted and together with the uploaded files. ${Number(s.copiedAt) > 0 ? html`The newest one there is from ${when(Number(s.copiedAt))}.` : tr("Nothing is there yet.")}</p>
+        <form method="post" action="/admin/system/copy"><button class="btn quiet">Copy now</button></form>` : html`<p>With BACKUP_COPY and BACKUP_COPY_KEY, the forum copies every backup to another machine by itself, encrypted and together with the uploaded files.</p>`}` : html`<p>Turned off by the server settings.</p>`}</section>
     <section class="panel form"><h2>Errors</h2>${log.length ? html`<p>Kept for 30 days. Equal errors are counted together.</p>${log.map((e) => html`<details><summary><b>${e.place}</b>: ${e.message} <span class="hint">${plural(e.count, "time", "times")}, last ${when(e.last_at)}</span></summary><pre>${e.stack || tr("No details")}</pre></details>`)}
       <form method="post" action="/admin/system/errors"><button class="btn quiet">Clear the list</button></form>` : html`<p>None. That's how it should be.</p>`}</section>`);
 };
@@ -64,5 +69,12 @@ post("/admin/system/backup", async (c) => {
   c.needAdmin();
   try { await backup("manual"); } catch (e) { logError("Backup", e); throw new HttpError(500, "The backup failed. The reason is in the error list."); }
   return c.redirect("/admin/system", "Backup made and checked.");
+});
+/** Goes on after the answer, because the first copy can take long. */
+post("/admin/system/copy", (c) => {
+  c.needAdmin();
+  if (!config.backupCopy || wrongSetup()) throw notFound();
+  copyNow().catch((e) => logError("Copy of the backup", e));
+  return c.redirect("/admin/system", "The copy has started.");
 });
 post("/admin/system/errors", (c) => { c.needAdmin(); clearErrors(); return c.redirect("/admin/system", "List cleared."); });

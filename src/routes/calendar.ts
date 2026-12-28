@@ -3,6 +3,10 @@ import { counted, tr, trPairs } from "../i18n.ts";
 import { HttpError, forbidden, get, notFound, post, type Ctx, type Form } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import * as K from "../calendar.ts";
+import { randomBytes } from "node:crypto";
+import { Access } from "../access.ts";
+import { isBanned } from "../auth.ts";
+import { config } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import * as F from "../forum.ts";
 import { checkText, REFUSED } from "../rules.ts";
@@ -55,10 +59,32 @@ get("/calendar", (c) => {
     <nav class="tabs" aria-label="Ways to look at the calendar"><a href="/calendar"${!list && raw(' aria-current="page"')}>Month</a><a href="/calendar?view=list"${list && raw(' aria-current="page"')}>Next events</a></nav>
     ${list ? next.length ? html`<h2 class="sr">Next events</h2><ul class="events panel">${next.map(row)}</ul>` : html`<p class="empty panel">Nothing is planned yet.</p>`
       : html`<div class="turn"><a class="btn quiet small" href="/calendar?month=${step(-1)}" rel="nofollow">Back<span class="sr"> to ${wallMonth(K.wall(step(-1) + "-01"))}</span></a><h2>${wallMonth(first)}</h2><a class="btn quiet small" href="/calendar?month=${step(1)}" rel="nofollow">Next<span class="sr">: ${wallMonth(K.wall(step(1) + "-01"))}</span></a>${at !== here && html`<a href="/calendar">Today</a>`}</div>${month(c, first)}`}
-    <p class="hint">${tr`All times: ${K.zoneName()}.`} <a href="/calendar.ics">Download for your own calendar</a></p>` }));
+    <p class="hint">${tr`All times: ${K.zoneName()}.`} <a href="/calendar.ics">Download for your own calendar</a>${c.user && html` · <a href="/calendar/address">Keep your own calendar up to date</a>`}</p>` }));
 });
 const file = (name: string, body: string) => ({ status: 200, headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.ics"`, "Cache-Control": "private, max-age=300" }, body });
 get("/calendar.ics", (c) => { see(c); const now = K.clock(Date.now()); return file("calendar", K.ics(K.between(now - 30 * DAY, now + 365 * DAY), settings().name)); });
+
+/** A private address: programs can't log in, so whoever knows it sees what this member may see. */
+get("/calendar/address", (c) => {
+  see(c);
+  const u = c.need(), at = u.calendar_key && `${config.siteUrl}/calendar/feed/${u.calendar_key}`;
+  return c.html(layout(c, { title: tr("Your calendar address"), narrow: true, crumbs: [["/calendar", tr("Calendar")]], body: html`<h1>Your calendar address</h1><section class="panel form">
+    <p>Add this address to the calendar on your phone or computer as a subscription. New and changed events then appear there by themselves.</p>
+    ${at ? html`${field({ label: tr("Your private address"), name: "address", value: at, attrs: "readonly", hint: tr("Keep it to yourself: whoever knows it can read the calendar without logging in.") })}<p><a class="btn quiet small" href="${at.replace(/^https?:/, "webcal:")}">Open in my calendar</a></p>` : html`<p class="hint">You don't have an address yet.</p>`}
+    <form method="post" action="/calendar/address" class="row"><button class="btn" name="do" value="new">${at ? tr("Make a new address") : tr("Make my address")}</button>${at && html`<button class="btn quiet" name="do" value="off">Turn it off</button>`}</form>${at && html`<p class="hint">With a new address, the old one stops working.</p>`}</section>` }));
+});
+post("/calendar/address", async (c) => {
+  see(c);
+  const u = c.need(), off = (await c.form()).str("do") === "off";
+  db.run("UPDATE users SET calendar_key = ? WHERE id = ?", off ? null : randomBytes(24).toString("base64url"), u.id);
+  return c.redirect("/calendar/address", off ? "The address no longer works." : "Your address is ready.");
+});
+get("/calendar/feed/:key", (c) => {
+  const u = /^[\w-]{32}$/.test(c.params.key) && db.get("SELECT * FROM users WHERE calendar_key = ? AND deleted_at IS NULL", c.params.key);
+  if (!u || isBanned(u) || !K.mayView(new Access(u))) throw notFound("There is no calendar here.");
+  const now = K.clock(Date.now());
+  return { status: 200, headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, no-cache", "X-Robots-Tag": "noindex" }, body: K.ics(K.between(now - 30 * DAY, now + 365 * DAY), settings().name, true) };
+});
 
 /* ---------- One event ---------- */
 

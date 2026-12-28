@@ -1,6 +1,8 @@
 /** Makes backups while the forum is running. */
 import { config } from "./config.ts";
 import { list, save, tidy } from "./backup-files.ts";
+import * as elsewhere from "./elsewhere.ts";
+import { saveSettings, settings } from "./settings.ts";
 import { DAY, HOUR } from "./util.ts";
 
 let running: Promise<string> | undefined;
@@ -20,5 +22,17 @@ export async function dailyBackup(now = Date.now()): Promise<boolean> {
   retryAt = now + HOUR; // after a failure
   await backup();
   retryAt = 0;
+  return true;
+}
+
+let copying: ReturnType<typeof elsewhere.copy> | undefined, copyAt = 0;
+/** Takes the newest backup and new files to the other place. */
+export const copyNow = () => copying ??= elsewhere.copy().then((r) => { saveSettings({ copiedAt: String(r.at) }); return r; }).finally(() => { copying = undefined; });
+/** Whenever there is a backup that isn't there yet. After a failure it waits for an hour. */
+export async function copyDue(now = Date.now()): Promise<boolean> {
+  if (!config.backupCopy || copying || now < copyAt || (list().find((f) => !f.note.startsWith("before-restore"))?.at ?? 0) <= Number(settings().copiedAt)) return false;
+  copyAt = now + HOUR;
+  await copyNow();
+  copyAt = 0;
   return true;
 }
