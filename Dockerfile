@@ -1,5 +1,5 @@
 # No build step: the image is Node.js, the source code, and the packages that talk to the databases.
-FROM node:22-alpine
+FROM node:26-alpine
 WORKDIR /app
 COPY package.json package-lock.json LICENSE ./
 RUN npm ci --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund && npm cache clean --force
