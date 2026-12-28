@@ -16,6 +16,8 @@
   --radius: 12px; --small: calc(var(--radius) * .67); --stuck: 59px; /* what the header covers when scrolling */
   --shadow: none; --lift: 0 4px 12px light-dark(#10141f0f, #0004), 0 16px 40px light-dark(#10141f1f, #0008);
   --font: Geist, "Segoe UI", system-ui, sans-serif; --heads: var(--font);
+  /* Movement: how long small and larger changes take, and how they run */
+  --fast: .12s; --normal: .22s; --glide: cubic-bezier(.32, .72, 0, 1); --spring: cubic-bezier(.34, 1.45, .64, 1);
 }
 @media (min-width: 701px) { :root { --stuck: 47px; } }
 [data-theme="light"] { color-scheme: light; }
@@ -775,7 +777,7 @@ label.check:has(> input) { position: relative; padding-left: 30px; } label.check
 }
 
 /* ---------- The card for logging in, signing up and forgotten passwords ---------- */
-main.tight .key-card { --good: light-dark(#15803d, #66d592); --glide: cubic-bezier(.32, .72, 0, 1); --spring: cubic-bezier(.34, 1.45, .64, 1); position: relative; padding: 36px 20px 20px; border-radius: calc(var(--radius) * 2); }
+main.tight .key-card { --good: light-dark(#15803d, #66d592); position: relative; padding: 36px 20px 20px; border-radius: calc(var(--radius) * 2); }
 .key-top { margin: 0 auto 24px; padding: 0 12px; text-align: center; } .key-top h1 { font-size: var(--t9); letter-spacing: -.03em; } .key-top p { max-width: 38ch; margin: 8px auto 0; color: var(--soft); text-wrap: balance; }
 .key-sign { position: relative; display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 20px; border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.3); background: var(--panel); color: var(--soft); box-shadow: 0 1px 2px light-dark(#14151a12, #0004), 0 6px 16px light-dark(#14151a0f, #0004); } .key-sign .icon { width: 25px; height: 25px; }
 .key-card.ready .key-sign { color: var(--accent); } .key-card.saved .key-sign { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--panel)); }
@@ -813,7 +815,6 @@ main.tight .key-card .btn { display: grid; place-content: center; min-height: 50
   --bg: light-dark(color-mix(in srgb, var(--ink) 4%, var(--panel)), color-mix(in srgb, var(--panel) 40%, #000)); --line: color-mix(in srgb, var(--ink) 10%, transparent);
   --shadow: 0 1px 2px light-dark(#0000000a, #0000), 0 6px 24px light-dark(#0000000a, #0000);
   --glass: color-mix(in srgb, var(--panel) 74%, transparent); --blur: saturate(180%) blur(20px);
-  --glide: cubic-bezier(.32, .72, 0, 1); --spring: cubic-bezier(.34, 1.45, .64, 1);
   interpolate-size: allow-keywords;
 }
 [data-area="admin"] .top.top { background: color-mix(in srgb, var(--top) 82%, transparent); border-color: var(--line); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
@@ -875,3 +876,18 @@ main.tight .key-card .btn { display: grid; place-content: center; min-height: 50
   /* From page to page, the mark in the menu and in the tabs glides to its new place */
   .side.admin-nav a[aria-current] { view-transition-name: admin-here; } .admin-body > .tabs:not(.tabs ~ .tabs) a[aria-current] { view-transition-name: admin-tab; } ::view-transition-group(admin-here), ::view-transition-group(admin-tab) { animation-duration: .4s; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
 }
+
+/* ---------- Answers to what somebody does ---------- */
+.working.working { position: relative; color: transparent; pointer-events: none; } .working > * { opacity: 0; } .working::after { content: ""; position: absolute; inset: 0; width: 1.1em; height: 1.1em; margin: auto; border: 2px solid var(--btnink); border-right-color: transparent; border-radius: 50%; } .working:is(.quiet, .danger, .light)::after { border-color: var(--ink) transparent var(--ink) var(--ink); }
+[data-status] .tick { color: light-dark(#15803d, #66d592); width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .menu[open] > div { transform-origin: 100% 0; animation: unfold var(--normal) var(--glide); } .react[open] > div { transform-origin: 0 0; } .dock .menu[open] > div { transform-origin: 100% 100%; --from: 6px; } @keyframes unfold { from { opacity: 0; scale: .97; translate: 0 var(--from, -6px); } }
+  .btn { transition: background-color var(--fast), border-color var(--fast), opacity var(--fast), scale .25s var(--spring); } :is(.act, button.pill) { transition: background-color var(--fast), border-color var(--fast), color var(--fast), scale .25s var(--spring); } .btn:active { scale: .97; } :is(.act, button.pill):active { scale: .94; }
+  .working::after { animation: turn .7s linear infinite; } @keyframes turn { to { rotate: 1turn; } }
+  .live:not([hidden]), [data-unsaved]:not([hidden]), .attach .fresh { animation: rise var(--normal) var(--glide); } .sure[open]::backdrop { animation: dim var(--normal) ease-out; } @keyframes dim { from { opacity: 0; } }
+  /* Where a link led, and what has just arrived: a glow that goes away. The frame of the linked post stays. */
+  .post:target, main [data-posts] > .fresh { animation: glow 1.8s ease-out; } @keyframes glow { from, 35% { background-color: var(--wash); } }
+  .admin-body :is(.field, label):has(:target), .admin-body :is(h2, h3):target { animation: found .7s .25s var(--glide); } @keyframes found { 45% { box-shadow: 0 0 0 8px var(--wash), 0 0 0 15px var(--accent); } }
+}
+/* Less movement: arrows, switches and pictures change at once, also in themes and extensions */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
