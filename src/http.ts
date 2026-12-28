@@ -152,7 +152,8 @@ export class Ctx {
     if (this.sent) return this.sent;
     const chunks: Buffer[] = [];
     let size = 0;
-    for await (const c of this.req) {
+    // What is too large is refused, but the request stays open: see answerEarly()
+    for await (const c of this.req.iterator({ destroyOnReturn: false })) {
       size += c.length;
       if (size > limit) throw new HttpError(413, "That is too large.");
       chunks.push(c as Buffer);
@@ -289,6 +290,20 @@ export async function inside(c: Ctx, address: string): Promise<string> {
   return out.status === 200 && typeof out.body === "string" ? out.body : "";
 }
 
+/** How long the rest of a refused upload may still come in. */
+const REST = 30_000;
+/** Answers although the other side is still sending, for example a file that is too large.
+    Closing the connection right away would cut it off, and the browser would show an error of its own instead of the answer. So the rest is read and thrown away, for a while. */
+function answerEarly(req: IncomingMessage, res: ServerResponse, out: Res, headers: Record<string, string | string[]>) {
+  const body = req.method === "HEAD" ? "" : out.body ?? "";
+  if (out.status !== 204 && out.status !== 304) headers["Content-Length"] = String(Buffer.byteLength(body));
+  res.writeHead(out.status, { ...headers, Connection: "close" });
+  res.flushHeaders();
+  if (body.length) res.write(body);
+  const done = () => { clearTimeout(late); res.end(); }, late = setTimeout(done, REST);
+  req.once("end", done).once("close", done).on("error", done).resume();
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse) {
   let c: Ctx | undefined;
   let out: Res;
@@ -315,7 +330,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const cookies = c?.cookies ?? [];
   if (c?.flash && String(out.headers["Content-Type"]).startsWith("text/html")) c.setCookie("flash", "", 0);
   if (cookies.length) headers["Set-Cookie"] = cookies;
-  if (!req.complete) headers.Connection = "close"; // rejected upload: stop accepting the rest
+  if (!req.complete && !out.stream) return answerEarly(req, res, out, headers);
   res.writeHead(out.status, headers);
   if (out.stream && req.method !== "HEAD") return out.stream(res);
   res.end(req.method === "HEAD" ? undefined : out.body);
