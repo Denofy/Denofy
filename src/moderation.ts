@@ -192,7 +192,7 @@ const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_
   (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("approve"))}) OR
   (d.kind = 'reply' AND (SELECT t.forum_id FROM topics t WHERE t.id = d.topic_id) IN ${idList(a.forums("approve"))}))`;
 export const objections = (a: Access) => db.all(
-  `SELECT d.*, u.username, b.username by_name, (SELECT p.body FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id AND ${a.topics}) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 50`);
+  `SELECT d.*, u.username, b.username by_name, (SELECT p.body FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id AND ${a.topics}) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 200`);
 export const objectionFor = (a: Access, id: number) => db.get(`SELECT d.* FROM decisions d WHERE d.id = ? AND ${objectionWhere(a)}`, id);
 
 export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
@@ -232,11 +232,22 @@ export const reportAbout = (a: Access, postId: number): number | undefined => db
 export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM ${WAITING} WHERE p.id = ? AND ${waitingWhere(a)}`, id);
 export const openReports = (a: Access) => db.all(
   `SELECT r.*, p.body, p.user_id author_id, a.username author, u.username reporter, t.title, t.forum_id, (p.pending = 2 OR (t.pending = 2 AND t.first_post_id = p.id)) hidden FROM ${REPORTS}
-   JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)} ORDER BY r.id LIMIT 100`);
+   JOIN users u ON u.id = r.user_id JOIN users a ON a.id = p.user_id WHERE ${reportWhere(a)} ORDER BY r.id LIMIT 500`);
 export const waitingPosts = (a: Access) => db.all(
   `SELECT p.id, p.html, p.created_at, p.user_id, u.username, t.id topic_id, t.title, t.pending topic_pending FROM ${WAITING} JOIN users u ON u.id = p.user_id
-   WHERE ${waitingWhere(a)} ORDER BY p.id LIMIT 50`);
-export const openCases = (a: Access): number =>
-  db.value(`SELECT COUNT(DISTINCT r.post_id) FROM ${REPORTS} WHERE ${reportWhere(a)}`) +
-  db.value(`SELECT COUNT(*) FROM ${WAITING} WHERE ${waitingWhere(a)}`) +
-  db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`) + waitingCount(a) + openCount(a);
+   WHERE ${waitingWhere(a)} ORDER BY p.id LIMIT 200`);
+const reported = (a: Access): number => db.value(`SELECT COUNT(DISTINCT r.post_id) FROM ${REPORTS} WHERE ${reportWhere(a)}`);
+const unapproved = (a: Access): number => db.value(`SELECT COUNT(*) FROM ${WAITING} WHERE ${waitingWhere(a)}`);
+const objected = (a: Access): number => db.value(`SELECT COUNT(*) FROM decisions d WHERE ${objectionWhere(a)}`);
+export const openCases = (a: Access): number => reported(a) + unapproved(a) + objected(a) + waitingCount(a) + openCount(a);
+/** The same for each tab of the page for moderators. */
+export const caseCounts = (a: Access) => ({ reports: reported(a) + openCount(a) + waitingCount(a, "illegal"), approval: unapproved(a), objections: objected(a), messages: waitingCount(a, "contact") });
+
+/** What is known about an author when their posts are judged. `points` still count, `removed` were not taken back. */
+export interface Standing { created_at: number; post_count: number; banned: boolean; points: number; removed: number }
+export function standings(ids: number[]): Map<number, Standing> {
+  const list = idList([...new Set(ids)]);
+  const past = new Map(db.all(`SELECT user_id, SUM(CASE WHEN kind = 'warning' AND (ends_at IS NULL OR ends_at > ?) THEN points ELSE 0 END) points, SUM(CASE WHEN kind IN ('post', 'topic') THEN 1 ELSE 0 END) removed
+    FROM decisions WHERE user_id IN ${list} AND withdrawn_at IS NULL GROUP BY user_id`, Date.now()).map((d) => [d.user_id as number, d]));
+  return new Map(db.all(`SELECT * FROM users WHERE id IN ${list}`).map((u) => { const d = past.get(u.id); return [u.id as number, { created_at: u.created_at, post_count: u.post_count, banned: isBanned(u), points: Number(d?.points ?? 0), removed: Number(d?.removed ?? 0) }]; }));
+}

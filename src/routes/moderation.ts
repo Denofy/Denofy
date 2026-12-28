@@ -7,6 +7,7 @@ import { db, type Row } from "../db.ts";
 import { fullDate, plural, shortDate, url } from "../util.ts";
 import { field, layout, problem, select, when } from "../views/layout.ts";
 import { adder, adminPage } from "../views/admin.ts";
+import { modAt } from "../views/cases.ts";
 import * as M from "../moderation.ts";
 
 /** The member a team member wants to act on. */
@@ -141,7 +142,7 @@ post("/mod/objection/:id", async (c) => {
   const text = f.text("answer").slice(0, 3000);
   if (!text) throw new HttpError(422, "Write an answer for the member.");
   M.answer(d, me.id, f.str("action") === "withdraw", text);
-  return c.redirect("/mod", "Answer sent.");
+  return c.redirect(modAt(f.str("show")), "Answer sent.");
 });
 
 /* ---------- Admin: rules for warnings ---------- */

@@ -142,7 +142,7 @@ test("Moderation: lock, delete, restore, move", async () => {
   assert.equal((await act(mod, "restore")).status, 303);
   assert.equal((await act(mod, "move", { forum: String(secret) })).status, 303);
   assert.equal((await anna.get(`/topic/${t}`)).status, 404);
-  assert.match((await mod.get("/mod")).text, /Topic moved/);
+  assert.match((await mod.get("/mod?show=log")).text, /Topic moved/);
 });
 
 test("Reactions and solution", async () => {

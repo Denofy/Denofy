@@ -7,6 +7,7 @@ import * as F from "../forum.ts";
 import * as Rep from "../reports.ts";
 import { HOUR, Limiter } from "../util.ts";
 import { layout, problem, userLink, when } from "../views/layout.ts";
+import { modAt, showField } from "../views/cases.ts";
 import { teamBox } from "./tools.ts";
 
 const limit = new Limiter(20, HOUR);
@@ -44,18 +45,17 @@ post("/message/:id/report", async (c) => {
 
 /* ---------- For the team ---------- */
 
-export function otherReports(c: Ctx): Raw {
-  const cases = [...Map.groupBy(Rep.open(c.access), (r) => `${r.kind} ${r.ref}`).values()];
-  return html`${cases.length > 0 && html`<h2>Reported messages and events</h2>${cases.map((all) => { const r = all[0]; return html`<article class="panel form report"><h3>${r.kind === "message" ? tr`Message by ${r.author}` : tr`Event by ${r.author}`}</h3>
-    ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}
-    ${r.kind === "message" ? html`<blockquote class="prose">${r.html ? raw(r.html) : tr("The message doesn't exist any more.")}</blockquote><p class="hint">You see only this message. The rest of the conversation stays private.</p>` : html`<p><a href="/event/${r.ref}">Look at the event</a></p>`}
-    <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.</p>${teamBox(c, `other:${r.id}`)}
-    <div class="row">${c.access.team("warn") && html`<a class="btn quiet" href="/member/${r.author_id}/warn">Warn ${r.author}</a>`}<form method="post" action="/mod/other/${r.id}"><button class="btn" name="action" value="acted">Close: we took action</button> <button class="btn quiet" name="action" value="kept">Close: nothing wrong</button></form></div></article>`; })}`}`;
-}
+/** Everything reported about one message or event. `author` says what is known about who wrote it. */
+export const otherCard = (c: Ctx, all: Row[], author: Raw): Raw => { const r = all[0]; return html`<article class="panel form report"><h3>${r.kind === "message" ? tr`Message by ${r.author}` : tr`Event by ${r.author}`}</h3>
+  ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}
+  ${r.kind === "message" ? html`<blockquote class="prose">${r.html ? raw(r.html) : tr("The message doesn't exist any more.")}</blockquote><p class="hint">You see only this message. The rest of the conversation stays private.</p>` : html`<p><a href="/event/${r.ref}">Look at the event</a></p>`}
+  <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.</p>${author}${teamBox(c, `other:${r.id}`)}
+  <div class="row">${c.access.team("warn") && html`<a class="btn quiet" href="/member/${r.author_id}/warn">Warn ${r.author}</a>`}<form method="post" action="/mod/other/${r.id}">${showField(c)}<button class="btn" name="action" value="acted">Close: we took action</button> <button class="btn quiet" name="action" value="kept">Close: nothing wrong</button></form></div></article>`; };
 post("/mod/other/:id", async (c) => {
   const me = c.needTeam("cases"), r = Rep.find(c.access, c.id);
   if (!r) throw notFound("This case doesn't exist or is already closed.");
-  Rep.close(r, me.id, (await c.form()).str("action") === "acted", db.value("SELECT username FROM users WHERE id = ?", r.author_id));
+  const f = await c.form();
+  Rep.close(r, me.id, f.str("action") === "acted", db.value("SELECT username FROM users WHERE id = ?", r.author_id));
   if (r.kind === "message") F.forgetConversations();
-  return c.redirect("/mod", "Report closed.");
+  return c.redirect(modAt(f.str("show")), "Report closed.");
 });

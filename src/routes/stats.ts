@@ -9,8 +9,8 @@ import { VERSION, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
 import { areasAt, areasFor, menu, type Area } from "../admin-menu.ts";
 import { openCases } from "../moderation.ts";
-import { logged } from "./people.ts";
-import { avatar, field, icon, pager, userLink, when } from "../views/layout.ts";
+import { logged, logView } from "../views/cases.ts";
+import { avatar, icon, pager, userLink, when } from "../views/layout.ts";
 import { symbol } from "../icons.ts";
 
 const cache = new Map<string, { at: number; stats: S.Stats }>();
@@ -99,7 +99,7 @@ get("/admin", (c: Ctx) => {
 /** What the team did, which emails wait, and what went wrong. */
 get("/admin/log", (c: Ctx) => {
   c.needAdmin();
-  const part = ["logins", "mail", "errors"].includes(c.q("part")) ? c.q("part") : "", q = c.q("q").slice(0, 60), like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const part = ["logins", "mail", "errors"].includes(c.q("part")) ? c.q("part") : "";
   const tabs = html`<nav class="tabs" aria-label="Logs">${([["", tr("Actions of the team")], ["logins", tr("Failed logins")], ["mail", tr("Emails that wait")], ["errors", tr("Errors")]] as [string, string][]).map(([k, l]) => html`<a href="/admin/log${k && `?part=${k}`}"${k === part && raw(' aria-current="page"')}>${l}</a>`)}</nav>`;
   if (part === "logins") {
     const total: number = db.value("SELECT COUNT(*) FROM failed_logins");
@@ -120,9 +120,5 @@ get("/admin/log", (c: Ctx) => {
     return c.html(adminPage(c, "Logs", html`${tabs}${list.length ? html`<div class="panel scroll"><table class="rows"><thead><tr><th>Where</th><th>What</th><th class="end">How often</th><th>Last time</th></tr></thead><tbody>${list.map((e) =>
       html`<tr><td>${e.place}</td><td class="long">${String(e.message).slice(0, 300)}</td><td class="end">${fmt(e.count)}</td><td>${when(e.last_at)}</td></tr>`)}</tbody></table></div><p class="hint">The details are under <a href="/admin/system">System</a>.</p>` : html`<p class="empty panel">Nothing went wrong lately.</p>`}`));
   }
-  const where = "(u.username LIKE ?1 ESCAPE '\\' OR l.action LIKE ?1 ESCAPE '\\' OR l.target LIKE ?1 ESCAPE '\\')", total: number = db.value(`SELECT COUNT(*) FROM mod_log l JOIN users u ON u.id = l.user_id WHERE ${where}`, like);
-  const list = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE ${where} ORDER BY l.id DESC LIMIT 50 OFFSET ?2`, like, (c.page - 1) * 50);
-  return c.html(adminPage(c, "Logs", html`${tabs}<form class="panel form inline" action="/admin/log">${field({ label: tr("Who, what or whom"), name: "q", type: "search", value: q })}<button class="btn">Search</button></form>
-    ${list.length ? html`<div class="panel scroll"><table class="rows"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Whom or what</th></tr></thead><tbody>${list.map((l) =>
-      html`<tr><td>${when(l.created_at)}</td><td>${userLink(l.user_id, l.username)}</td><td>${logged(l.action)}</td><td>${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}</td></tr>`)}</tbody></table></div>` : html`<p class="empty panel">No entries.</p>`}${pager(c, c.page, Math.ceil(total / 50))}`));
+  return c.html(adminPage(c, "Logs", html`${tabs}${logView(c, "1 = 1")}`));
 });

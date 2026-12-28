@@ -15,6 +15,7 @@ import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { field, layout, pager, problem, select, when } from "../views/layout.ts";
 import { adder, adminPage } from "../views/admin.ts";
 import { crumbs, mayChange, mayEdit, postOr404, postUrl, readTime, timeField, topicOr404 } from "./forums.ts";
+import { modAt, showField } from "../views/cases.ts";
 import { target } from "./moderation.ts";
 
 /* ---------- Many topics at once ---------- */
@@ -183,16 +184,16 @@ post("/post/:id/version/:rev", (c) => {
 export function teamBox(c: Ctx, item: string): Raw {
   const h = T.holder(item), list = T.comments(item), id = item.replace(":", "-");
   const mine = h?.user_id === c.user!.id;
-  return html`<div class="team-box" id="${id}"><form method="post" action="/mod/team"><input type="hidden" name="item" value="${item}">
+  return html`<div class="team-box" id="${id}"><form method="post" action="/mod/team">${showField(c)}<input type="hidden" name="item" value="${item}">
       ${h ? html`<span><b>${mine ? tr("You look after this") : tr`${h.username} looks after this`}</b>, ${when(h.taken_at)}</span> ${(mine || c.access.isAdmin) && html`<button class="btn quiet small" name="action" value="release">Let go</button>`}`
         : html`<button class="btn quiet small" name="action" value="take">I'll look after this</button>`}</form>
     <details${list.length > 0 && raw(" open")}><summary>Discuss in the team${list.length > 0 && ` (${list.length})`}</summary>${list.map((x) => html`<p class="pre"><b>${x.username}</b> <small>${when(x.created_at)}</small><br>${x.text}</p>`)}
-      <form method="post" action="/mod/team"><input type="hidden" name="item" value="${item}"><label for="t-${id}">Comment, only visible to the team</label><textarea id="t-${id}" name="text" rows="2" maxlength="2000" required></textarea><button class="btn quiet small" name="action" value="comment">Add comment</button></form></details></div>`;
+      <form method="post" action="/mod/team">${showField(c)}<input type="hidden" name="item" value="${item}"><label for="t-${id}">Comment, only visible to the team</label><textarea id="t-${id}" name="text" rows="2" maxlength="2000" required></textarea><button class="btn quiet small" name="action" value="comment">Add comment</button></form></details></div>`;
 }
 post("/mod/team", async (c) => {
   const me = c.need();
   const f = await c.form();
-  const item = f.str("item", 40), back = `/mod#${item.replace(":", "-")}`;
+  const item = f.str("item", 40), back = modAt(f.str("show"), item);
   if (!c.access.moderatesAny || !T.mayHandle(c.access, item)) throw notFound("This case doesn't exist or is already closed.");
   const action = f.str("action");
   if (action === "take") return c.redirect(back, T.take(item, me.id) ? "" : "Someone else was faster.");
