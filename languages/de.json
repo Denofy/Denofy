@@ -1586,6 +1586,7 @@
   "Delete “{0}”? It disappears from every text that shows it.": "„{0}“ löschen? Die Datei verschwindet aus jedem Text, der sie zeigt.",
   "Used in a post": "In einem Beitrag benutzt",
   "Used in a message": "In einer Nachricht benutzt",
+  "Used in another text": "In einem anderen Text benutzt",
   "Not used. Deleted after a week": "Nicht benutzt. Wird nach einer Woche gelöscht",
   "Older files": "Ältere Dateien",
   "Nothing uploaded yet.": "Noch nichts hochgeladen.",

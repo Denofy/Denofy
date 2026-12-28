@@ -163,6 +163,62 @@ test("Files are deleted by their owner, for good by moderators, and when unused"
   assert.equal(existsSync(join(dir, link(kept).slice(6, 8).toLowerCase(), link(kept).slice(6))), false);
 });
 
+test("Pictures in texts outside of topics are seen by those who see the text, and stay as long as it is there", async () => {
+  const sees = async (b: Browser, m: string) => (await b.get(link(m))).status === 200, late = () => files.cleanUp(Date.now() + 8 * DAY), kept = (m: string) => !!files.byKey(link(m).slice(6, 28));
+  // Legal pages
+  const legal = await mark(admin);
+  assert.equal(await sees(guest, legal), false);
+  await admin.post("/admin/pages/imprint", { body: `Jane Doe ${legal}` });
+  assert.match((await guest.get("/imprint")).text, new RegExp(`<img src="${link(legal)}"`));
+  assert.equal(await sees(guest, legal), true);
+  // Announcements: only for those they are for, and only while they are up
+  const news = await mark(admin), forMembers = await mark(admin), later = await mark(admin);
+  await admin.post("/admin/announcements", { text: news, members: "0", days: "7" });
+  await admin.post("/admin/announcements", { text: forMembers, members: "1", days: "7" });
+  db.run("INSERT INTO announcements (text, html, created_at, starts_at) VALUES (?, '', 0, ?)", later, Date.now() + DAY);
+  assert.deepEqual([await sees(guest, news), await sees(guest, forMembers), await sees(anna, forMembers), await sees(anna, later), await sees(admin, later)], [true, false, true, false, true]);
+  // Widgets
+  const { save, remove } = await import("../src/widgets.ts"), hello = await mark(admin), off = await mark(admin);
+  const widget = { id: 0, type: "text", title: "", place: "side", pages: ["home"], groups: [], on: true } as const, id = save({ ...widget, pages: ["home"], groups: [], values: { text: hello } });
+  save({ ...widget, pages: ["home"], groups: [], on: false, values: { text: off } });
+  assert.deepEqual([await sees(guest, hello), await sees(guest, off)], [true, false]);
+  // About me: only with a file of one's own, and only for those who may see the profile
+  const me = await mark(anna), foreign = await mark(ben);
+  db.run("UPDATE users SET bio = ? WHERE id = ?", `${me} ${foreign}`, uid("Anna"));
+  assert.deepEqual([await sees(guest, me), await sees(guest, foreign), await sees(anna, foreign)], [true, false, false]);
+  db.run("UPDATE users SET see_profile = 'members' WHERE id = ?", uid("Anna"));
+  assert.deepEqual([await sees(guest, me), await sees(ben, me)], [false, true]);
+  // Events
+  const { saveSettings } = await import("../src/settings.ts"), event = await mark(anna);
+  db.run("INSERT INTO events (title, body, starts, ends, user_id, created_at) VALUES ('Party', ?, '2030-01-01', '2030-01-01', ?, 0)", event, uid("Anna"));
+  saveSettings({ calendar: "members" });
+  assert.deepEqual([await sees(guest, event), await sees(ben, event)], [false, true]);
+  saveSettings({ calendar: "0" });
+  // A message to members, until it is sent
+  const letter = await mark(admin), mailing = db.run("INSERT INTO mailings (by_id, way, kind, title, body, created_at) VALUES (?, 'message', 'news', 'Hello', ?, 0)", uid("Boss"), letter).id;
+  late();
+  assert.deepEqual([legal, news, forMembers, later, hello, off, me, event, letter].map(kept), Array(9).fill(true));
+  assert.equal(kept(foreign), false);
+  assert.match((await anna.get("/files")).text, /Used in another text/);
+  await admin.post("/admin/pages/imprint", { body: "" }); db.run("DELETE FROM announcements"); remove(id); db.run("DELETE FROM events"); db.run("UPDATE mailings SET state = 'done' WHERE id = ?", mailing);
+  db.run("UPDATE users SET bio = '', see_profile = 'all' WHERE id = ?", uid("Anna"));
+  late();
+  assert.deepEqual([legal, news, forMembers, later, hello, me, event, letter].map(kept), Array(8).fill(false));
+});
+
+test("Deleting a post or an account leaves pictures that a text of the forum still shows", async () => {
+  const dora = new Browser(); await dora.post("/register", { username: "Dora", email: "dora@mail.example", password: PW });
+  const both = await mark(dora), alone = await mark(dora), t = F.createTopic(open, uid("Dora"), "Two pictures", `${both} ${alone}`), kept = (m: string) => !!files.byKey(link(m).slice(6, 28));
+  await admin.post("/admin/pages/imprint", { body: both });
+  const { deleteUser } = await import("../src/privacy.ts");
+  await deleteUser(db.get("SELECT * FROM users WHERE username = 'Dora'")!, true);
+  assert.deepEqual([kept(both), kept(alone)], [true, false]);
+  (await import("../src/bin.ts")).erase("topic", t);
+  assert.equal(kept(both), true);
+  assert.equal((await guest.get(link(both))).status, 200);
+  await admin.post("/admin/pages/imprint", { body: "" });
+});
+
 test("After a restore, files and database fit together again", async () => {
   const m = await mark(anna), f = files.byKey(link(m).slice(6, 28))!, lost = await mark(anna), l = files.byKey(link(lost).slice(6, 28))!;
   files.remove(f);

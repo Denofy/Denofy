@@ -38,7 +38,7 @@ function erasePost(p: Row) {
   db.run("UPDATE topic_reads SET position_id = 0 WHERE position_id = ?", p.id);
   search.remove(p.id);
   db.run("DELETE FROM posts WHERE id = ?", p.id); // the rest follows, see migrations.ts
-  for (const f of used) if (!db.get("SELECT 1 FROM file_uses WHERE file_id = ?", f.id)) files.remove(f);
+  for (const f of used) if (!files.isUsed(f)) files.remove(f);
 }
 export function erase(kind: Kind, id: number) {
   db.tx(() => {
