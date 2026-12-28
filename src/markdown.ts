@@ -166,7 +166,7 @@ function blocks(lines: string[], st: State, depth: number): string {
       for (; i < lines.length && /^ {0,3}>/.test(lines[i]); i++) quote.push(lines[i].replace(/^ {0,3}> ?/, ""));
       i--;
       st.quotes++;
-      out += `<blockquote>${blocks(quote, st, depth + 1)}</blockquote>\n`;
+      out += `<blockquote>${blocks(quote, st, depth + 1).replace(/<p>(?=&quot;|[“”„«»‘‚])/g, '<p class="hang">')}</blockquote>\n`;
       st.quotes--;
       continue;
     }

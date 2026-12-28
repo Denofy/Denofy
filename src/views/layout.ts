@@ -4,7 +4,7 @@ import { asset, barColor, fileLink, layoutOf, postsOf, styleLink } from "../styl
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, wordsOf, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
-import { current } from "../announcements.ts";
+import { current, TONES } from "../announcements.ts";
 import type { Ctx } from "../http.ts";
 import { db, type Row } from "../db.ts";
 import { esc, html, raw, type Raw } from "../html.ts";
@@ -213,7 +213,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ${s.maintenance === "1" && html`<p class="note bad">Maintenance mode is on. Only administrators see the forum. <a href="/admin/system">Turn it off</a></p>`}
     ${c.access.mustAgree && c.path !== "/agree" && html`<p class="note">Our terms, rules or privacy policy have changed. <a href="/agree">Read and agree</a> to keep writing.</p>`}
     ${c.access.paused && c.path !== "/account/2fa" && html`<p class="note bad">Your team rights are on hold until you set up two-factor login. <a href="/account/security">Set it up now</a></p>`}
-    ${!p.admin && current(c.access, c.cookie("closed"), c.path).map((a) => html`<section class="note announce${a.tone && ` ${a.tone}`}" id="announce-${a.id}" aria-label="Announcement"><div class="prose">${raw(a.html)}</div><form method="post" action="/announcement/${a.id}/close" data-live="#announce-${a.id}" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="ico" title="${tr("Close")}" aria-label="${tr("Close")}">${icon("close")}</button></form></section>`)}
+    ${!p.admin && current(c.access, c.cookie("closed"), c.path).map((a) => html`<section class="note announce${a.tone && ` ${a.tone}`}" id="announce-${a.id}" aria-label="Announcement"><div class="prose">${urgency(a.tone)}${raw(a.html)}</div><form method="post" action="/announcement/${a.id}/close" data-live="#announce-${a.id}" data-gone><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="ico" title="${tr("Close")}" aria-label="${tr("Close")}">${icon("close")}</button></form></section>`)}
     ${c.flash && html`<p class="note ok" role="status" data-flash${c.done && raw('="done"')}>${c.flash}</p>`}
     ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
   </main></div>
@@ -272,6 +272,11 @@ export const editor = (value = "", draft = "", label = "Text", name = "body", me
 
 /** Part of a text with the words somebody was looking for, see excerpt in search.ts. */
 export const mark = (s: string): Raw => raw(esc(s).replaceAll("\u0001", "<mark>").replaceAll("\u0002", "</mark>"));
+
+/** What an announcement in yellow or red means, for everyone who doesn't see the colour or doesn't know it. */
+export const urgency = (tone: string): Raw | false => (tone === "warn" || tone === "bad") && html`<p class="tone-word">${tr(TONES[tone as "warn"])}</p>`;
+/** Class of a heading that starts with a quotation mark, see .hang in style.css. */
+export const hang = (title: string): Raw | false => /^["“”„«»‘‚]/.test(title) && raw(' class="hang"');
 
 export const labelTag = (name?: string, color = 0) => name ? html`<span class="tag label av-c${color}">${name}</span>` : html``;
 /** The labels of a topic from a list, which come as JSON. */

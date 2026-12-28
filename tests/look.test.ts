@@ -11,6 +11,8 @@ const F = await import("../src/forum.ts");
 const { signups } = await import("../src/auth.ts");
 const { saveSettings, settings } = await import("../src/settings.ts");
 const { countOnline } = await import("../src/who.ts");
+const { renderMarkdown } = await import("../src/markdown.ts");
+const { hang } = await import("../src/views/layout.ts");
 
 const PW = "a-long-test-password", names = ["Anna", "Ben", "Cara"] as const;
 const admin = new Browser(), guest = new Browser(), b = Object.fromEntries(names.map((n) => [n, new Browser()])) as Record<(typeof names)[number], Browser>;
@@ -184,4 +186,17 @@ test("Moving a forum answers with the list that the script puts in place", async
 test("New posts are put into the list, not below the page: the body carries data-posts, too", async () => {
   assert.match((await guest.get("/")).text, /<body[^>]* data-posts="/);
   assert.doesNotMatch(readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), /querySelector\("\[data-posts\]"\)/);
+});
+
+test("Fields show where one is with a line, which stays when the system sets the colours", () => {
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /(input|textarea)[^{}]*:focus[^{}]*\{[^}]*outline: 0/);
+  assert.doesNotMatch(css, /\dvh\b/, "heights are in svh or dvh, so that nothing hides behind the bars of a phone");
+});
+
+test("Quotation marks at the start hang outside", () => {
+  const render = (s: string) => renderMarkdown(s, () => undefined);
+  assert.match(render("> “Measure twice”\n>\n> cut once").html, /<blockquote><p class="hang">“Measure twice”<\/p>\n<p>cut once<\/p>/);
+  assert.match(render('> "Measure twice"').html, /<p class="hang">&quot;/); assert.doesNotMatch(render("“Not in a quote”").html, /hang/);
+  assert.equal(String(hang("“Yes”")), ' class="hang"'); assert.equal(hang("No “quote”"), false);
 });

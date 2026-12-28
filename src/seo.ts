@@ -5,6 +5,7 @@ import { config } from "./config.ts";
 import { type Row } from "./db.ts";
 import { type Raw, html, raw } from "./html.ts";
 import { settings } from "./settings.ts";
+import { asset, fileLink } from "./style.ts";
 import { url } from "./util.ts";
 
 export interface Meta {
@@ -36,15 +37,23 @@ export const absolute = (path: string) => config.siteUrl + path;
 /** Data inside a script element: no sequence may end the element early. */
 const embed = (data: unknown) => raw(JSON.stringify(data).replace(/[<>&\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")));
 
+/** The picture for links to pages without one of their own: the one on the first page, then the icon of the forum, then one that comes with Denofy. */
+function preview(m: Meta): { src: string; large: boolean } {
+  if (m.image) return { src: m.image, large: true };
+  const banner = asset("banner"), icon = asset("icon");
+  return banner ? { src: absolute(banner), large: true } : icon ? { src: absolute(icon), large: false } : { src: absolute(fileLink("preview.png")), large: true };
+}
+
 export function head(title: string, path: string, page: number, m?: Meta): Raw {
   if (!m || m.hide || settings().indexing !== "1") return html`<meta name="robots" content="noindex">
   ${m?.feed && html`<link rel="alternate" type="application/atom+xml" href="${m.feed.href}" title="${m.feed.title}">`}`;
   const address = absolute((m.canonical ?? path) + (page > 1 ? `?page=${page}` : ""));
+  const picture = preview(m);
   return html`${m.description && html`<meta name="description" content="${m.description}">`}
   <link rel="canonical" href="${address}">
   <meta property="og:site_name" content="${settings().name}"><meta property="og:type" content="${m.type ?? "website"}"><meta property="og:title" content="${title}">
-  <meta property="og:url" content="${address}">${m.description && html`<meta property="og:description" content="${m.description}">`}${m.image && html`<meta property="og:image" content="${m.image}">`}
-  <meta name="twitter:card" content="${m.image ? "summary_large_image" : "summary"}">
+  <meta property="og:url" content="${address}">${m.description && html`<meta property="og:description" content="${m.description}">`}<meta property="og:image" content="${picture.src}">
+  <meta name="twitter:card" content="${picture.large ? "summary_large_image" : "summary"}">
   ${m.feed && html`<link rel="alternate" type="application/atom+xml" href="${m.feed.href}" title="${m.feed.title}">`}
   ${m.data?.map((d) => html`<script type="application/ld+json">${embed(d)}</script>`)}`;
 }

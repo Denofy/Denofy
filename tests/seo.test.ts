@@ -51,6 +51,17 @@ test("Topics: description, address, preview and structured data", async () => {
   assert.equal(trail.itemListElement.at(-1).name, "Fish & <chips>");
 });
 
+test("Pages without a picture of their own get one for link previews, too", async () => {
+  const seen = async () => { const { text } = await guest.get("/"); return [/og:image" content="([^"]+)"/.exec(text)?.[1], /twitter:card" content="([^"]+)"/.exec(text)?.[1]]; };
+  const [src, card] = await seen();
+  assert.match(src!, /^https:\/\/forum\.example\/static\/preview\.png\?v=/); assert.equal(card, "summary_large_image");
+  assert.equal((await guest.get(new URL(src!).pathname)).headers["content-type"], "image/png");
+  const add = (name: string) => db.put("assets", ["name"], { name, mime: "image/png", data: Buffer.from("x"), updated_at: 5 });
+  add("icon"); assert.deepEqual(await seen(), ["https://forum.example/asset/icon?v=5", "summary"]);
+  add("banner"); assert.deepEqual(await seen(), ["https://forum.example/asset/banner?v=5", "summary_large_image"]);
+  db.run("DELETE FROM assets");
+});
+
 test("Only public content is listed", async () => {
   for (const path of ["/login", "/search?q=x", "/members", "/member/1", `/forum/${open}?label=9`]) assert.match((await guest.get(path)).text, path.includes("label") ? /canonical/ : /noindex/, path);
   assert.match((await admin.get(`/topic/${secret}`)).text, /noindex/);

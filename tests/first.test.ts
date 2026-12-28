@@ -80,7 +80,8 @@ test("Announcements: for groups, for places, from a date, with a look", async ()
   assert.match(inside, /Only topics/);
   assert.doesNotMatch(inside, /Only home/);
   assert.doesNotMatch((await anna.get("/")).text, /Only team/);
-  assert.match((await admin.get("/")).text, /Only team/);
+  assert.match((await admin.get("/")).text, /class="tone-word">Important<\/p>[\s\S]*?Only team/, "in words, not only in red");
+  assert.doesNotMatch(home, /class="tone-word"/);
   db.run("UPDATE announcements SET starts_at = ? WHERE text = 'Later on'", Date.now() - 1000);
   assert.match((await g.get("/")).text, /Later on/);
   assert.equal((await anna.post("/admin/announcements", { text: "x" })).status, 403);
