@@ -354,9 +354,10 @@ test("Copying takes never and the parts of moderating along, and works out what 
 });
 test("The overview shows the same as what counts", async () => {
   AR.setValue(2, open, "reply", -1); AR.setValue(3, open, "pin", 0); AR.setException(uid("Ben"), open, "lock", 1);
-  const page = (await boss.get(`/admin/permissions/overview?place=${open}`)).text.replace(/ data-th="[^"]*"/g, ""), row = (l: string) => [...new RegExp(`<th scope="row">${l}</th>(.*?)</tr>`).exec(page)![1].matchAll(/<td>(.*?)<\/td>/g)].map((m) => m[1].replace(/<span class="sr">.*?<\/span>/g, "").replace(/<[^>]+>/g, ""));
+  const all = async (at: number) => (await Promise.all([0, 1, 2, 3].map((n) => boss.get(`/admin/permissions/overview?place=${at}&part=${n}`)))).map((r) => r.text).join("");
+  const page = (await all(open)).replace(/ data-th="[^"]*"/g, ""), row = (l: string) => [...new RegExp(`<th scope="row">${l}</th>(.*?)</tr>`).exec(page)![1].matchAll(/<td>(.*?)<\/td>/g)].map((m) => m[1].replace(/<span class="sr">.*?<\/span>/g, "").replace(/<[^>]+>/g, ""));
   assert.deepEqual(row("Reply").slice(0, 3), ["–", "Never", "Yes"]); assert.deepEqual(row("Pin topics").slice(0, 3), ["–", "No", "No"]); assert.deepEqual(row("Read").slice(0, 3), ["Yes", "Yes", "Yes"]);
-  assert.match((await boss.get("/admin/permissions/overview")).text, /Warn members/);
+  assert.match(await all(0), /Warn members/); assert.doesNotMatch(page, /Warn members/); assert.equal((await boss.get("/admin/permissions/overview?part=99")).status, 200); assert.equal((await boss.get("/admin/permissions/overview?part=-1.5")).status, 200);
   // Administrators of forums don't learn of hidden ones
   AR.setValue(hosts, other, "view", 0); assert.equal((await lim.get(`/admin/permissions/overview?place=${other}`)).status, 404); assert.doesNotMatch((await lim.get("/admin/permissions/overview")).text, /Other</);
 });

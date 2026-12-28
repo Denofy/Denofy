@@ -78,8 +78,8 @@ get("/admin", (c: Ctx) => {
     [s.guide === "open", "/admin/start", tr("Continue with the first steps"), false],
     [s.maintenance === "1", "/admin/system", tr("Maintenance mode is on. Only administrators see the forum."), true],
     [cases > 0, "/mod", tr`${plural(cases, "case waits", "cases wait")} for the moderators`, false],
-    [!mailEnabled, c.access.isAdmin ? "/admin/mail" : "/admin/settings#mail", tr("No mail server is set up, so nobody can reset a password by email."), true],
-    [queue > 20, "/admin/settings#mail", tr`${plural(queue, "email", "emails")} waiting to be sent`, false],
+    [!mailEnabled, c.access.isAdmin ? "/admin/mail" : "/admin/settings/mail", tr("No mail server is set up, so nobody can reset a password by email."), true],
+    [queue > 20, "/admin/settings/mail", tr`${plural(queue, "email", "emails")} waiting to be sent`, false],
     [lost > 0, "/admin/members?state=refused", tr`Email doesn't reach ${plural(lost, "member", "members")}`, false],
   ] as [boolean, string, string, boolean][]).filter((x) => x[0]).map(([, href, text, bad]) => [href, text, bad]);
   const doors = ([["/admin/forums/new?type=forum", tr("New forum"), "chat"], ["/admin/announcements", tr("Announcements"), "megaphone"], ["/admin/members", tr("Find a member"), "help"], ["/admin/style", tr("Change the look"), "palette"], ["/admin/settings", tr("All settings"), "wrench"]] as [string, string, string][])

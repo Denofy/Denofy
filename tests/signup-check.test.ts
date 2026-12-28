@@ -63,7 +63,7 @@ test("reCAPTCHA only on the page for signing up, and the secret stays here", asy
   await admin.post("/admin", { ...SET, signupCheck: "recaptcha", recaptchaKey: "the-key", recaptchaSecret: "the-secret" });
   await admin.post("/admin", { ...SET, signupCheck: "recaptcha", recaptchaKey: "the-key", recaptchaSecret: "" });
   assert.equal(settings().recaptchaSecret, "the-secret", "An empty field keeps it");
-  assert.doesNotMatch((await admin.get("/admin/settings")).text, /the-secret/);
+  assert.doesNotMatch((await admin.get("/admin/settings/guard")).text, /the-secret/);
   const page = await new Browser().get("/register");
   assert.match(page.text, /data-check="recaptcha" data-task="the-key"/);
   assert.match(String(page.headers["content-security-policy"]), /script-src 'self' https:\/\/www\.google\.com\/recaptcha\//);

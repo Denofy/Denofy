@@ -23,7 +23,7 @@ import { labelTag } from "../views/layout.ts";
 import { areasFor, menu, permissionsAt } from "../admin-menu.ts";
 import { hasMore, mayChangeMember, mustMayChange, mustMayGive } from "../admin-rights.ts";
 import { chosenValue } from "../views/rights.ts";
-import { adder, adminPage, saveBar } from "../views/admin.ts";
+import { adder, adminPage, saveBar, tabs } from "../views/admin.ts";
 import { asset } from "../style.ts";
 import { mailState } from "./mail.ts";
 import { NOTICE } from "../unused.ts";
@@ -34,65 +34,68 @@ export { adminPage };
 
 /* ---------- General ---------- */
 
-get("/admin/settings", (c) => {
-  c.needAdmin();
-  const s = settings();
-  return c.html(adminPage(c, "Settings", html`<nav class="jump" aria-label="Parts of the settings"><a href="#s-forum">The forum</a><a href="#s-join">Joining</a><a href="#s-names">Names</a><a href="#s-guard">Protection</a><a href="#s-posts">Posts</a><a href="#s-data">Stored data</a><a href="#s-robots">Search engines and programs</a><a href="#mail">Email</a></nav>
-    <form method="post" action="/admin" class="parts"><section class="panel form"><h2 id="s-forum">The forum</h2>
-      ${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
-      ${field({ label: tr("Homepage heading"), name: "tagline", value: s.tagline, attrs: 'maxlength="120"' })}
+type Values = ReturnType<typeof settings>;
+/** The settings, one page for each part. The first one is at /admin/settings itself. */
+const PARTS: Record<string, [string, (c: Ctx, s: Values) => Raw]> = {
+  forum: ["The forum", (c, s) => html`${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
       ${languages.size > 1 && select(tr("Language"), "language", [...languages.values()].map((l): [string, string] => [l.code, l.name]), s.language)}
       ${choice(tr("Notice about cookies"), "cookieNotice", [["1", tr("Show it until it is closed")], ["0", tr("Don't show it")]], s.cookieNotice)}
-      <p class="hint">It says that the forum only uses necessary cookies. If an extension sets others or tracks visitors, this notice isn't enough: you need their consent first.</p></section>
-      <section class="panel form"><h2 id="s-join">Joining</h2>
-      ${choice(tr("Registration"), "registration", [["1", tr("Open to everyone")], ["invite", tr("Only with an invitation")], ["0", tr("Closed")]], s.registration)}
+      <p class="hint">It says that the forum only uses necessary cookies. If an extension sets others or tracks visitors, this notice isn't enough: you need their consent first.</p>`],
+  join: ["Joining", (c, s) => html`${choice(tr("Registration"), "registration", [["1", tr("Open to everyone")], ["invite", tr("Only with an invitation")], ["0", tr("Closed")]], s.registration)}
       ${select(tr("Minimum age"), "minAge", [["0", tr("Don't ask")], ...[13, 14, 15, 16, 18].map((n): [number, string] => [n, tr`${n} years`])], s.minAge)}
       <p class="hint">New members confirm that they are old enough. The forum keeps the yes, not a date of birth.</p>
       ${choice(tr("Who can invite others"), "invites", [["staff", tr("Only the team")], ["regular", tr("The team and regular members")], ["members", tr("All members")]], s.invites)}
       <div class="field"><label for="f-welcomeText">Greeting for new members</label><textarea id="f-welcomeText" name="welcomeText" rows="3" maxlength="600" aria-describedby="h-welcomeText">${"\n"}${s.welcomeText}</textarea><small id="h-welcomeText">Shown on the first page with a few first steps, until they close it.</small></div>
       ${choice(tr("Visitors can write a reply before they sign up"), "guestWriting", [["1", tr("Yes, it is kept for a day and posted after signing up")], ["0", tr("No")]], s.guestWriting)}
-      ${select(tr("Forum for introductions"), "introForum", forumOptions(c, tr("None"), s.introForum), s.introForum)}</section>
-      <section class="panel form"><h2 id="s-names">Names</h2>
-      ${choice(tr("Members can change their name themselves"), "nameChange", [["0", tr("No, only administrators change names")], ["1", tr("Yes")]], s.nameChange)}
+      ${select(tr("Forum for introductions"), "introForum", forumOptions(c, tr("None"), s.introForum), s.introForum)}
+      ${mailEnabled && choice(tr("Members must confirm their email address before posting"), "confirmEmail", [["1", tr("Yes")], ["0", tr("No")]], s.confirmEmail)}`],
+  names: ["Names", (c, s) => html`${choice(tr("Members can change their name themselves"), "nameChange", [["0", tr("No, only administrators change names")], ["1", tr("Yes")]], s.nameChange)}
       ${select(tr("Time between two changes of a name"), "nameWait", [["0", tr("None")], ...[7, 30, 90, 180, 365].map((n): [number, string] => [n, plural(n, "day", "days")])], s.nameWait)}
       ${select(tr("Show an earlier name on the profile"), "nameShow", [["0", tr("Never, only the team sees it")], ...[30, 90, 180, 365].map((n): [number, string] => [n, tr`For ${plural(n, "day", "days")}`]), ["36500", tr("Always")]], s.nameShow)}
-      <p class="hint">Earlier names stay reserved for the member in any case, and the log says who changed what.</p></section>
-      <section class="panel form"><h2 id="s-guard">Protection</h2>
-      ${select(tr("Approve new members' posts"), "approval", [["0", tr("Off: everything appears right away")], ["1", tr("First post is reviewed")], ["3", tr("First 3 posts are reviewed")], ["10", tr("First 10 posts are reviewed")]], s.approval)}
+      <p class="hint">Earlier names stay reserved for the member in any case, and the log says who changed what.</p>`],
+  guard: ["Protection", (c, s) => html`${select(tr("Approve new members' posts"), "approval", [["0", tr("Off: everything appears right away")], ["1", tr("First post is reviewed")], ["3", tr("First 3 posts are reviewed")], ["10", tr("First 10 posts are reviewed")]], s.approval)}
       ${select(tr("Links from new members"), "holdLinks", [["0", tr("Appear right away")], ["1", tr("Reviewed until the first post is up")], ["3", tr("Reviewed during the first 3 posts")], ["10", tr("Reviewed during the first 10 posts")]], s.holdLinks)}
       ${select(tr("Hide a post until a moderator decides"), "hideReports", [["0", tr("Never automatically")], ["2", tr("After 2 reports by regular members")], ["3", tr("After 3 reports by regular members")], ["5", tr("After 5 reports by regular members")]], s.hideReports)}
       ${choice(tr("Ask stopforumspam.com at sign-up"), "spamDb", [["0", tr("No, nothing leaves this server")], ["hold", tr("Yes, and review the posts of hits")], ["refuse", tr("Yes, and refuse hits")]], s.spamDb)}
       <p class="hint">If you turn this on, the IP address and a hash of the email address are sent there with every sign-up. Say so in your privacy policy.</p>
-      ${field({ label: tr("Question at sign-up"), name: "signupQuestion", value: s.signupQuestion, hint: tr("Something people in your field know, but programs don't. Leave empty for none."), attrs: 'maxlength="150"' })}
+      ${choice(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
+      <details class="folds"><summary>${tr("Check at sign-up")}<small>${s.signupQuestion || tr("Off")}</small></summary>${field({ label: tr("Question at sign-up"), name: "signupQuestion", value: s.signupQuestion, hint: tr("Something people in your field know, but programs don't. Leave empty for none."), attrs: 'maxlength="150"' })}
       ${field({ label: tr("Accepted answers"), name: "signupAnswer", value: s.signupAnswer, hint: tr("Separate several with commas. Upper and lower case don't matter."), attrs: 'maxlength="200"' })}
       ${choice(tr("Instead of the question"), "signupCheck", [["", tr("Nothing, everyone answers it")], ["calc", tr("The browser does a small calculation")], ["recaptcha", tr("reCAPTCHA by Google")]], s.signupCheck)}
       <p class="hint">Both need a question above, for everyone without JavaScript. The calculation takes about a second and asks nobody else. It slows programs down, but doesn't stop all of them. With reCAPTCHA, browsers load a part of the sign-up page from Google and data of your visitors goes there. Say so in your privacy policy.</p>
       ${field({ label: tr("reCAPTCHA: website key"), name: "recaptchaKey", value: s.recaptchaKey, hint: tr("From Google, for reCAPTCHA v2 with the checkbox."), attrs: 'maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false"' })}
-      ${field({ label: tr("reCAPTCHA: secret key"), name: "recaptchaSecret", type: "password", hint: s.recaptchaSecret ? tr("Leave empty to keep the saved one.") : tr("It is saved in the database of the forum, and so in its backups, too."), attrs: 'maxlength="100" autocomplete="new-password"' })}</section>
-      <section class="panel form"><h2 id="s-posts">Posts</h2>
-      ${select(tr("Members can change and delete their own posts"), "editMinutes", [["0", tr("Always")], ["15", tr("For 15 minutes")], ["60", tr("For an hour")], ["1440", tr("For a day")], ["10080", tr("For a week")], ["43200", tr("For 30 days")]], s.editMinutes)}
+      ${field({ label: tr("reCAPTCHA: secret key"), name: "recaptchaSecret", type: "password", hint: s.recaptchaSecret ? tr("Leave empty to keep the saved one.") : tr("It is saved in the database of the forum, and so in its backups, too."), attrs: 'maxlength="100" autocomplete="new-password"' })}</details>`],
+  posts: ["Posts", (c, s) => html`${select(tr("Members can change and delete their own posts"), "editMinutes", [["0", tr("Always")], ["15", tr("For 15 minutes")], ["60", tr("For an hour")], ["1440", tr("For a day")], ["10080", tr("For a week")], ["43200", tr("For 30 days")]], s.editMinutes)}
       ${choice(tr("Signatures below posts"), "signatures", [["1", tr("Yes, short ones without pictures")], ["0", tr("No")]], s.signatures)}
       ${field({ label: tr("Files members can upload, besides images"), name: "fileTypes", value: s.fileTypes, hint: tr("Endings, separated by commas. Types that can contain programs, such as html or exe, are never accepted. Size limits are set per group."), attrs: 'maxlength="200"' })}
       ${choice(tr("Show title and summary of linked pages"), "linkPreviews", [["1", tr("Yes, the server fetches them once for public posts")], ["0", tr("No")]], s.linkPreviews)}
-      ${choice(tr("Descriptions of pictures, for people who can't see them"), "describePictures", [["0", tr("Voluntary")], ["1", tr("Required, except for decoration")]], s.describePictures)}
-      ${choice(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
-      ${mailEnabled && choice(tr("Members must confirm their email address before posting"), "confirmEmail", [["1", tr("Yes")], ["0", tr("No")]], s.confirmEmail)}
-      ${select(tr("Delete removed topics and posts for good"), "binDays", [["0", tr("Never automatically")], ...[30, 90, 180, 365, 730].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.binDays)}</section>
-      <section class="panel form"><h2 id="s-data">Stored data</h2>
-      ${select(tr("Delete accounts nobody uses"), "unusedDays", [["0", tr("Never automatically")], ...[365, 730, 1095, 1825].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")} without a visit`])], s.unusedDays)}
+      ${choice(tr("Descriptions of pictures, for people who can't see them"), "describePictures", [["0", tr("Voluntary")], ["1", tr("Required, except for decoration")]], s.describePictures)}`],
+  data: ["Stored data", (c, s) => html`${select(tr("Delete accounts nobody uses"), "unusedDays", [["0", tr("Never automatically")], ...[365, 730, 1095, 1825].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")} without a visit`])], s.unusedDays)}
       <p class="hint">Members get an email ${NOTICE} days before, and one visit keeps the account. If their address isn't confirmed or refuses email, it is deleted without one. Posts stay without a name. The team, banned members and accounts with API keys or feeds are left out.</p>
       ${select(tr("Delete accounts whose email address was never confirmed"), "unconfirmedDays", [["0", tr("Never automatically")], ...[7, 30, 90].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.unconfirmedDays)}
       <p class="hint">Only if they haven't written anything and haven't been here in that time.</p>${!mailEnabled && html`<p class="hint">Both need email, which isn't set up yet.</p>`}
-      ${select(tr("Delete entries of the log"), "logDays", [["0", tr("Never automatically")], ...[180, 365, 730, 1825].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.logDays)}</section>
-      <section class="panel form"><h2 id="s-robots">Search engines and programs</h2>
-      ${choice(tr("Search engines"), "indexing", [["1", tr("May list public topics")], ["0", tr("Should not list this forum")]], s.indexing)}
+      ${select(tr("Delete entries of the log"), "logDays", [["0", tr("Never automatically")], ...[180, 365, 730, 1825].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.logDays)}
+      ${select(tr("Delete removed topics and posts for good"), "binDays", [["0", tr("Never automatically")], ...[30, 90, 180, 365, 730].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.binDays)}`],
+  robots: ["Search engines and programs", (c, s) => html`${choice(tr("Search engines"), "indexing", [["1", tr("May list public topics")], ["0", tr("Should not list this forum")]], s.indexing)}
       ${choice(tr("Programs that collect text for AI training"), "blockAi", [["1", tr("Refuse the known ones")], ["0", tr("Allow")]], s.blockAi)}
       <div class="field"><label for="f-blockedAgents">Refuse more programs</label><textarea id="f-blockedAgents" name="blockedAgents" rows="3" maxlength="2000" aria-describedby="h-blockedAgents">${"\n"}${s.blockedAgents}</textarea>
-        <small id="h-blockedAgents">Part of the name they send (User-Agent), one per line, at least four characters.</small></div>
-      </section>${saveBar(tr("Save settings"))}</form>
-    <section class="panel form" id="mail"><h2>Email</h2>${mailEnabled ? html`${mailState()}
+        <small id="h-blockedAgents">Part of the name they send (User-Agent), one per line, at least four characters.</small></div>`],
+};
+const partAt = (key: string) => key === "forum" ? "/admin/settings" : `/admin/settings/${key}`;
+const settingsPage = (c: Ctx, now: string, body: Raw): Raw => adminPage(c, "Settings", html`${tabs(tr("Parts of the settings"), [...trPairs(Object.entries(PARTS).map(([k, [l]]): [string, string] => [k, l])), ["mail", tr("Email")] as [string, string]].map(([k, l]) => [partAt(k), l]), partAt(now))}${body}`);
+const settingsPart = (c: Ctx, key: string) => c.html(settingsPage(c, key, html`<form method="post" action="/admin"><input type="hidden" name="part" value="${key}"><section class="panel form"><h2>${tr(PARTS[key][0])}</h2>
+      ${PARTS[key][1](c, settings())}</section>${saveBar(tr("Save settings"))}</form>`));
+get("/admin/settings", (c) => { c.needAdmin(); return settingsPart(c, "forum"); });
+get("/admin/settings/mail", (c) => {
+  c.needAdmin();
+  return c.html(settingsPage(c, "mail", html`<section class="panel form"><h2>Email</h2>${mailEnabled ? html`${mailState()}
       <div class="row"><form method="post" action="/admin/test-mail"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>${c.access.isAdmin && html`<a class="btn quiet" href="/admin/mail">Change the mail server</a>`}</div>`
       : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email.</p>${c.access.isAdmin ? html`<p><a class="btn" href="/admin/mail">Set up email</a></p>` : html`<p class="hint">A full administrator can do that.</p>`}`}</section>`));
+});
+get("/admin/settings/:part", (c) => {
+  c.needAdmin();
+  if (c.params.part === "forum" || !Object.hasOwn(PARTS, c.params.part)) throw notFound();
+  return settingsPart(c, c.params.part);
 });
 /** 0 = never. Nobody loses accounts after a day because of a typing error. */
 const days = (n: number, least: number) => String(n > 0 ? Math.min(Math.max(least, n), 3650) : 0);
@@ -106,15 +109,15 @@ post("/admin", async (c) => {
   if (check === "recaptcha" && !(captcha.recaptchaKey && captcha.recaptchaSecret)) throw new HttpError(422, "Enter both keys from Google for reCAPTCHA.");
   saveSettings({
     ...(f.has("signupCheck") ? { signupCheck: check, ...captcha } : {}),
-    name: f.str("name", 40) || "Denofy", tagline: f.str("tagline", 120),
-    registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1",
+    ...(f.has("name") ? { name: f.str("name", 40) || "Denofy" } : {}),
+    ...(f.has("registration") ? { registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1" } : {}),
     ...(f.has("invites") ? { invites: ["members", "regular"].includes(f.str("invites")) ? f.str("invites") : "staff", welcomeText: f.text("welcomeText").slice(0, 600), introForum: String(f.int("introForum")) } : {}),
     ...(f.has("guestWriting") ? { guestWriting: f.str("guestWriting") === "0" ? "0" : "1" } : {}),
     ...(f.has("cookieNotice") ? { cookieNotice: f.str("cookieNotice") === "0" ? "0" : "1" } : {}),
     ...(f.has("nameChange") ? { nameChange: f.str("nameChange") === "1" ? "1" : "0", nameWait: String(Math.min(Math.max(0, f.int("nameWait")), 3650)), nameShow: String(Math.min(Math.max(0, f.int("nameShow")), 36500)) } : {}),
     ...(languages.has(f.str("language")) ? { language: f.str("language") } : {}),
     ...(f.has("confirmEmail") ? { confirmEmail: f.str("confirmEmail") === "0" ? "0" : "1" } : {}),
-    signupQuestion: f.str("signupQuestion", 150), signupAnswer: f.str("signupAnswer"),
+    ...(f.has("signupQuestion") ? { signupQuestion: f.str("signupQuestion", 150), signupAnswer: f.str("signupAnswer") } : {}),
     ...(f.has("staff2fa") ? { staff2fa: f.str("staff2fa") === "1" ? "1" : "0" } : {}),
     ...(f.has("holdLinks") ? { holdLinks: String(Math.min(Math.max(0, f.int("holdLinks")), 100)) } : {}),
     ...(f.has("indexing") ? { indexing: f.str("indexing") === "0" ? "0" : "1", blockAi: f.str("blockAi") === "0" ? "0" : "1" } : {}),
@@ -126,9 +129,9 @@ post("/admin", async (c) => {
     ...(f.has("minAge") ? { minAge: String(Math.min(Math.max(0, f.int("minAge")), 21)) } : {}),
     ...(f.has("unusedDays") ? { unusedDays: days(f.int("unusedDays"), 180), unconfirmedDays: days(f.int("unconfirmedDays"), 7), logDays: days(f.int("logDays"), 30) } : {}),
     ...(f.has("binDays") ? { binDays: String(Math.min(Math.max(0, f.int("binDays")), 3650)) } : {}),
-    approval: String(Math.min(Math.max(0, f.int("approval")), 100)),
+    ...(f.has("approval") ? { approval: String(Math.min(Math.max(0, f.int("approval")), 100)) } : {}),
   });
-  return c.redirect("/admin/settings", "Settings saved.");
+  return c.redirect(partAt(Object.hasOwn(PARTS, f.str("part")) ? f.str("part") : "forum"), "Settings saved.");
 });
 
 /* ---------- Forums ---------- */
@@ -181,14 +184,15 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
   return adminPage(c, n.id ? n.title : isForum ? fresh : tr("New category"), html`${!!n.id && kind === "data" && html`<p><a class="btn quiet" href="/admin/forums/${n.id}/fields">Fields of the entries</a></p>`}${problem(error)}
     <form method="post" class="panel form"><input type="hidden" name="type" value="${n.type}">
       ${field({ label: tr("Title"), name: "title", value: n.title, attrs: 'required maxlength="80"' })}${isForum && select(tr("Kind"), "kind", trPairs(KINDS), kind)}
-      ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${!kind && (onlyTexts(questionsOf(n)) ? html`${area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${n.id && html`<p class="hint"><a href="/admin/forums/${n.id}/questions">Choices, numbers and checkboxes as answers</a></p>`}`
-      : html`<div class="field"><b>Questions for new topics</b><ul>${questionsOf(n).map((q) => html`<li>${q.text}</li>`)}</ul><a href="/admin/forums/${n.id}/questions">Change the questions</a></div>`)}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
-      ${isForum && html`<label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label>${!kind && html`<label class="check"><input type="checkbox" name="answers"${n.answers && raw(" checked")}> Members can vote for answers here, and the best answers come first</label>`}<label class="check"><input type="checkbox" name="menu"${n.menu && raw(" checked")}> Show in the menu at the top</label>${kind === "data" && select(tr("Show entries as"), "display", [["", tr("Table")], ["cards", tr("Cards with pictures")]], n.display ?? "")}${kind === "downloads" && html`${select(tr("Support topics"), "support", [["", tr("None: questions go into the comments")], ...[...c.access.nodes.values()].filter((x) => x.type === "forum" && !x.kind && !x.private_topics && known(c, x)).map((x): [number, string] => [x.id, tr`In ${x.title}`])], n.support_id ?? "")}<p class="hint">With a forum chosen, every new download gets a topic of its own there. Everybody who reads that forum sees the names of the downloads.</p>
+      ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}${kind === "data" && select(tr("Show entries as"), "display", [["", tr("Table")], ["cards", tr("Cards with pictures")]], n.display ?? "")}${kind === "downloads" && html`${select(tr("Support topics"), "support", [["", tr("None: questions go into the comments")], ...[...c.access.nodes.values()].filter((x) => x.type === "forum" && !x.kind && !x.private_topics && known(c, x)).map((x): [number, string] => [x.id, tr`In ${x.title}`])], n.support_id ?? "")}<p class="hint">With a forum chosen, every new download gets a topic of its own there. Everybody who reads that forum sees the names of the downloads.</p>
         <label class="check"><input type="checkbox" name="guests"${(n.guests ?? (!n.id || (AR.valuesOf(GUEST, n.id).download ?? 1) > 0)) && raw(" checked")}> Guests may download, if they can read this area</label>`}`}
-      ${isForum && html`<label class="check"><input type="checkbox" name="private"${n.private_topics && raw(" checked")} aria-describedby="h-private"> Private topics: members see only their own here</label><small id="h-private" class="under">For support or applications. Besides the author, only groups that may moderate this forum see a topic, and administrators. If you turn this off later, everyone who can read the forum sees all topics.</small>`}
       ${isForum && symbolPicker(n.icon ?? "")}
-      ${field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}
       ${n.id ? html`<input type="hidden" name="keep" value="1">` : select(tr("Who can use it"), "access", Object.entries(AR.STARTS).map(([k, l]): [string, string] => [k, tr(l)]), n.access ?? (kind === "articles" ? "news" : ""))}
+      ${isForum ? html`<details class="folds"${!!error && raw(" open")}><summary>${tr("Advanced")}<small>${tr("Hints and questions, votes, private topics, order")}</small></summary>${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${!kind && (onlyTexts(questionsOf(n)) ? html`${area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${n.id && html`<p class="hint"><a href="/admin/forums/${n.id}/questions">Choices, numbers and checkboxes as answers</a></p>`}`
+      : html`<div class="field"><b>Questions for new topics</b><ul>${questionsOf(n).map((q) => html`<li>${q.text}</li>`)}</ul><a href="/admin/forums/${n.id}/questions">Change the questions</a></div>`)}
+        <label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label>${!kind && html`<label class="check"><input type="checkbox" name="answers"${n.answers && raw(" checked")}> Members can vote for answers here, and the best answers come first</label>`}<label class="check"><input type="checkbox" name="menu"${n.menu && raw(" checked")}> Show in the menu at the top</label>
+        <label class="check"><input type="checkbox" name="private"${n.private_topics && raw(" checked")} aria-describedby="h-private"> Private topics: members see only their own here</label><small id="h-private" class="under">For support or applications. Besides the author, only groups that may moderate this forum see a topic, and administrators. If you turn this off later, everyone who can read the forum sees all topics.</small>
+        ${field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}</details>` : field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}
       <button class="btn">Save</button></form>
     ${n.id && whoCan(c, n)}
     ${n.id && html`<form method="post" action="/admin/forums/${n.id}/delete" data-confirm="Delete “${n.title}”?"><button class="btn danger">Delete</button> <span class="hint">Only possible when nothing is left in it.</span></form>`}`);

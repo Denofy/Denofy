@@ -97,11 +97,11 @@ test("The overview shows what waits first, and the way of the numbers as decorat
 });
 
 test("Settings with a few short answers show them side by side, and the search still finds them", async () => {
-  const page = async () => (await admin.get("/admin/settings")).text, on = async (name: string) => new RegExp(`<input type="radio" name="${name}" value="([^"]*)" id="f-${name}" checked>`).exec(await page())?.[1];
+  const page = async (part = "join") => (await admin.get(`/admin/settings/${part}`)).text, on = async (name: string) => new RegExp(`<input type="radio" name="${name}" value="([^"]*)" id="f-${name}" checked>`).exec(await page(name === "signatures" ? "posts" : "join"))?.[1];
   assert.equal(await on("registration"), "1"); assert.match(await page(), /<label for="f-registration">Registration<\/label><span class="seg choice" role="radiogroup" aria-label="Registration">/);
-  assert.match(await page(), /<select id="f-staff2fa"/, "long answers stay a list");
+  assert.match(await page("guard"), /<select id="f-staff2fa"/, "long answers stay a list");
   const now = settings().signatures; saveSettings({ signatures: "0" }); assert.equal(await on("signatures"), "0"); saveSettings({ signatures: now });
-  assert.match((await admin.get("/admin/search?q=invitation")).text, /href="\/admin\/settings#f-registration"/, "by its answers, too");
+  assert.match((await admin.get("/admin/search?q=invitation")).text, /href="\/admin\/settings\/join#f-registration"/, "by its answers, too");
 });
 
 test("Forms for something new are folded up, unless the list is empty or something was wrong", async () => {
@@ -199,4 +199,11 @@ test("Quotation marks at the start hang outside", () => {
   assert.match(render("> “Measure twice”\n>\n> cut once").html, /<blockquote><p class="hang">“Measure twice”<\/p>\n<p>cut once<\/p>/);
   assert.match(render('> "Measure twice"').html, /<p class="hang">&quot;/); assert.doesNotMatch(render("“Not in a quote”").html, /hang/);
   assert.equal(String(hang("“Yes”")), ' class="hang"'); assert.equal(hang("No “quote”"), false);
+});
+
+test("A topic has one menu, and only the team finds the tools to moderate in it", async () => {
+  const id = F.createTopic(open, uid("Anna"), "One menu", "Text"), title = async (x: Browser) => /<div class="title">[\s\S]*?<div class="thread/.exec((await x.get(`/topic/${id}`)).text)![0];
+  const forTeam = await title(admin), forAnna = await title(b.Anna);
+  for (const html of [forTeam, forAnna]) { assert.equal(html.match(/<details class="menu">/g)?.length, 1); assert.match(html, new RegExp(`/topic/${id}/print`)); }
+  assert.match(forTeam, new RegExp(`action="/topic/${id}/moderate"`)); assert.doesNotMatch(forAnna, /\/moderate"/);
 });

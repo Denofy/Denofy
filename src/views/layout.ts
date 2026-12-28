@@ -160,7 +160,7 @@ export function layout(c: Ctx, p: Page): Raw {
   const n = u ? unreadNotices(c.access) : 0;
   const m = u ? unreadConversations(u.id) : 0;
   const cases = u && c.access.moderatesAny ? openCases(c.access) + lonely(c.access).length : 0;
-  const pages = published(), look = styleLink(skin, c.path !== "/admin/style", trying), logo = asset("logo"), icon512 = asset("icon");
+  const pages = published(), look = styleLink(skin, !c.path.startsWith("/admin/style"), trying), logo = asset("logo"), icon512 = asset("icon");
   const first = front(c.access), place = Number(/^\/forum\/(\d+)/.exec(c.path)?.[1] ?? /^\/forum\/(\d+)/.exec(p.crumbs?.at(-1)?.[0] ?? "")?.[1]);
   const chosen = entries(), usual = usualMenu(c.access, c.path, place), mainly = chosen.length ? arranged(usual, chosen, c.access, c.path) : [...usual, ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href }))];
   const items: Item[] = [

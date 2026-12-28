@@ -10,7 +10,7 @@ import { arranged, entries, inOrder, isOwn, problemWith, type Entry, type Item, 
 import { guest } from "../seo.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { ownLinks, problem, usualMenu } from "../views/layout.ts";
-import { adminPage, saveBar } from "../views/admin.ts";
+import { adder, adminPage, layoutTabs } from "../views/admin.ts";
 
 const WHO: [Who, string][] = [["all", "Everyone"], ["guests", "Only guests"], ["members", "Only members"], ["groups", "Only certain groups"]];
 const NEW = "fresh";
@@ -19,7 +19,7 @@ const freeKey = (list: Entry[]) => `own:${1 + Math.max(0, ...list.filter((e) => 
 
 /** The usual entries, as this administrator would see them. */
 const usual = (c: Ctx) => usualMenu(c.access, "/admin/menu");
-/** What was saved, and what came up since. Without anything, the usual menu with the lines from the page Layout. */
+/** What was saved, and what came up since. Without anything, the usual menu with the lines that older versions kept. */
 function now(c: Ctx): Entry[] {
   const saved = entries(), own = saved.length ? [] : ownLinks(settings().menuLinks);
   const list = [...saved, ...usual(c).filter((x) => !saved.some((e) => e.key === x.key)).map((x) => blank(x.key!))];
@@ -45,18 +45,19 @@ function page(c: Ctx, list: Entry[], x: { error?: string; preview?: boolean; mov
       ${pick("who", i, tr("Who sees it"), trPairs(WHO), e.who)}</div>
       <fieldset class="row"><legend>${tr("Groups, for “Only certain groups”")}</legend>${groups.map((g) => html`<label class="check"><input type="checkbox" name="group-${i}" value="${g.id}"${e.groups.includes(Number(g.id)) && raw(" checked")}> ${tr(g.name)}</label>`)}</fieldset>`;
   const level = (e: Entry) => list.filter((o) => o.under === e.under);
-  return adminPage(c, tr("Main menu"), html`${problem(x.error)}${x.preview && preview(c, list)}
-    <p>What stands at the top of every page, and in the menu on phones. Hiding an entry doesn't lock the page behind it: who may see that is decided by the permissions.</p>
-    <form method="post" action="/admin/menu"><button class="sr" tabindex="-1" name="do" value="preview" aria-hidden="true">Preview</button>
-      <ol class="menu-list">${list.map((e, i) => html`<li class="panel${e.under && " deep"}${!e.show && " off"}" id="e-${i}"><input type="hidden" name="key" value="${e.key}">
-        <div class="row"><span class="plate" aria-hidden="true">${e.sign || names.get(e.key)?.sign ? symbol(e.sign || names.get(e.key)!.sign!) : icon(names.get(e.key)?.icon ?? "dot")}</span><strong>${nameOf(e)}</strong>
-          <span class="push row"><label class="check"><input type="checkbox" name="show-${i}"${e.show && raw(" checked")}> Show<span class="sr"> ${nameOf(e)}</span></label>
-          <label>${tr("Position")} <input class="short" type="number" name="at-${i}" min="1" max="99" value="${i + 1}" aria-label="${tr`Position of ${nameOf(e)}`}"></label>
-          <button class="btn quiet small" name="do" value="up:${e.key}"${level(e)[0] === e && raw(" disabled")}${x.moved === `up:${e.key}` && raw(" autofocus")} aria-label="${tr`Move ${nameOf(e)} up`}">↑</button><button class="btn quiet small" name="do" value="down:${e.key}"${level(e).at(-1) === e && raw(" disabled")}${x.moved === `down:${e.key}` && raw(" autofocus")} aria-label="${tr`Move ${nameOf(e)} down`}">↓</button></span></div>
-        <details${x.error && problemWith([...list.filter((o) => o.key === e.under), e]) === x.error && raw(" open")}><summary>Name, symbol, place and who sees it<span class="sr"> (${nameOf(e)})</span></summary>${names.has(e.key) && html`<p class="hint">${tr`Without a name of your own it is called “${names.get(e.key)!.label}”, in the language of each reader.`}</p>`}${fields(e, i)}
-          ${isOwn(e.key) && html`<label class="check"><input type="checkbox" name="gone-${i}"> Remove this entry</label>`}${!isOwn(e.key) && !names.has(e.key) && html`<p class="hint">Not in use at the moment, for example because its page or extension is off.</p>`}</details></li>`)}</ol>
-      <section class="panel form"><h2>New entry</h2><p class="hint">Leave out the address if it should only open what stands below it. Until something does, nobody sees it.</p>${fields(x.fresh ?? blank(NEW), NEW)}</section>
-      <div class="row"><button class="btn quiet" name="do" value="preview">Preview</button></div>${saveBar(tr("Save"))}</form>
+  // What stands below an entry is inside of it, so both move together
+  const row = (e: Entry): Raw => { const i = list.indexOf(e), name = nameOf(e), inside = e.under ? [] : list.filter((o) => o.under === e.key), usualOne = names.get(e.key); return html`<li id="e-${i}"${!e.show && raw(' class="off"')}><input type="hidden" name="at-${i}" value="${i + 1}">
+        <div class="panel"><div class="row"><span class="grip" aria-hidden="true"></span><span class="plate" aria-hidden="true">${e.sign || usualOne?.sign ? symbol(e.sign || usualOne!.sign!) : icon(usualOne?.icon ?? "dot")}</span><strong>${name}</strong>
+          <span class="push row"><label class="check"><input class="switch" type="checkbox" name="show-${i}"${e.show && raw(" checked")}> Show<span class="sr"> ${name}</span></label>
+          <button class="act" name="do" value="up:${e.key}"${level(e)[0] === e && raw(" disabled")}${x.moved === `up:${e.key}` && raw(" autofocus")} aria-label="${tr`Move ${name} up`}">↑</button><button class="act" name="do" value="down:${e.key}"${level(e).at(-1) === e && raw(" disabled")}${x.moved === `down:${e.key}` && raw(" autofocus")} aria-label="${tr`Move ${name} down`}">↓</button></span></div>
+        <details${x.error && problemWith([...list.filter((o) => o.key === e.under), e]) === x.error && raw(" open")}><summary>Name, symbol, place and who sees it<span class="sr"> (${name})</span></summary>${usualOne && html`<p class="hint">${tr`Without a name of your own it is called “${usualOne.label}”, in the language of each reader.`}</p>`}${fields(e, i)}
+          ${isOwn(e.key) && html`<label class="check"><input type="checkbox" name="gone-${i}"> Remove this entry</label>`}${!isOwn(e.key) && !usualOne && html`<p class="hint">Not in use at the moment, for example because its page or extension is off.</p>`}</details></div>${inside.length > 0 && html`<ol>${inside.map(row)}</ol>`}</li>`; };
+  return adminPage(c, tr("Layout"), html`${layoutTabs("/admin/menu")}${problem(x.error)}${x.preview && preview(c, list)}
+    <p>What stands at the top of every page, and in the menu on phones. Drag the entries into the order you like. Hiding one doesn't lock the page behind it: who may see that is decided by the permissions.</p>
+    <form method="post" action="/admin/menu" data-menu><button class="sr" tabindex="-1" name="do" value="preview" aria-hidden="true">Preview</button>${list.map((e) => html`<input type="hidden" name="key" value="${e.key}">`)}
+      <ol class="menu-list">${list.filter((e) => !e.under || !list.some((o) => o.key === e.under && !o.under)).map(row)}</ol>
+      ${adder(tr("New entry"), x.fresh, html`<section class="panel form"><h2>New entry</h2><p class="hint">Leave out the address if it should only open what stands below it. Until something does, nobody sees it.</p>${fields(x.fresh ?? blank(NEW), NEW)}</section>`)}
+      <div class="savebar"><button class="btn">${tr("Save")}</button><button class="btn quiet" name="do" value="preview">Preview</button><span class="hint" data-unsaved hidden>There are changes you haven't saved.</span></div></form>
     ${entries().length > 0 && html`<form method="post" action="/admin/menu" class="panel form" data-confirm="Go back to the standard menu? Your order, names and entries are lost."><h2>Standard menu</h2><p>Every entry in its usual place, with its usual name.</p><button class="btn quiet" name="do" value="reset">Back to the standard menu</button></form>`}`);
 }
 

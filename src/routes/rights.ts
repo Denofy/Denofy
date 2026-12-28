@@ -10,7 +10,7 @@ import { html, raw, type Raw } from "../html.ts";
 import { tr } from "../i18n.ts";
 import { duration } from "../posting.ts";
 import { plural } from "../util.ts";
-import { saveBar } from "../views/admin.ts";
+import { saveBar, tabs } from "../views/admin.ts";
 import { field, problem, select, userLink } from "../views/layout.ts";
 import { chosenValue, fallsTo, forGuests, labelOf, line, part, path, permissionsPage, placesOf, says, word, type Falls } from "../views/rights.ts";
 import { forumOf } from "./admin.ts";
@@ -268,6 +268,7 @@ get("/admin/permissions/overview", (c) => {
     return g.id === GUEST && r !== "view" ? text : html`<a href="${permissionsAt(place, g.id)}#p-${r}">${text}</a>`;
   };
   const who = groups.some(({ g }) => String(g.id) === c.q("who")) ? c.q("who") : "2", per = c.q("by") === "forum";
+  const at = Math.min(Math.max(0, Number(c.q("part")) || 0), parts.length - 1) | 0, partAt = (i: number) => `/admin/permissions/overview?place=${place}&who=${who}&part=${i}`;
   const kinds = html`<nav class="who" aria-label="What to compare"><a href="/admin/permissions/overview?place=${place}&who=${who}"${!per && raw(' aria-current="true"')}>All groups in one place</a><a href="/admin/permissions/overview?by=forum&place=${place}&who=${who}"${per && raw(' aria-current="true"')}>One group in all forums</a></nav>`;
   if (per) {
     const { g, a } = groups.find((x) => String(x.g.id) === who)!, names: AnyRight[] = g.id === GUEST ? ["view"] : [...WRITING, "moderate"];
@@ -280,7 +281,7 @@ get("/admin/permissions/overview", (c) => {
         <tbody>${placesOf(c).map(({ n: at, deep }) => html`<tr${at.type === "category" && raw(' class="cat"')}><th scope="row"><span class="deep-${Math.min(deep, 4)}">${at.title}</span></th>${names.map((r) => html`<td>${cell(at, r)}</td>`)}</tr>`)}</tbody></table></div></div>` }));
   }
   return c.html(permissionsPage(c, { tab: "overview", place, who, body: html`${kinds}<h2>${n ? tr`All groups in “${n.title}”` : tr("All groups everywhere")}</h2><p class="perm-note">What people can do whose main group this is. Bold means that it is set exactly here. Click on an answer to change it.</p>
-    ${parts.map(([title, names]) => html`<h3>${title}</h3><div class="panel scroll"><table class="rights matrix"><thead><tr><th>Permission</th>${groups.map(({ g }) => html`<th scope="col"><a href="${permissionsAt(place, g.id)}">${tr(g.name)}</a></th>`)}</tr></thead>
+    ${tabs(tr("What to compare"), parts.map(([title], i) => [partAt(i), title]), partAt(at))}${[parts[at]].map(([title, names]) => html`<h3 class="sr">${title}</h3><div class="panel scroll"><table class="rights matrix"><thead><tr><th>Permission</th>${groups.map(({ g }) => html`<th scope="col"><a href="${permissionsAt(place, g.id)}">${tr(g.name)}</a></th>`)}</tr></thead>
       <tbody>${names.map((r) => html`<tr><th scope="row">${labelOf(r)}</th>${groups.map((x) => html`<td>${answer(x, r)}</td>`)}</tr>`)}</tbody></table></div>`)}
     <p class="hint">Full administrators can always do everything. ${!place && tr("Forums can be set up differently, so choose one to see what counts there.")}</p>` }));
 });

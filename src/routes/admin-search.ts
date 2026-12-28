@@ -47,7 +47,7 @@ async function search(c: Ctx, q: string): Promise<Hit[]> {
       const page = await inside(c, at).catch(() => "");
       // Pages without an entry of their own in the menu
       if (at === p.href) add(at, tr(p.label), "", tr(g.label), [...page.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1])).filter(Boolean).join(" · "), 3);
-      else add(at, text(/<h1>([\s\S]*?)<\/h1>/.exec(page)?.[1] ?? ""), "", where);
+      else { const name = text(/<h1>([\s\S]*?)<\/h1>/.exec(page)?.[1] ?? ""); if (name !== tr(p.label)) add(at, name, "", where); }
       for (const x of parts(page)) add(`${at}#${x.id}`, x.label, x.hint, where, x.more);
     }
   }

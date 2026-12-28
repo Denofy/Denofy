@@ -70,7 +70,7 @@ function page(c: Ctx, v = saved(), error = ""): Raw {
       ${field({ label: tr("User name"), name: "smtpUser", value: v.smtpUser, hint: tr("Often the whole email address. Leave empty if the server wants no login."), attrs: 'maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false"' })}
       ${field({ label: tr("Password"), name: "smtpSecret", type: "password", hint: now.smtpSecret ? tr("Leave empty to keep the saved one. It is needed again for another server or user name.") : tr("It is saved in the database of the forum, and so in its backups, too."), attrs: 'maxlength="500" autocomplete="new-password"' })}
       ${field({ label: tr("Sender address"), name: "mailFrom", value: v.mailFrom, type: "email", hint: tr("Members see it as the sender. Most providers only accept addresses of your own account."), attrs: 'required maxlength="200" placeholder="forum@example.org" autocomplete="off"' })}
-      <p class="hint">Once email works, members have to confirm their address before they can post, also those who are already here. You can turn that off in <a href="/admin/settings#s-posts">the settings</a>.</p>
+      <p class="hint">Once email works, members have to confirm their address before they can post, also those who are already here. You can turn that off in <a href="/admin/settings/join#f-confirmEmail">the settings</a>.</p>
       <p class="hint">The test sends an email to ${c.user!.email}. Nothing is saved if that fails.</p>
       <div class="row"><button class="btn" name="act" value="test">Test and save</button><button class="btn quiet" name="act" value="save">Save without a test</button></div></form>
     ${!!now.smtpHost && html`<form method="post" action="/admin/mail/remove" class="panel form" data-confirm="Delete the saved mail server?"><h2>${serverMail.url ? tr("Use the settings of the server") : tr("Turn email off")}</h2>
@@ -159,7 +159,7 @@ function lookOf(read: (name: string) => string, footer = read("mailFooter")): Le
 get("/admin/mail/design", (c) => {
   c.needAdmin();
   const s = settings();
-  return c.html(adminPage(c, "Email design", html`<form method="post" class="panel form" data-letter><h2>Look</h2>
+  return c.html(adminPage(c, "Email design", html`<div class="beside"><form method="post" class="panel form" data-letter><h2>Look</h2>
       <p>This is how everything looks that the forum sends by email. With JavaScript, the preview shows your choice right away. Emails change once you save.</p>
       ${choice(tr("Kind of email"), "mailFormat", [["", tr("With design")], ["text", tr("Only text")]], s.mailFormat)}
       ${choice(tr("Colours"), "mailColors", [["", tr("As on the forum")], ["own", tr("Your own")]], s.mailColors)}
@@ -175,7 +175,7 @@ get("/admin/mail/design", (c) => {
     <section class="panel form"><h2>Preview</h2><form data-letter-view hidden><div class="row">
       ${choice(tr("Email"), "sample", [["", tr("Confirmation")], ["news", tr("Notifications")]], "")}${choice(tr("Shown in"), "scheme", [["light", tr("Light")], ["dark", tr("Dark")]], "light")}</div></form>
       <iframe class="letter" src="/admin/mail/design/preview" title="Preview" sandbox></iframe>
-      <p class="hint">Mail programs differ a little. Programs that show no design get the same as text.</p></section>`));
+      <p class="hint">Mail programs differ a little. Programs that show no design get the same as text.</p></section></div>`));
 });
 /** A page of its own in a frame, because emails bring their styles along, which pages of the forum may not. */
 get("/admin/mail/design/preview", (c) => {
