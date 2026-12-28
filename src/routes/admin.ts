@@ -69,6 +69,7 @@ get("/admin/settings", (c) => {
       ${choice(tr("Signatures below posts"), "signatures", [["1", tr("Yes, short ones without pictures")], ["0", tr("No")]], s.signatures)}
       ${field({ label: tr("Files members can upload, besides images"), name: "fileTypes", value: s.fileTypes, hint: tr("Endings, separated by commas. Types that can contain programs, such as html or exe, are never accepted. Size limits are set per group."), attrs: 'maxlength="200"' })}
       ${choice(tr("Show title and summary of linked pages"), "linkPreviews", [["1", tr("Yes, the server fetches them once for public posts")], ["0", tr("No")]], s.linkPreviews)}
+      ${choice(tr("Descriptions of pictures, for people who can't see them"), "describePictures", [["0", tr("Voluntary")], ["1", tr("Required, except for decoration")]], s.describePictures)}
       ${choice(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
       ${mailEnabled && choice(tr("Members must confirm their email address before posting"), "confirmEmail", [["1", tr("Yes")], ["0", tr("No")]], s.confirmEmail)}
       ${select(tr("Delete removed topics and posts for good"), "binDays", [["0", tr("Never automatically")], ...[30, 90, 180, 365, 730].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.binDays)}</section>
@@ -109,6 +110,7 @@ post("/admin", async (c) => {
     ...(f.has("holdLinks") ? { holdLinks: String(Math.min(Math.max(0, f.int("holdLinks")), 100)) } : {}),
     ...(f.has("indexing") ? { indexing: f.str("indexing") === "0" ? "0" : "1", blockAi: f.str("blockAi") === "0" ? "0" : "1" } : {}),
     ...(f.has("blockedAgents") ? { blockedAgents: f.text("blockedAgents").slice(0, 2000).split("\n").map((l) => l.trim()).filter((l) => l.length > 3).join("\n") } : {}),
+    ...(f.has("describePictures") ? { describePictures: f.str("describePictures") === "1" ? "1" : "0" } : {}),
     ...(f.has("editMinutes") ? { editMinutes: String(Math.min(Math.max(0, f.int("editMinutes")), 525600)), linkPreviews: f.str("linkPreviews") === "0" ? "0" : "1", fileTypes: cleanTypes(f.str("fileTypes")).join(", ") } : {}),
     ...(f.has("signatures") ? { signatures: f.str("signatures") === "0" ? "0" : "1" } : {}),
     ...(f.has("hideReports") ? { hideReports: String(Math.min(Math.max(0, f.int("hideReports")), 100)), spamDb: ["hold", "refuse"].includes(f.str("spamDb")) ? f.str("spamDb") : "0" } : {}),

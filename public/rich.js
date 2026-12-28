@@ -418,7 +418,9 @@ export function rich(ed, area, tr) {
     const a = near("a"), pre = near("pre"), cell = near("td, th"), key = picture ? "img" + path(picture) : a ? "a" + path(a) : pre ? "pre" + path(pre) : cell ? "table" : "";
     if (key === lastBar && key !== "table") return;
     lastBar = key; bar.hidden = !key;
-    if (picture) { const x = picture; bar.replaceChildren(input(tr("Description for people who can't see it"), x.alt, (v) => { x.alt = v; later(); }), small(tr("Remove picture"), () => { const p = x.parentElement; x.remove(); if (!p.childNodes.length) p.append(el("br")); picture = null; caretEnd(p); changed(); })); }
+    if (picture) { const x = picture; const text = input(tr("Description for people who can't see it"), x.alt === "-" ? "" : x.alt, (v) => { x.alt = v; later(); }), field = text.querySelector("input"), box = el("input", { type: "checkbox", checked: x.alt === "-" }), plain = el("label", { className: "check" }, box, tr("Only decoration"));
+      field.disabled = box.checked; box.addEventListener("change", () => { field.disabled = box.checked; x.alt = box.checked ? "-" : field.value; later(); });
+      bar.replaceChildren(text, plain, small(tr("Remove picture"), () => { const p = x.parentElement; x.remove(); if (!p.childNodes.length) p.append(el("br")); picture = null; caretEnd(p); changed(); })); }
     else if (a) linkBar(a);
     else if (pre) bar.replaceChildren(input(tr("Language"), pre.dataset.lang, (v) => { if (/^[\w+#.-]{0,20}$/.test(v.trim())) { pre.dataset.lang = v.trim(); later(); } }, "js, python, sql …"));
     else if (cell) bar.replaceChildren(small(tr("Add row"), () => cells("row")), small(tr("Add column"), () => cells("col")), small(tr("Delete row"), () => cells("norow")), small(tr("Delete column"), () => cells("nocol")), small(tr("Delete table"), () => cells("none")));

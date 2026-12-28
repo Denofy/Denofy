@@ -48,9 +48,11 @@ const file = async (who: Name, name = "a.zip", data = name.endsWith(".png") ? pn
 type Pairs = [string, string][];
 /** Several values with the same name, as a form with boxes to tick sends them. */
 const form = (who: Browser, path: string, x: Pairs) => who.send("POST", path, Buffer.from(new URLSearchParams(x).toString()), { "content-type": "application/x-www-form-urlencoded" });
+/** Ticks “Only decoration” for every picture without a caption. */
+const described = (x: Pairs): Pairs => [...x, ...x.filter(([k, v]) => k === "item" && !x.some(([n]) => n === `note-${v}`)).map(([, v]): [string, string] => [`plain-${v}`, "on"])];
 const items = (postId: number) => X.itemsOf(postId).map((f) => [f.name, f.note]);
 const sendAlbum = (who: Name, title: string, x: Pairs, forum = gallery) => form(b[who], "/new-topic", [["forum", String(forum)], ["title", title], ["body", ""], ["attached", "1"], ...x]);
-const album = async (who: Name, title: string, pictures: { key: string }[], x: Pairs = [], forum = gallery) => { const r = await sendAlbum(who, title, [...pictures.map((p): [string, string] => ["item", p.key]), ...x], forum); assert.equal(r.status, 303, r.text); return titled(title); };
+const album = async (who: Name, title: string, pictures: { key: string }[], x: Pairs = [], forum = gallery) => { const r = await sendAlbum(who, title, described([...pictures.map((p): [string, string] => ["item", p.key]), ...x]), forum); assert.equal(r.status, 303, r.text); return titled(title); };
 const offer = async (who: Name, title: string, x: Record<string, string>, forum = downloads) => { const r = await b[who].post("/new-topic", { forum: String(forum), title, body: "What it does", attached: "1", version: "1.0", link: "", ...x }); assert.equal(r.status, 303, r.text); return titled(title); };
 const status = async (who: Browser, ...paths: string[]) => { const out: number[] = []; for (const x of paths) out.push((await who.get(x)).status); return out; };
 let gallery = 0, downloads = 0, open = 0, tool = 0;
@@ -88,7 +90,7 @@ test("An album has an order, captions and a cover", async () => {
   const list = (await guest.get(`/forum/${gallery}`)).text;
   assert.match(list, /<ul class="wall">/); assert.match(list, new RegExp(`<img src="/file/${one.key}`)); assert.match(list, /3 pictures/);
   // Editing: the order as with JavaScript, then with numbers and a tick
-  const edit = (x: Pairs, who: Name = "Anna") => form(b[who], `/post/${t.first_post_id}/edit`, [["title", "Summer"], ["body", ""], ["attached", "1"], ...x]);
+  const edit = (x: Pairs, who: Name = "Anna") => form(b[who], `/post/${t.first_post_id}/edit`, described([["title", "Summer"], ["body", ""], ["attached", "1"], ...x]));
   assert.equal((await edit([["item", three.key], ["item", one.key], ["item", two.key], [`note-${two.key}`, "Evening"], [`note-${one.key}`, "Quux"]])).status, 303);
   assert.deepEqual(items(t.first_post_id), [["three.png", ""], ["one.png", "Quux"], ["two.png", "Evening"]]);
   assert.deepEqual([find("xylolake"), find("quux")], [[], ["Summer"]]); assert.ok(post(t.first_post_id).edited_at, "other pictures are a change people can see");
@@ -103,6 +105,22 @@ test("An album has an order, captions and a cover", async () => {
   assert.equal(X.coverOf(t.first_post_id)!.name, "two.png");
   // Text and pictures change independently
   await b.Anna.post(`/post/${t.first_post_id}/edit`, { title: "Summer", body: "Now with words" }); assert.equal(items(t.first_post_id).length, 2);
+});
+
+test("Every picture of an album is described, or marked as decoration, where that is required", async () => {
+  const loose = await file("Anna", "loose.png"); assert.equal((await sendAlbum("Anna", "Undescribed", [["item", loose.key]])).status, 303, "voluntary at first"); assert.match((await b.Anna.get(`/new-topic?forum=${gallery}`)).text, /^(?![\s\S]*Every picture needs a caption)/);
+  await admin.post("/admin", { name: "F", describePictures: "1" }); assert.match((await b.Anna.get(`/new-topic?forum=${gallery}`)).text, /<body[^>]* data-describe[\s\S]*Every picture needs a caption/);
+  const [one, two] = [await file("Anna", "one.png"), await file("Anna", "two.png")], both: Pairs = [["item", one.key], ["item", two.key], [`note-${one.key}`, "A lake at dawn"]];
+  const refused = await sendAlbum("Anna", "Described", both); assert.equal(refused.status, 422); assert.match(refused.text, /“two\.png” has no description/); assert.match(refused.text, /value="A lake at dawn"/, "nothing typed is lost");
+  assert.equal((await sendAlbum("Anna", "Described", [...both, [`note-${two.key}`, "IMG_1234.JPG"]])).status, 422, "the name of a file describes nothing");
+  assert.equal((await sendAlbum("Anna", "Described", [...both, [`plain-${two.key}`, "on"]])).status, 303);
+  const t = titled("Described"), at = `/post/${t.first_post_id}/edit`, edit = (x: Pairs) => form(b.Anna, at, [["title", "Described"], ["body", ""], ["attached", "1"], ...x]);
+  assert.deepEqual(items(t.first_post_id), [["one.png", "A lake at dawn"], ["two.png", ""]]); assert.match((await guest.get(`/topic/${t.id}`)).text, /alt="Picture 2 of 2"/, "it is a link here, so it keeps a name");
+  assert.match((await b.Anna.get(at)).text, new RegExp(`name="plain-${two.key}" checked`));
+  assert.equal((await edit([["item", one.key]])).status, 422, "a description can't be taken away");
+  db.run("UPDATE attachments SET note = '' WHERE post_id = ?", t.first_post_id); assert.equal((await edit([["item", two.key], ["item", one.key]])).status, 303, "albums from before can still be changed");
+  const three = await file("Anna", "three.png"); assert.match((await edit([["item", two.key], ["item", one.key], ["item", three.key]])).text, /“three\.png” has no description/);
+  saveSettings({ describePictures: "0" });
 });
 
 test("Every picture has a page of its own", async () => {
@@ -288,10 +306,10 @@ test("The API uploads, makes albums and publishes versions", async () => {
   const keyOf = async (who: Name) => /dnf_[\w-]+/.exec((await b[who].send("POST", "/account/keys", Buffer.from(body))).text)![0], anna = await keyOf("Anna"), ben = await keyOf("Ben");
   const call = async (method: string, path: string, x?: unknown, key = anna) => { const r = await new Browser().send(method, "/api/v1" + path, x === undefined ? undefined : x instanceof Buffer ? x : Buffer.from(JSON.stringify(x)), { authorization: `Bearer ${key}` }); return { status: r.status, json: r.text ? JSON.parse(r.text) : undefined }; };
   const up = async (name: string, data: Buffer) => (await call("POST", `/files?name=${name}`, data)).json.key as string;
-  const sent = await call("POST", "/files?name=a.png", png()); assert.equal(sent.status, 201, JSON.stringify(sent.json)); assert.match(sent.json.url, /^http.*\/file\/[\w-]{22}\.png$/); assert.match(sent.json.text, /^!\[a\.png\]/); assert.equal((await call("POST", "/files?name=a.exe", Buffer.from("MZ"))).status, 422);
+  const sent = await call("POST", "/files?name=a.png", png()); assert.equal(sent.status, 201, JSON.stringify(sent.json)); assert.match(sent.json.url, /^http.*\/file\/[\w-]{22}\.png$/); assert.match(sent.json.text, /^!\[\]\(\/file\//); assert.equal((await call("POST", "/files?name=a.exe", Buffer.from("MZ"))).status, 422);
   const two = await up("b.png", png()), pictures = (t: any) => t.pictures.map((p: any) => [p.name, p.caption]);
-  assert.equal((await call("POST", "/topics", { forum: gallery, title: "By program" })).status, 422);
-  let t = (await call("POST", "/topics", { forum: gallery, title: "By program", files: [sent.json.key, two], captions: ["First"] })).json;
+  assert.equal((await call("POST", "/topics", { forum: gallery, title: "By program" })).status, 422); saveSettings({ describePictures: "1" }); assert.match((await call("POST", "/topics", { forum: gallery, title: "By program", files: [sent.json.key, two], captions: ["First"] })).json.error, /“b\.png” has no description/); saveSettings({ describePictures: "0" });
+  let t = (await call("POST", "/topics", { forum: gallery, title: "By program", files: [sent.json.key, two], captions: ["First", "-"] })).json;
   assert.deepEqual(pictures(t), [["a.png", "First"], ["b.png", ""]]); assert.equal(t.versions, undefined);
   t = (await call("PATCH", `/topics/${t.id}`, { files: [two, sent.json.key] })).json; assert.deepEqual(pictures(t), [["b.png", ""], ["a.png", "First"]], "captions stay with their picture");
   t = (await call("PATCH", `/topics/${t.id}`, { title: "Renamed" })).json; assert.equal(t.pictures.length, 2); assert.equal((await call("PATCH", `/topics/${t.id}`, { files: [] })).status, 422);
@@ -313,13 +331,13 @@ test("An album can wait for its time, and its pictures wait with it", async () =
   files.cleanUp(Date.now() + 10 * DAY); assert.ok(files.byKey(f.key), "needed later, so not cleaned up");
   const id = publish(s); assert.deepEqual(items(topic(id).first_post_id), [["later.png", "Snow"]]); assert.equal((await guest.get(f.href)).status, 200);
   // Without its pictures it can't appear
-  const g = await file("Mod", "gone.png"); await sendAlbum("Mod", "Lost", [["item", g.key], ...when]);
+  const g = await file("Mod", "gone.png"); await sendAlbum("Mod", "Lost", described([["item", g.key], ...when]));
   await b.Mod.post(`/file/${g.key}/delete`); assert.equal(publish(db.get("SELECT * FROM scheduled")!), 0); assert.notEqual(db.value("SELECT error FROM scheduled"), "");
 });
 
 test("Unused files are cleaned up, used ones stay", async () => {
   const lone = await file("Ben", "lone.png"), used = await file("Ben", "used.png"), out = await file("Ben", "out.png"); await upload(b.Ben, "s.png", png(640, 480), used.key); await upload(b.Ben, "s.png", png(640, 480), lone.key);
-  const t = await album("Ben", "Kept", [used, out]); await form(b.Ben, `/post/${t.first_post_id}/edit`, [["title", "Kept"], ["body", ""], ["attached", "1"], ["item", used.key]]);
+  const t = await album("Ben", "Kept", [used, out]); await form(b.Ben, `/post/${t.first_post_id}/edit`, described([["title", "Kept"], ["body", ""], ["attached", "1"], ["item", used.key]]));
   files.cleanUp(Date.now() + 8 * DAY);
   assert.deepEqual([lone, used, out].map((f) => !!files.byKey(f.key)), [false, true, false]); assert.ok(X.itemsOf(t.first_post_id)[0].small, "with its small copy");
 });

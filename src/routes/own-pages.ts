@@ -122,7 +122,8 @@ async function savePage(c: Ctx, old?: Row) {
     return c.html(pageForm(c, { ...p, slug: f.str("slug", 60) }, "", true));
   }
   const wrong = p.blocks.flatMap((b) => b.type === "links" ? b.lines.split("\n") : []).find((l) => l.trim() && !ownLinks(l).length), lost = p.blocks.some((b, n) => b.type === "banner" && f.str(`b${n}-href`, 500) && !b.href);
-  const error = O.pageProblem(p) || (wrong ? tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.` : lost ? "The button needs a complete address, or one of this forum such as /register." : "");
+  const texts = (list: O.PageBlock[]) => list.map((b) => b.text).join("\n\n");
+  const error = O.pageProblem(p) || p.blocks.map((b) => F.checkPictures(b.text, old && texts(O.blocksOf(old)))).find(Boolean) || (wrong ? tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.` : lost ? "The button needs a complete address, or one of this forum such as /register." : "");
   if (error) return c.html(pageForm(c, p, error), 422);
   const id = O.save(p, me.id), was = Number(settings().frontPage) === id;
   if (f.has("first") !== was) saveSettings({ frontPage: f.has("first") ? String(id) : "0" });

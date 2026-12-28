@@ -87,15 +87,30 @@ test("Uploads: only allowed types, sizes and members", async () => {
   await admin.post("/admin/groups/2/limits", { file: "8", quota: "50" });
   await admin.post("/admin", { name: "F", editMinutes: "0", linkPreviews: "1", fileTypes: "pdf, HTML, exe, .txt, svg" });
   assert.deepEqual(files.fileTypes(), ["pdf", "txt"]);
-  assert.match(await mark(anna, "../../etc/pass]wd.png"), /^!\[passwd\.png\]\(\/file\/[\w-]{22}\.png\)$/);
+  assert.match(await mark(anna, "../../etc/pass]wd.png"), /^!\[\]\(\/file\/[\w-]{22}\.png\)$/);
 });
 
 test("Upload without JavaScript", async () => {
   const form = Buffer.concat([Buffer.from('--XX\r\nContent-Disposition: form-data; name="file"; filename="möbel.png"\r\nContent-Type: image/png\r\n\r\n'), png(), Buffer.from("\r\n--XX--\r\n")]);
   const r = await anna.send("POST", "/files", form, { "content-type": "multipart/form-data; boundary=XX" });
   assert.equal(r.status, 303);
-  assert.match((await anna.get(r.location)).text, /!\[möbel\.png\]/);
+  const page = (await anna.get(r.location)).text; assert.match(page, /möbel\.png/); assert.match(page, /!\[\]\(\/file\//); assert.match(page, /between the brackets/);
   assert.equal((await anna.send("POST", "/files", Buffer.from("--XX\r\njunk"), { "content-type": "multipart/form-data; boundary=XX" })).status, 422);
+});
+
+test("Pictures in a text need a description, or the note that they are decoration, where that is required", async () => {
+  const at = link(await mark(anna)), other = link(await mark(anna)), last = () => db.get("SELECT * FROM posts ORDER BY id DESC LIMIT 1")!;
+  const t = F.createTopic(open, uid("Boss"), "Described pictures", "Text"), reply = (body: string) => anna.post(`/topic/${t}/reply`, { body });
+  assert.equal((await reply(`![](${at})`)).status, 303, "voluntary at first"); assert.match(last().html, /alt="pic\.png"/, "the link still has a name");
+  await admin.post("/admin", { name: "F", describePictures: "1" });
+  for (const s of [`![](${at})`, `![ ](${at})`, `![IMG_1234.jpg](${at})`, `Text **![](${at})**`, "![](https://pics.example/a.png)", `- ![](${at})`]) { const r = await reply(s); assert.equal(r.status, 422, s); assert.match(r.text, /has no description/); }
+  assert.equal((await reply("In code: `![](/file/x.png)`\n\n> ![](https://pics.example/quoted.png)")).status, 303, "code is no picture, and quotes were written by others");
+  assert.equal((await reply(`![A cat](${at}) ![-](${other})`)).status, 303);
+  const p = last(); assert.match(p.html, new RegExp(`<a class="pic" href="${at}"><img src="${at}" alt="A cat"`)); assert.match(p.html, new RegExp(`(?<!">)<img src="${other}" alt=""`), "decoration is no link");
+  const edit = (body: string) => anna.post(`/post/${p.id}/edit`, { body }); assert.equal((await edit(`![](${at}) ![-](${other})`)).status, 422);
+  db.run("UPDATE posts SET body = ? WHERE id = ?", `![pic.png](${at})`, p.id); assert.equal((await edit(`More ![pic.png](${at})`)).status, 303, "old posts can still be changed"); assert.equal((await edit(`More ![pic.png](${at}) ![](${other})`)).status, 422);
+  assert.match((await anna.post("/messages/new", { to: "Ben", title: "A picture", body: `![](${at})` })).text, /has no description/);
+  await admin.post("/admin", { name: "F", describePictures: "0" }); assert.equal((await edit(`![](${at}) ![](${other})`)).status, 303);
 });
 
 test("A file can be opened by those who can read the post, and nobody else", async () => {

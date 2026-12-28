@@ -37,8 +37,8 @@ export const href = (f: Row) => `/file/${f.key}.${f.ext}`;
 export const isImage = (f: Row) => f.mime.startsWith("image/");
 export const isVideo = (f: Row) => f.mime.startsWith("video/");
 const VIDEO_TYPES = ["mp4", "webm"];
-/** What to put into a text to show or link the file. */
-export const markdown = (f: Row) => `${isImage(f) ? "!" : ""}[${f.name.replace(/[\[\]\n]/g, "")}](${href(f)})`;
+/** What to put into a text to show or link the file. The brackets of a picture wait for its description, unless there is a `label`. */
+export const markdown = (f: Row, label = "") => isImage(f) ? `![${label.replace(/[\[\]\n]/g, "")}](${href(f)})` : `[${f.name.replace(/[\[\]\n]/g, "")}](${href(f)})`;
 export const size = (n: number) => n < MB / 10 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${fmt1(n / MB)} MB`;
 
 export const byKey = (key: string) => db.get("SELECT * FROM files WHERE key = ?", key);

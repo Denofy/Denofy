@@ -177,7 +177,7 @@ export function layout(c: Ctx, p: Page): Raw {
   <link rel="stylesheet" href="${fileLink("style.css")}">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
   ${wordsOf(language()) && html`<script src="/words/${language()}.js" defer></script>`}<script src="${fileLink("app.js")}" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
-<body data-layout="${at}" data-posts="${postsOf(t)}"${p.admin && raw(' data-area="admin"')}${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
+<body data-layout="${at}" data-posts="${postsOf(t)}"${p.admin && raw(' data-area="admin"')}${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${u && settings().describePictures === "1" && raw(" data-describe")}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap">
     <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : html`<img class="logo" src="/static/icon.svg" alt=""><span class="name">${s.name}</span>`}${p.admin && html`<span class="where">Administration</span>`}</a>

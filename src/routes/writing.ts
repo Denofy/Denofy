@@ -6,7 +6,7 @@ import { db, type Row } from "../db.ts";
 import { countFile, counts } from "../attached.ts";
 import * as D from "../drafts.ts";
 import * as files from "../files.ts";
-import { checkBody, logAction, similar } from "../forum.ts";
+import { checkBody, checkPictures, logAction, similar } from "../forum.ts";
 import { filesRefused } from "../posting.ts";
 import { Limiter, MIN, fmt, fullDate, plural, url } from "../util.ts";
 import { editor, layout, problem, when } from "../views/layout.ts";
@@ -35,7 +35,7 @@ function filesPage(c: Ctx, error = "", fresh?: Row) {
   const total: number = db.value("SELECT COUNT(*) FROM files WHERE user_id = ? AND big_id IS NULL", u.id);
   const list = db.all("SELECT f.*, (SELECT post_id FROM file_uses x WHERE x.file_id = f.id AND post_id IS NOT NULL LIMIT 1) post, EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id) used FROM files f WHERE user_id = ? AND big_id IS NULL ORDER BY id DESC LIMIT 50 OFFSET ?", u.id, (c.page - 1) * 50);
   return layout(c, { title: tr("My files"), body: html`<h1>My files</h1>${problem(error)}
-    ${fresh && html`<div class="note ok" role="status"><p>Uploaded. Copy this into your text:</p><pre>${files.markdown(fresh)}</pre></div>`}
+    ${fresh && html`<div class="note ok" role="status"><p>Uploaded. Copy this into your text:</p><pre>${files.markdown(fresh)}</pre>${files.isImage(fresh) && html`<p>${tr("Write between the brackets what the picture shows, for people who can't see it. If it is only decoration, write a minus sign.")}</p>`}</div>`}
     ${file_mb > 0 && html`<form method="post" action="/files" enctype="multipart/form-data" class="panel form"><div class="field"><label for="f-file">Upload a file</label><input id="f-file" name="file" type="file" required aria-describedby="h-file">
       <small id="h-file">Up to ${file_mb} MB. Images${files.fileTypes().map((t) => `, ${t}`).join("")}. Place, time and camera are removed from photos, and the place from MP4 videos, but nothing from other files.</small></div><button class="btn">Upload</button></form>`}
     <p>${files.size(files.usedBy(u.id))} of ${fmt(quota_mb)} MB used.</p>
@@ -156,7 +156,7 @@ const replyForm = (c: Ctx, s: Row, error = "") => layout(c, { title: tr("Schedul
 post("/scheduled/:id", async (c) => {
   const s = mine(c), t = db.get("SELECT * FROM topics WHERE id = ?", s.topic_id);
   if (!t) throw notFound();
-  const f = await c.form(), body = f.text("body"), at = readTime(f), error = checkBody(body) || filesRefused(c.access, body, t.forum_id) || (inTime(at) ? "" : NOT_THEN);
+  const f = await c.form(), body = f.text("body"), at = readTime(f), error = checkBody(body) || checkPictures(body, s.body) || filesRefused(c.access, body, t.forum_id) || (inTime(at) ? "" : NOT_THEN);
   if (error) return c.html(replyForm(c, { ...s, body, publish_at: at || s.publish_at }, error), 422);
   db.run("UPDATE scheduled SET body = ?, publish_at = ?, error = '' WHERE id = ?", body, at, s.id);
   return c.redirect("/drafts", "Saved.");

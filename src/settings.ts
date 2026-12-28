@@ -96,6 +96,8 @@ const defaults = {
   /** Besides images. */
   fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods, mp4, webm",
   linkPreviews: "1",
+  /** "1" = new pictures are only accepted with a description. For operators whom the law obliges, for example public bodies. */
+  describePictures: "0",
   /** Members can agree to news by email, see mailings.ts. */
   news: "0",
   /** Pictures from other sites through this server, see pictures.ts. Space for the copies in MB. */

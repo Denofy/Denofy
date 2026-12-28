@@ -1701,7 +1701,6 @@
   "image": "Bild",
   "The upload failed.": "Das Hochladen ist fehlgeschlagen.",
   "The upload failed. Check your connection.": "Das Hochladen ist fehlgeschlagen. Prüfe deine Verbindung.",
-  "Added to your text. Put a description of the picture between the brackets, for people who can't see it.": "In deinen Text eingefügt. Beschreibe das Bild zwischen den Klammern für alle, die es nicht sehen können.",
   "Draft saved": "Entwurf gespeichert",
   "The preview can't be loaded right now.": "Die Vorschau lässt sich gerade nicht laden.",
   "Quote this": "Das zitieren",
@@ -2852,7 +2851,6 @@
   "Value": "Wert",
   "link text": "Linktext",
   "“{0}” is larger than {1} MB.": "„{0}“ ist größer als {1} MB.",
-  "Added to your text. Click a picture to describe it for people who can't see it.": "In deinen Text eingefügt. Klick auf ein Bild, um es für Menschen zu beschreiben, die es nicht sehen können.",
   "Nothing written yet.": "Noch nichts geschrieben.",
   "Show finished text": "Fertigen Text zeigen",
   "Write with Markdown signs": "Mit Markdown-Zeichen schreiben",
@@ -3097,7 +3095,6 @@
   "{0} by {1}": "{0} von {1}",
   "Take out": "Herausnehmen",
   "Position": "Position",
-  "Caption (optional)": "Bildunterschrift (freiwillig)",
   "Caption of {0}": "Bildunterschrift zu {0}",
   "or drag them here": "oder hierher ziehen",
   "<1>Upload files</1> first, then choose them here.": "<1>Lade Dateien hoch</1> und wähle sie dann hier aus.",
@@ -3673,6 +3670,18 @@
   "Add a site or app": "Seite oder App hinzufügen",
   "It may ask members to read and write in their name through the API. Every member decides alone.": "Darf Mitglieder bitten, über die API in ihrem Namen lesen und schreiben zu dürfen. Jedes Mitglied entscheidet selbst.",
   "Access to the API allowed": "Zugang zur API erlaubt",
-  "Access to the API ended": "Zugang zur API beendet"
+  "Access to the API ended": "Zugang zur API beendet",
+  "What the picture shows": "Was auf dem Bild zu sehen ist",
+  "Only decoration": "Nur Schmuck",
+  "Every picture needs a caption that also tells people who can't see it what it shows.": "Jedes Bild braucht eine Bildunterschrift, die auch denen sagt, was darauf ist, die es nicht sehen können.",
+  "“{0}” has no description. Say what the picture shows, for people who can't see it, or tick “Only decoration”.": "„{0}“ hat keine Beschreibung. Schreib für alle, die das Bild nicht sehen können, was darauf ist, oder setze den Haken „Nur Schmuck“.",
+  "A picture in your text has no description. Click it and say what it shows, for people who can't see it, or tick “Only decoration”. In the plain text, the description stands between the brackets: ![What it shows](…), or ![-](…) for decoration.": "Ein Bild in deinem Text hat keine Beschreibung. Klick es an und schreib für alle, die es nicht sehen können, was darauf ist, oder setze den Haken „Nur Schmuck“. Im reinen Text steht die Beschreibung zwischen den Klammern: ![Was darauf ist](…), oder ![-](…) für Schmuck.",
+  "Added to your text. Pictures with a dashed frame still need a description: click them.": "In deinen Text eingefügt. Bilder mit gestricheltem Rahmen brauchen noch eine Beschreibung: Klick sie an.",
+  "Added to your text. Write between the brackets what the picture shows, for people who can't see it. If it is only decoration, write a minus sign.": "In deinen Text eingefügt. Schreib zwischen die Klammern, was auf dem Bild ist, für alle, die es nicht sehen können. Ist es nur Schmuck, schreib ein Minuszeichen.",
+  "Write between the brackets what the picture shows, for people who can't see it. If it is only decoration, write a minus sign.": "Schreib zwischen die Klammern, was auf dem Bild ist, für alle, die es nicht sehen können. Ist es nur Schmuck, schreib ein Minuszeichen.",
+  "Caption (optional)": "Bildunterschrift (freiwillig)",
+  "Added to your text. Click a picture to describe it for people who can't see it.": "In deinen Text eingefügt. Klick auf ein Bild, um es für Menschen zu beschreiben, die es nicht sehen können.",
+  "Descriptions of pictures, for people who can't see them": "Bildbeschreibungen für alle, die Bilder nicht sehen können",
+  "Required, except for decoration": "Pflicht, außer bei Schmuckbildern"
  }
 }

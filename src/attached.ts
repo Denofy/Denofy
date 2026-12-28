@@ -8,8 +8,10 @@ import * as files from "./files.ts";
 import { emit, filterText } from "./hooks.ts";
 import type { Ctx } from "./http.ts";
 import { isProgram } from "./stats.ts";
+import { DECORATION } from "./markdown.ts";
 import { DAY, Limiter } from "./util.ts";
 
+/** `note` is the caption, or DECORATION for a picture that says nothing. */
 export interface Item { key: string; note: string }
 export interface Version { name: string; link: string }
 export interface Attached { items?: Item[]; version?: Version; stars?: number }
@@ -18,7 +20,7 @@ export const MAX_PICTURES = 100, MAX_FILES = 10, MAX_NOTE = 200, MAX_NAME = 40;
 /* ---------- Pictures and files ---------- */
 
 export const itemsOf = (postId: number): Row[] => db.all(
-  "SELECT f.*, a.note, a.downloads, (SELECT s.key || '.' || s.ext FROM files s WHERE s.big_id = f.id LIMIT 1) small FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.post_id = ? ORDER BY a.position, f.id", postId);
+  "SELECT f.*, a.note, a.downloads, (SELECT s.key || '.' || s.ext FROM files s WHERE s.big_id = f.id LIMIT 1) small FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.post_id = ? ORDER BY a.position, f.id", postId).map((f) => f.note === DECORATION ? { ...f, note: "", plain: true } : f);
 export const keysOf = (postId: number): string[] => db.all("SELECT f.key FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.post_id = ?", postId).map((f) => f.key);
 /** The address of a picture for lists: a small copy if the browser made one. */
 export const smallHref = (f: Row): string => f.small ? `/file/${f.small}` : files.href(f);
@@ -30,7 +32,7 @@ export function setItems(postId: number, items: Item[], writerId: number) {
     const f = files.byKey(x.key);
     if (!f || f.big_id || kept.has(f.id) || !(before.has(f.id) || f.user_id === writerId)) continue;
     kept.add(f.id);
-    db.run("INSERT INTO attachments (post_id, file_id, position, note) VALUES (?, ?, ?, ?) ON CONFLICT (post_id, file_id) DO UPDATE SET position = excluded.position, note = excluded.note", postId, f.id, i, filterText(x.note).slice(0, MAX_NOTE));
+    db.run("INSERT INTO attachments (post_id, file_id, position, note) VALUES (?, ?, ?, ?) ON CONFLICT (post_id, file_id) DO UPDATE SET position = excluded.position, note = excluded.note", postId, f.id, i, x.note === DECORATION ? x.note : filterText(x.note).slice(0, MAX_NOTE));
     if (!db.get("SELECT 1 FROM file_uses WHERE file_id = ? AND post_id = ?", f.id, postId)) db.run("INSERT INTO file_uses (file_id, post_id) VALUES (?, ?)", f.id, postId);
     db.run("UPDATE files SET used_at = ? WHERE id = ?", Date.now(), f.id);
   }
@@ -45,8 +47,8 @@ export function setItems(postId: number, items: Item[], writerId: number) {
 }
 
 /** Everything somebody typed, for rules against spam. */
-export const attachedText = (x: Attached): string => [...(x.items ?? []).map((i) => i.note), x.version?.name, x.version?.link].filter(Boolean).join("\n");
-export const attachedOf = (postId: number): Attached => ({ items: itemsOf(postId).map((f) => ({ key: f.key, note: f.note })), version: versionOf(postId), stars: starsOf(postId) });
+export const attachedText = (x: Attached): string => [...(x.items ?? []).map((i) => i.note === DECORATION ? "" : i.note), x.version?.name, x.version?.link].filter(Boolean).join("\n");
+export const attachedOf = (postId: number): Attached => ({ items: itemsOf(postId).map((f) => ({ key: f.key, note: f.plain ? DECORATION : f.note })), version: versionOf(postId), stars: starsOf(postId) });
 export function setAttached(postId: number, x: Attached, writerId: number) {
   if (x.items) setItems(postId, x.items, writerId);
   if (x.version) db.run("INSERT INTO versions (post_id, name, link) VALUES (?, ?, ?) ON CONFLICT (post_id) DO UPDATE SET name = excluded.name, link = excluded.link", postId, filterText(x.version.name).slice(0, MAX_NAME), x.version.link);

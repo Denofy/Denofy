@@ -8,7 +8,7 @@ import { config } from "../config.ts";
 import { HOUR, Limiter, plural, fullDate } from "../util.ts";
 import { field, layout, problem, select, when, editor } from "../views/layout.ts";
 import { modAt, showField } from "../views/cases.ts";
-import { logAction } from "../forum.ts";
+import { checkPictures, logAction } from "../forum.ts";
 import { agreeSince, settings } from "../settings.ts";
 import { agreeBoxes, notAgreed } from "../views/agree.ts";
 import { starter } from "../starters.ts";
@@ -158,7 +158,7 @@ post("/admin/pages/:slug", async (c) => {
   if (!Object.hasOwn(P.PAGES, slug)) throw notFound();
   const f = await c.form();
   const body = f.text("body");
-  const error = P.savePage(slug, body, f.has("again"));
+  const error = checkPictures(body, P.page(slug)?.body) || P.savePage(slug, body, f.has("again"));
   if (error) return c.html(pageForm(c, slug, body, error), 422);
   logAction(me.id, body ? "Page published" : "Page taken offline", P.PAGES[slug].title, "/admin/pages");
   return c.redirect("/admin/pages", body ? "Page published." : "Page taken offline.");

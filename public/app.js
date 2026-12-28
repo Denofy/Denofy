@@ -325,7 +325,7 @@ function uploader(ed, area) {
         if (w) w.add(answer.markdown, false, true); else insert(area, (before && !before.endsWith("\n") ? "\n" : "") + answer.markdown + "\n", at, at);
       } catch (e) { failed = e instanceof TypeError ? tr("The upload failed. Check your connection.") : e.message; }
     }
-    status.textContent = failed || (richOf(area) ? tr("Added to your text. Click a picture to describe it for people who can't see it.") : tr("Added to your text. Put a description of the picture between the brackets, for people who can't see it."));
+    status.textContent = failed || (richOf(area) ? "describe" in document.body.dataset ? tr("Added to your text. Pictures with a dashed frame still need a description: click them.") : tr("Added to your text. Click a picture to describe it for people who can't see it.") : tr("Added to your text. Write between the brackets what the picture shows, for people who can't see it. If it is only decoration, write a minus sign."));
   };
   button.addEventListener("click", () => {
     const pick = Object.assign(document.createElement("input"), { type: "file", multiple: true });
@@ -442,7 +442,9 @@ for (const box of $$("[data-attach]")) {
     const row = Object.assign(document.createElement("div"), { className: "moves" });
     const move = (way) => (e) => { const to = way < 0 ? li.previousElementSibling : li.nextElementSibling; if (!to) return; shift([li, to], () => { if (way < 0) to.before(li); else to.after(li); }); e.currentTarget.focus(); };
     row.append(button(tr("Move forward"), "↑", move(-1)), button(tr("Move back"), "↓", move(1)), button(tr("Take out"), "✕", () => { const next = li.nextElementSibling ?? li.previousElementSibling; li.querySelector('[name="item"]')?.remove(); fold(li); (next?.querySelector("button") ?? drop?.querySelector("button"))?.focus(); }));
-    li.querySelector(".check")?.remove(); li.append(row);
+    li.querySelector('[name="drop"]')?.closest("label").remove(); li.append(row);
+    const note = li.querySelector('[name^="note-"]'), plain = li.querySelector('[name^="plain-"]'), dim = () => { note.disabled = plain.checked; };
+    if (plain) { plain.addEventListener("change", dim); dim(); }
     liftable(li);
   };
   for (const li of list.children) arm(li);
@@ -458,7 +460,7 @@ for (const box of $$("[data-attach]")) {
     const li = document.createElement("li"), text = document.createElement("div"), key = Object.assign(document.createElement("input"), { type: "hidden", name: "item", value: f.key });
     li.append(src ? Object.assign(document.createElement("img"), { src, alt: "" }) : Object.assign(document.createElement("span"), { className: "kind", textContent: f.name.split(".").pop().slice(0, 5) }), text);
     text.append(Object.assign(document.createElement("b"), { textContent: f.name }), key);
-    if (pictures) { const note = Object.assign(document.createElement("input"), { name: `note-${f.key}`, maxLength: 200, placeholder: tr("Caption (optional)") }); note.setAttribute("aria-label", tr("Caption of {0}", f.name)); text.append(note); }
+    if (pictures) { const must = "describe" in document.body.dataset, note = Object.assign(document.createElement("input"), { name: `note-${f.key}`, maxLength: 200, required: must, placeholder: must ? tr("What the picture shows") : tr("Caption (optional)") }), plain = Object.assign(document.createElement("label"), { className: "check" }); note.setAttribute("aria-label", tr("Caption of {0}", f.name)); plain.append(Object.assign(document.createElement("input"), { type: "checkbox", name: `plain-${f.key}` }), " " + tr("Only decoration")); text.append(note, plain); }
     li.classList.add("fresh"); list.append(li); arm(li);
   };
   const add = async (chosen) => {
