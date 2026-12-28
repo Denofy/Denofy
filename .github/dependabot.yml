@@ -1,0 +1,23 @@
+# Opens pull requests for new versions. Fixes for known security holes come at once, if “Dependabot security updates” is on in the settings of the repository.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 } # a hijacked release is usually found within days
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      # A new major version can't read the data of the old one, so forums would not start any more
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
