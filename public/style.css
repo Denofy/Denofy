@@ -799,10 +799,11 @@ label.check:has(> input) { position: relative; padding-inline-start: 30px; } lab
 }
 /* Next to the menu everything starts at the same line, however wide the screen is */
 @media (min-width: 1100px) { [data-area="admin"] main:has(> .admin) { max-width: 1100px; margin-inline: 0; padding-inline: 40px; } }
-/* Large screens: lists, numbers and permissions take the room, forms stay easy to read */
+/* Large screens: everything takes the room, only running text stays easy to read */
 @media (min-width: 1400px) {
-  [data-area="admin"] main:has(> .admin) { max-width: min(100%, 1720px); } .admin-body { max-width: none; } .admin-body > :is(p:not(.more-link), .tree, .form, form:not(:has(table.rows)), .note, .sheet, .adder, .duo:has(> form)) { max-width: 1020px; } .admin-body > .form.filter { max-width: none; }
-  .admin-body .perms-main > p { max-width: 90ch; } .admin-body .perms-cols { grid-template-columns: 260px minmax(0, 1100px); gap: 32px; }
+  [data-area="admin"] main:has(> .admin) { max-width: none; } .admin-body { max-width: none; } .admin-body :is(p:not(.more-link, .note), .hint) { max-width: 110ch; }
+  .admin-body :is(.form, .folds) > .field > :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="number"]), select) { max-width: none; }
+  .admin-body .perms-main > p { max-width: 90ch; } .admin-body .perms-cols { grid-template-columns: 260px minmax(0, 1fr); gap: 32px; }
 }
 /* Lists leave out what matters least before anything gets squeezed */
 .admin-body :is(.scroll, .tree) { container-type: inline-size; } .admin-body .who-cell small { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
