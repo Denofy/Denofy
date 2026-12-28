@@ -22,6 +22,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **The main menu** can be put together under **Admin → Looks and pages → Layout → Main menu**: order, names, symbols, submenus, and who sees an entry
 - **Widgets on every side of the content:** above, left, right and below. **Admin → Looks and pages → Layout → Widgets** shows the page in small, and you drag them to where they belong, for each kind of page
 - **A tidier administration:** settings, style and layout are split into short pages with tabs, rarely needed choices are folded up, and entries of the main menu are sorted by dragging. The search leads to every setting. The heading of the first page is now only under **Layout**
+- **Shorter topics:** picture and name of the author stand side by side, so a post of one line takes less room. What can be done with a topic is in one menu
 - **Against programs that sign up:** a small calculation by the browser, or reCAPTCHA with your own keys. Both are off at first and need a question for everyone without JavaScript
 - **Emails that come back later:** your mail provider can report addresses that don't exist and complaints. The address for it is under **Admin → General → Email**
 - **Backups** can also go to another place, encrypted and with the uploaded files. See [Backups and updates](docs/BACKUPS.md#a-copy-in-another-place)
