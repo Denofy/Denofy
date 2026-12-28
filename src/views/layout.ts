@@ -51,13 +51,14 @@ export const signPicker = (now: string, admin: boolean) => html`<fieldset class=
 /** How much is new to this member. */
 export const tally = (n: number): Raw => n ? html`<span class="tally" title="${plural(n, "new post", "new posts")}"><span aria-hidden="true">${n > 99 ? "99+" : n}</span><span class="sr">${plural(n, "new post", "new posts")}</span></span>` : html``;
 
-export function pager(c: Ctx, page: number, pages: number, label = "Pages"): Raw {
+/** `at` is needed where the same page is also the answer to a form with another address. */
+export function pager(c: Ctx, page: number, pages: number, label = "Pages", at = c.path): Raw {
   if (pages < 2) return html``;
   const href = (n: number) => {
     const p = new URLSearchParams(c.url.searchParams);
     p.delete("quote");
     n === 1 ? p.delete("page") : p.set("page", String(n));
-    return c.path + (p.size ? "?" + p : "");
+    return at + (p.size ? "?" + p : "");
   };
   const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
   return html`<nav class="pager" aria-label="${label}">

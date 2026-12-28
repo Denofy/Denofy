@@ -310,7 +310,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
   const helped = !!p.assistant && html`<span class="tag" title="An AI assistant wrote or changed this for the member.">with an assistant</span>`;
   const edited = p.edited_at && html`<span>edited ${c.access.can("editall", t.forum_id) || p.user_id === c.user?.id || (p.wiki && c.user) ? html`<a href="/post/${p.id}/history">${when(p.edited_at)}</a>` : when(p.edited_at)}</span>`;
   const foot = html`<footer>${voteButton(c, p, t, x.voted.has(p.id))}${!p.deleted_at && reactionBar(c, p, t, reactions)}<div class="acts">
-        ${mayReply(c, t) && !p.deleted_at && html`<a class="act" href="?quote=${p.id}#reply" data-quote="${p.id}">Quote</a>`}
+        ${mayReply(c, t) && !p.deleted_at && html`<a class="act" href="${url("topic", t.id, t.title)}?quote=${p.id}#reply" data-quote="${p.id}">Quote</a>`}
         ${c.user && !p.deleted_at && html`<a class="act" href="/post/${p.id}/bookmark">${x.marked.has(p.id) ? tr("Bookmarked") : tr("Bookmark")}</a>`}
         ${maySolve(c, t) && p.id !== t.first_post_id && !p.deleted_at && act("solution", solved ? tr("Unmark solution") : tr("Mark as solution"))}
         ${mine && edit}
@@ -339,7 +339,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
 }
 
 function pollView(c: Ctx, t: Row): Raw {
-  const p = F.poll(t.id, c.user?.id);
+  const p = F.poll(t.id, c.user?.id), here = url("topic", t.id, t.title);
   if (!p) return html``;
   const may = P.mayVote(c.access, t) && !p.closed, again = may && p.mine.size > 0 && p.change, mayVote = may && (!p.mine.size || (again && !!c.q("vote"))), open = !p.later || p.closed || p.mine.size > 0;
   const results = !mayVote || (open && !!c.q("results")), who = p.names && open ? F.voters(t.id) : [];
@@ -348,10 +348,10 @@ function pollView(c: Ctx, t: Row): Raw {
   return html`<section class="panel form poll" id="poll"><h2>${p.question}</h2>${results && open ? html`<ul>${p.options.map((o) => {
       const share = p.voters ? Math.round((o.votes / p.voters) * 100) : 0, names = who.filter((x) => x.option_id === o.id);
       return html`<li><span>${o.text}${p.mine.has(o.id) && html` <span class="tag">Your choice</span>`}</span><b>${share} %</b><progress max="100" value="${share}" aria-label="${o.text}"></progress>${names.length > 0 && html`<details><summary>${plural(names.length, "vote", "votes")}</summary><p>${names.slice(0, 200).map((x, i) => html`${i > 0 && ", "}${userLink(x.id, x.username)}`)}</p></details>`}</li>`;
-    })}</ul>${mayVote ? html`<p><a href="${c.path}${again ? "?vote=1" : ""}">Back to voting</a></p>` : again && html`<p><a href="${c.path}?vote=1#poll">Change my vote</a></p>`}`
+    })}</ul>${mayVote ? html`<p><a href="${here}${again ? "?vote=1" : ""}">Back to voting</a></p>` : again && html`<p><a href="${here}?vote=1#poll">Change my vote</a></p>`}`
     : results ? html`<ul class="plainly">${p.options.map((o) => html`<li>${o.text}</li>`)}</ul>`
     : html`<form method="post" action="/topic/${t.id}/vote">${p.options.map((o) => html`<label class="check"><input type="${p.multi ? "checkbox" : "radio"}" name="option" value="${o.id}"${p.mine.has(o.id) && raw(" checked")}> ${o.text}</label>`)}
-      <div class="row"><button class="btn">Vote</button>${open && html`<a href="?results=1${again ? "&vote=1" : ""}">Show results</a>`}</div></form>`}
+      <div class="row"><button class="btn">Vote</button>${open && html`<a href="${here}?results=1${again ? "&vote=1" : ""}">Show results</a>`}</div></form>`}
     <p class="hint">${info}${p.closesAt && !p.closed && html` Open until ${fullDate(p.closesAt)}.`}${rules.map((x) => html` ${x}`)}</p></section>`;
 }
 
@@ -461,10 +461,10 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page, give
     ${writer ? html`<p class="note">Only posts by ${writer.username}. <a href="${here}">Show all posts</a></p>` : support(c, t)}${mod && stopNote(t)}
     ${resume > 0 && html`<p class="note resume">${kind ? tr`You stopped reading at comment ${fmt(resume)}.` : tr`You stopped reading at post ${fmt(resume)}.`} <a href="/post/${stopped}">Continue there</a></p>`}
     ${block("topic.top", c, { topic: t })}${page === 1 && !writer && pollView(c, t)}${article && html`${kind === "downloads" && downloadBox(c, t)}${article}${!writer && !!kind && around(c, t, kind)}`}${votes && t.reply_count > 0 && orderTabs(t, here, best)}
-    ${kind && html`<h2 id="comments">${t.reply_count ? comments(t) : tr("Comments")}</h2>${page > 1 && html`<p><a href="${here}">Back to the text</a></p>`}${!rest.length && html`<p class="hint">No comments yet.</p>`}`}${pager(c, page, pages)}
+    ${kind && html`<h2 id="comments">${t.reply_count ? comments(t) : tr("Comments")}</h2>${page > 1 && html`<p><a href="${here}">Back to the text</a></p>`}${!rest.length && html`<p class="hint">No comments yet.</p>`}`}${pager(c, page, pages, undefined, here)}
     <div data-posts${best && raw(' data-order="votes"')}>${rest}</div>
     <p class="note live" role="status" hidden><a href="${here}?new=1">Show new posts</a></p>
-    ${pager(c, page, pages, tr("Pages, below the posts"))}
+    ${pager(c, page, pages, tr("Pages, below the posts"), here)}
     ${!kind && people.length > 1 && html`<section class="panel box parts"><h2>Taking part</h2>${faces}</section>`}
     ${mayReply(c, t) ? html`<section id="reply"><h2>${kind ? tr("Write a comment") : tr("Reply")}</h2>${problem(error)}${t.slow_minutes > 0 && html`<p class="note">Slow mode: everyone can write once every ${P.duration(t.slow_minutes)}.${slow > 0 && tr` You can write again in ${P.duration(slow)}.`}</p>`}<form method="post" action="/topic/${t.id}/reply" class="panel form quick">${avatar(c.user as any, "l")}<div>
         ${kind === "downloads" && rateField(c, t, given)}${editor(draft, `topic-${t.id}`, kind ? tr("Your comment") : tr("Your reply"))}${may("schedule") && html`<details class="poll-form"><summary>Publish later</summary>${timeField(undefined, tr("You'll find the reply under “Drafts” until then."))}</details>`}<button class="btn">${kind ? tr("Post comment") : tr("Post reply")}</button></div></form></section>`
