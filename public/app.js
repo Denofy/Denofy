@@ -20,6 +20,13 @@ async function fold(el) {
   }
   el.remove();
 }
+/** Rows change places: they slide from where they were to where `change` puts them. */
+function shift(rows, change) {
+  const was = rows.map((x) => x.getBoundingClientRect().top);
+  for (const x of rows) for (const a of x.getAnimations()) if (a.id === "shift") a.cancel();
+  change();
+  if (!calm.matches) rows.forEach((x, i) => { const by = was[i] - x.getBoundingClientRect().top; if (by) x.animate({ translate: [`0 ${by}px`, "0 0"] }, { id: "shift", duration: 220, easing: EASE }); });
+}
 /** Rolls every digit of a number to its new place. The text itself stays there for screen readers. */
 const rolling = new WeakMap();
 function roll(el, was) {
@@ -156,6 +163,11 @@ async function takeOut(row, what, page, url) {
   if (page.querySelector("main .empty") || !next) { document.querySelector("main").replaceWith(page.querySelector("main")); for (const el of $$("main [data-flash]")) el.remove(); history.replaceState(null, "", url); }
   else if (had) next.querySelector("[data-away] button").focus({ preventScroll: true });
 }
+/** What was just switched on, such as a reaction, jumps up once. */
+const pressed = (el) => $$('[aria-pressed="true"]', el), keyOf = (b) => `${b.name}=${b.value}`;
+function pop(el, before) {
+  if (!calm.matches) for (const b of pressed(el)) if (!before.has(keyOf(b))) (b.querySelector('[aria-hidden="true"]') ?? b).animate({ scale: [0.5, 1.4, 1], rotate: ["-12deg", "6deg", "0deg"] }, { duration: 380, easing: EASE });
+}
 /* Small things happen on the spot: the form is sent, and only the part it belongs to is replaced. data-live says which part that is. */
 document.addEventListener("submit", async (e) => {
   const form = e.target, by = e.submitter, part = form.dataset.live, row = form.dataset.away && form.closest(form.dataset.away);
@@ -175,11 +187,19 @@ document.addEventListener("submit", async (e) => {
     const again = by?.value;
     if (!next) await fold(now);
     else {
-      for (const el of $$(part)) { const fresh = page.querySelector(part).cloneNode(true), before = numbers(el); el.replaceWith(fresh); pushable(fresh); for (const [key, b] of numbers(fresh)) roll(b, before.get(key)?.textContent ?? "0"); if (el === now) ($$("button[value]", fresh).find((b) => b.value === again && !b.closest("details:not([open])")) ?? fresh.querySelector("summary, button"))?.focus({ preventScroll: true }); }
+      for (const el of $$(part)) { const fresh = page.querySelector(part).cloneNode(true), before = numbers(el), on = new Set(pressed(el).map(keyOf)); el.replaceWith(fresh); pushable(fresh); pop(fresh, on); for (const [key, b] of numbers(fresh)) roll(b, before.get(key)?.textContent ?? "0"); if (el === now) ($$("button[value]", fresh).find((b) => b.value === again && !b.closest("details:not([open])")) ?? fresh.querySelector("summary, button"))?.focus({ preventScroll: true }); }
     }
     countersOf(page); tell();
   } catch { form.removeAttribute("data-live"); form.removeAttribute("data-away"); if (form.dataset.confirm) sure.add(form); form.requestSubmit(by); } // offline or something odd: the browser takes over
 });
+
+/* Whatever takes longer than a moment says so on its button. Downloads never leave the page, so it ends by itself, too. */
+document.addEventListener("submit", (e) => {
+  const by = e.submitter;
+  if (!by?.matches(".btn") || e.target.target || e.target.dataset.keycard !== undefined) return;
+  setTimeout(() => { if (e.defaultPrevented || !by.isConnected) return; by.classList.add("working"); setTimeout(() => by.classList.remove("working"), 10_000); }, 300);
+});
+addEventListener("pageshow", () => { for (const b of $$(".working")) b.classList.remove("working"); });
 
 /* Close menus on outside click or Escape */
 document.addEventListener("click", (e) => { for (const m of $$("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
@@ -337,7 +357,7 @@ async function drafts(area, status) {
       const { updated_at } = await r.json();
       const mine = read();
       if (mine && mine.at === d.at) write({ ...mine, at: updated_at, synced: true });
-      if (updated_at) status.textContent = tr("Draft saved");
+      if (updated_at) status.replaceChildren(tick(), tr("Draft saved"));
     } catch { /* offline: stays in this browser */ }
   });
   const changed = () => {
@@ -396,7 +416,7 @@ function liftable(li, done) {
       list.classList.remove("sorting"); li.classList.remove("settle"); list.closest(".tree")?.classList.remove("moving"); for (const p of peers) p.style.translate = "";
       if (to === from) return;
       if (to > from) peers[to].after(li); else peers[to].before(li);
-      done?.(to);
+      done?.(to, from);
     };
     const stop = new AbortController(), at = { signal: stop.signal };
     addEventListener("pointermove", move, at); addEventListener("pointerup", () => end(true), at); addEventListener("pointercancel", () => end(false), at);
@@ -420,7 +440,7 @@ for (const box of $$("[data-attach]")) {
   const button = (text, sign, act) => { const b = Object.assign(document.createElement("button"), { type: "button", className: "act", textContent: sign, title: text }); b.setAttribute("aria-label", text); b.addEventListener("click", act); return b; };
   const arm = (li) => {
     const row = Object.assign(document.createElement("div"), { className: "moves" });
-    const move = (way) => (e) => { const to = way < 0 ? li.previousElementSibling : li.nextElementSibling; if (!to) return; if (way < 0) to.before(li); else to.after(li); e.currentTarget.focus(); };
+    const move = (way) => (e) => { const to = way < 0 ? li.previousElementSibling : li.nextElementSibling; if (!to) return; shift([li, to], () => { if (way < 0) to.before(li); else to.after(li); }); e.currentTarget.focus(); };
     row.append(button(tr("Move forward"), "↑", move(-1)), button(tr("Move back"), "↓", move(1)), button(tr("Take out"), "✕", () => { const next = li.nextElementSibling ?? li.previousElementSibling; li.querySelector('[name="item"]')?.remove(); fold(li); (next?.querySelector("button") ?? drop?.querySelector("button"))?.focus(); }));
     li.querySelector(".check")?.remove(); li.append(row);
     liftable(li);
@@ -439,7 +459,7 @@ for (const box of $$("[data-attach]")) {
     li.append(src ? Object.assign(document.createElement("img"), { src, alt: "" }) : Object.assign(document.createElement("span"), { className: "kind", textContent: f.name.split(".").pop().slice(0, 5) }), text);
     text.append(Object.assign(document.createElement("b"), { textContent: f.name }), key);
     if (pictures) { const note = Object.assign(document.createElement("input"), { name: `note-${f.key}`, maxLength: 200, placeholder: tr("Caption (optional)") }); note.setAttribute("aria-label", tr("Caption of {0}", f.name)); text.append(note); }
-    list.append(li); arm(li);
+    li.classList.add("fresh"); list.append(li); arm(li);
   };
   const add = async (chosen) => {
     let failed = "", done = 0;
@@ -772,7 +792,7 @@ document.addEventListener("focusin", (e) => { if (e.target.matches("input[readon
 if ("user" in document.body.dataset) {
   const { topic } = document.body.dataset;
   let last = Number(document.body.dataset.last) || 0; // 0 = not on the last page
-  const live = document.querySelector(".live"), list = document.querySelector("[data-posts]");
+  const live = document.querySelector(".live"), list = document.querySelector("main [data-posts]"); // the page itself says with the same word how posts look
   const check = async () => {
     if (document.hidden) return;
     try {
@@ -796,6 +816,7 @@ if ("user" in document.body.dataset) {
       list.insertAdjacentHTML("beforeend", d.html); // rendered and escaped by the server
       last = d.last; live.hidden = true;
       const first = list.children[before];
+      for (const el of [...list.children].slice(before)) el.classList.add("fresh");
       if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); first.scrollIntoView({ block: "start" }); }
       check();
     } catch { location.href = live.firstElementChild.href; }
@@ -1005,11 +1026,47 @@ for (const form of $$("[data-keycard]")) import("/static/password.js").then((m) 
 }
 
 // Forums in the administration can be dragged to another place among their neighbours. The arrows do the same without a mouse.
-for (const li of $$(".tree li[data-node]")) liftable(li, (to) => {
-  const form = document.createElement("form");
-  form.method = "post"; form.action = `/admin/forums/${li.dataset.node}/move`;
-  form.append(Object.assign(document.createElement("input"), { type: "hidden", name: "place", value: to })); document.body.append(form); form.submit();
-});
+// Both are saved in the background. If that fails, the forum goes back to where it was.
+{
+  const tree = document.querySelector(".tree:has(li[data-node])");
+  const arm = () => { for (const li of $$("li[data-node]", tree)) liftable(li, (to, from) => save(li, { place: to }, from)); };
+  const save = async (li, values, from, button) => {
+    const id = li.dataset.node, list = li.parentElement, action = `/admin/forums/${id}/move`;
+    tree.inert = true; tree.ariaBusy = "true";
+    let page, answer;
+    const seen = wait(button ? 230 : 0); // nothing is replaced while the rows still slide
+    try {
+      answer = await fetch(action, { method: "POST", body: new URLSearchParams(values), headers: { Accept: "text/html" } });
+      page = new DOMParser().parseFromString(await answer.text(), "text/html");
+    } catch { /* offline */ }
+    await seen;
+    const next = answer?.ok && page?.querySelector(".tree");
+    if (page && !next && (answer.url.includes("/login") || page.querySelector('form[action="/admin/confirm"]'))) { // somebody has to log in or confirm first: the browser takes over
+      const form = document.createElement("form");
+      form.method = "post"; form.action = action;
+      for (const [name, value] of Object.entries(values)) form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+      document.body.append(form); return form.submit();
+    }
+    tree.inert = false; tree.ariaBusy = "false";
+    if (next) {
+      tree.replaceChildren(...next.childNodes); arm();
+      if (button) { const all = $$(`li[data-node="${id}"] > .node button[name="to"]`, tree); (all.find((b) => b.value === values.to) ?? all[0])?.focus({ preventScroll: true }); }
+    } else {
+      const rows = [...list.children];
+      shift(rows, () => { li.remove(); list.insertBefore(li, list.children[from] ?? null); });
+      button?.focus({ preventScroll: true }); toast(tr("That didn't work"));
+    }
+  };
+  tree?.addEventListener("submit", (e) => {
+    const li = e.target.closest("li[data-node]"), by = e.submitter, up = by?.value === "up", other = up ? li?.previousElementSibling : li?.nextElementSibling;
+    if (by?.name !== "to" || !other || li.parentElement.classList.contains("sorting")) return;
+    e.preventDefault();
+    const from = [...li.parentElement.children].indexOf(li);
+    shift([li, other], () => { if (up) other.before(li); else other.after(li); });
+    save(li, { to: by.value }, from, by);
+  });
+  if (tree) arm();
+}
 
 /* Widgets are dragged within and between the places, and new ones out of the choice. A mouse takes the whole row, a finger the grip, so that the page can still be scrolled. */
 for (const li of $$("[data-widget], [data-kind]")) {
@@ -1156,7 +1213,7 @@ for (const table of $$("table.inputs")) {
       b.addEventListener("click", () => {
         const all = rows(), other = all[all.indexOf(row) + step];
         if (!other) return;
-        step < 0 ? other.before(row) : other.after(row);
+        shift([row, other], () => { step < 0 ? other.before(row) : other.after(row); });
         count(); (b.disabled ? box.querySelector("button:not(:disabled)") : b).focus();
         table.dispatchEvent(new Event("input", { bubbles: true }));
       });
