@@ -11,6 +11,8 @@ import { DAY, HOUR, Limiter, MIN, hashPassword, network, newToken, numericDate, 
 
 export const SESSION_DAYS = 30;
 export const nameKey = (s: string) => s.normalize("NFKC").toLowerCase();
+/** A few letters stand for whole words, and written out they are too long for the database. */
+export const fits = (name: string) => nameKey(name).length <= 120;
 
 export function sessionUser(token: string): Row | null {
   if (!token) return null;
@@ -117,6 +119,7 @@ export function checkEmail(email: string): string {
 /** Names others had before are taken, too. `userId` is the member who wants this name instead of theirs. */
 export function checkName(username: string, userId = 0): string {
   if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{2,23}$/u.test(username)) return "The name needs 3 to 24 characters: letters, digits, _ and -.";
+  if (!fits(username)) return "This name isn't possible. Choose another one.";
   return isFree(username, userId) ? "" : "This name is already taken.";
 }
 export const isFree = (username: string, userId = 0) => !db.get("SELECT 1 FROM users WHERE username_key = ?1 AND id <> ?2 UNION ALL SELECT 1 FROM old_names WHERE name_key = ?1 AND user_id <> ?2", nameKey(username), userId);

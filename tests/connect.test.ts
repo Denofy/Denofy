@@ -481,6 +481,11 @@ test("Programs nobody has added stay out until the administration lets members d
   assert.ok((exportUser(user("Ben")) as any).sites_with_access.some((s: any) => s.address === at));
 });
 
+test("The address of such a program may have 500 characters everywhere", async () => {
+  const at = describe(`/${"long".repeat(100)}`); assert.ok(at.length > 400);
+  const t = await connected(b.Ben, at); assert.equal((await call("GET", "/me", t.access_token)).status, 200); assert.ok((await renew(at, t.refresh_token)).json.access_token);
+});
+
 test("Such a program gets access to the API and learns nothing else", async () => {
   const at = describe("/curious"), t = await connected(b.Ben, at, { scope: "openid email profile read moderate" });
   assert.deepEqual([t.scope, t.id_token], ["read", undefined]);
@@ -563,4 +568,36 @@ test("Export and deletion include keys, passkeys and connections", async () => {
   assert.equal(x.logins_with_other_accounts[0].service, "Itself"); assert.ok(x.api_keys.length);
   const who = user("Anna"); await deleteUser(who, false);
   for (const t of ["api_keys", "identities", "passkeys", "client_grants", "client_refresh", "client_tokens"]) assert.equal(db.value(`SELECT COUNT(*) FROM ${t} WHERE user_id = ?`, who.id), 0, t);
+});
+
+/* ---------- Ways to log in ---------- */
+
+const blockAll = async (on: boolean) => { const { changed } = await import("../src/rules.ts"); db.run("DELETE FROM rules"); if (on) db.run("INSERT INTO rules (kind, pattern, action, created_at) VALUES ('ip', '127.0.0.0/8', 'block', 1)"); changed(); };
+test("Maintenance and blocked connections leave every way to log in open", async () => {
+  const p = new Phone(), c = JSON.parse((await admin.post("/account/passkeys/start", { name: "Key", current: PW }, J)).text).challenge;
+  assert.equal((await admin.post("/account/passkeys", { name: "Key", ...p.create(c) }, J)).status, 200);
+  const service = db.run("INSERT INTO login_services (name, issuer, client_id, client_secret, signup) VALUES ('Nowhere', 'http://127.0.0.1:1', 'x', 'x', 1)").id;
+  const works = async (closed: number) => {
+    const v = new Browser(), start = await v.post("/login/passkey/start", {}, J); assert.equal(start.status, 200);
+    assert.deepEqual(JSON.parse((await v.post("/login/passkey", { next: "/new", ...p.use(JSON.parse(start.text).challenge) }, J)).text), { to: "/new" }); assert.equal((await v.get("/new")).status, 200);
+    const w = new Browser(); assert.equal((await w.get(`/login/with/${service}`)).status, 502, "it asks the service"); assert.equal((await w.get(`/login/with/${service}/done`)).status, 422, "the answer of the service arrives");
+    for (const r of [await w.get("/"), await w.post("/login/with/finish", {}), await w.get("/login/with/x")]) assert.equal(r.status, closed);
+  };
+  try { saveSettings({ maintenance: "1" }); await works(503); saveSettings({ maintenance: "0" }); await blockAll(true); await works(403); }
+  finally { saveSettings({ maintenance: "0" }); await blockAll(false); db.run("DELETE FROM login_services"); db.run("DELETE FROM passkeys"); }
+});
+test("Without a password, the last way to log in stays", async () => {
+  const u = id("Ben"), add = (name: string, active: number) => { const s = db.run("INSERT INTO login_services (name, issuer, client_id, client_secret, signup, active) VALUES (?, 'http://x.example', 'x', 'x', 1, ?)", name, active).id; db.run("INSERT INTO identities (user_id, service_id, subject, created_at) VALUES (?, ?, ?, 1)", u, s, name); return s; };
+  const key = (name: string) => db.run("INSERT INTO passkeys (user_id, name, credential_id, public_key, sign_count, created_at) VALUES (?, ?, ?, 'x', 0, 1)", u, name, name).id;
+  const has = () => [db.value("SELECT COUNT(*) FROM passkeys WHERE user_id = ?", u), O.identitiesOf(u).length];
+  db.run("UPDATE users SET no_password = 1 WHERE id = ?", u);
+  try {
+    const one = key("One"), two = key("Two"); await b.Ben.post(`/account/passkeys/${one}/delete`); assert.deepEqual(has(), [1, 0]);
+    await b.Ben.post(`/account/passkeys/${two}/delete`); assert.deepEqual(has(), [1, 0]); assert.match((await b.Ben.get("/account/security")).text, /Choose a password first/);
+    const off = add("Off", 0); await b.Ben.post(`/account/passkeys/${two}/delete`); assert.deepEqual(has(), [1, 1], "a service that is switched off is no way in");
+    const on = add("On", 1); await b.Ben.post(`/account/passkeys/${two}/delete`); assert.deepEqual(has(), [0, 2]);
+    await b.Ben.post(`/account/services/${on}/disconnect`); assert.deepEqual(has(), [0, 2]);
+    await b.Ben.post(`/account/services/${off}/disconnect`); assert.deepEqual(has(), [0, 1]);
+    db.run("UPDATE users SET no_password = 0 WHERE id = ?", u); await b.Ben.post(`/account/services/${on}/disconnect`); assert.deepEqual(has(), [0, 0]);
+  } finally { db.run("UPDATE users SET no_password = 0 WHERE id = ?", u); db.run("DELETE FROM login_services"); db.run("DELETE FROM passkeys"); }
 });

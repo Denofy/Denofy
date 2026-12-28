@@ -65,6 +65,13 @@ test("A deleted account leaves no name in the log", async () => {
   assert.deepEqual(all, [`Replies stopped: Deleted member ${id} in “First”: too loud`, "Exceptions of a member changed: Annabel, everywhere: x", "Topic deleted: Anna Karenina", `Ban lifted: Deleted member ${id}`, `Account deleted: Deleted member ${id}`]);
 });
 
+test("A name without Latin letters disappears from the log as well", async () => {
+  await join_("Иван", { email: "ivan@x.example" }); const id = uid("Иван");
+  F.logAction(uid("Boss"), "Member banned: permanently", "Иван: Spam", `/member/${id}`); F.logAction(uid("Boss"), "Ban lifted", "Somebody", `/member/${id}0`);
+  await P.deleteUser(user("Иван"), false);
+  assert.deepEqual(db.all("SELECT target FROM mod_log ORDER BY id DESC LIMIT 2").map((l) => l.target), ["Somebody", `Deleted member ${id}`]);
+});
+
 test("Private messages: the text goes on request, and nobody is left waiting for an answer", async () => {
   await join_("Mia"); await join_("Tom");
   const mia = uid("Mia"), tom = uid("Tom"), ben = uid("Ben");

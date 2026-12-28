@@ -32,7 +32,7 @@ export function readToken(token: string, keys: Row[]): Row {
 export const services = () => db.all("SELECT * FROM login_services WHERE active = 1 ORDER BY name");
 export const service = (id: number) => db.get("SELECT * FROM login_services WHERE id = ? AND active = 1", id);
 export const callback = (id: number) => absolute(`/login/with/${id}/done`);
-export const identitiesOf = (userId: number) => db.all("SELECT s.id, s.name, i.created_at FROM identities i JOIN login_services s ON s.id = i.service_id WHERE i.user_id = ? ORDER BY s.name", userId);
+export const identitiesOf = (userId: number) => db.all("SELECT s.id, s.name, s.active, i.created_at FROM identities i JOIN login_services s ON s.id = i.service_id WHERE i.user_id = ? ORDER BY s.name", userId);
 
 const known = new Map<string, { at: number; info: Row }>();
 export async function discover(issuer: string): Promise<Row> {

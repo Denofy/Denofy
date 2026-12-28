@@ -91,6 +91,19 @@ test("Login asks for a code, and every code works only once", async () => {
   assert.equal((await guest.post("/login/code", { code: code("Anna") })).location, "/login");
 });
 
+test("The wanted page is remembered after a wrong code", async () => {
+  const b = new Browser(), next = (text: string) => /name="next" value="([^"]*)"/.exec(text)![1];
+  assert.equal(next((await b.get((await b.post("/login", { name: "Anna", password: PW, next: "/new" })).location)).text), "/new");
+  const wrong = await b.post("/login/code", { code: "000000", next: "/new" }); assert.equal(wrong.status, 422); assert.equal(next(wrong.text), "/new");
+  assert.equal(next((await b.post("/login/code", { code: "000000", next: "https://evil.example" })).text), "/");
+  assert.equal((await b.post("/login/code", { code: code("Anna"), next: next(wrong.text) })).location, "/new");
+});
+
+test("Names that are too long when written out are refused", async () => {
+  const r = await new Browser().post("/register", { username: "\uFDFA".repeat(8), email: "long@mail.example", password: PW });
+  assert.equal(r.status, 422); assert.match(r.text, /name isn.{1,6}t possible/);
+});
+
 test("Recovery codes work once and wrong codes are limited", async () => {
   const r = await anna.post("/account/2fa/codes", { current: PW, code: code("Anna") });
   const [one] = r.text.match(/[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}/g)!;
