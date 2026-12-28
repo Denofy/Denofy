@@ -160,6 +160,7 @@ What the comparison of December 2026 showed to be missing, the most useful first
 
 **Against spam and overload**
 - [ ] A small calculation for the browser at sign-up, without another company and without riddles. Off at first, with the question as the way for everyone without JavaScript. It slows programs down and doesn't stop all of them
+- [ ] Support for reCAPTCHA at sign-up, for operators who want it and enter their own keys. Off by default because data goes to Google, and loaded on no other page. The question stays as the way for everyone without JavaScript
 - [ ] Take in what a mail provider reports later: addresses that don't exist, and people who marked an email as spam. Today only what the mail server refuses right away counts
 - [ ] Say in `robots.txt` what AI may do with the texts, in the common form that is being agreed on. Waits until that standard is finished
 
