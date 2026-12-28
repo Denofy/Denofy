@@ -33,14 +33,14 @@ function filesPage(c: Ctx, error = "", fresh?: Row) {
   const u = c.need();
   const file_mb = c.access.fileMb, quota_mb = c.access.quotaMb;
   const total: number = db.value("SELECT COUNT(*) FROM files WHERE user_id = ? AND big_id IS NULL", u.id);
-  const list = db.all("SELECT f.*, (SELECT post_id FROM file_uses x WHERE x.file_id = f.id AND post_id IS NOT NULL LIMIT 1) post, EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id) used FROM files f WHERE user_id = ? AND big_id IS NULL ORDER BY id DESC LIMIT 50 OFFSET ?", u.id, (c.page - 1) * 50);
+  const list = db.all("SELECT f.*, (SELECT post_id FROM file_uses x WHERE x.file_id = f.id AND post_id IS NOT NULL LIMIT 1) post, EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id AND message_id IS NOT NULL) message FROM files f WHERE user_id = ? AND big_id IS NULL ORDER BY id DESC LIMIT 50 OFFSET ?", u.id, (c.page - 1) * 50);
   return layout(c, { title: tr("My files"), body: html`<h1>My files</h1>${problem(error)}
     ${fresh && html`<div class="note ok" role="status"><p>Uploaded. Copy this into your text:</p><pre>${files.markdown(fresh)}</pre>${files.isImage(fresh) && html`<p>${tr("Write between the brackets what the picture shows, for people who can't see it. If it is only decoration, write a minus sign.")}</p>`}</div>`}
     ${file_mb > 0 && html`<form method="post" action="/files" enctype="multipart/form-data" class="panel form"><div class="field"><label for="f-file">Upload a file</label><input id="f-file" name="file" type="file" required aria-describedby="h-file">
       <small id="h-file">Up to ${file_mb} MB. Images${files.fileTypes().map((t) => `, ${t}`).join("")}. Place, time and camera are removed from photos, and the place from MP4 videos, but nothing from other files.</small></div><button class="btn">Upload</button></form>`}
     <p>${files.size(files.usedBy(u.id))} of ${fmt(quota_mb)} MB used.</p>
     ${list.length ? html`<h2>${plural(total, "file", "files")}</h2><ul class="files">${list.map((f) => html`<li class="panel">${files.isImage(f) ? html`<img src="${files.href(f)}" alt="" loading="lazy">` : html`<span class="kind">${f.ext}</span>`}
-      <div><a href="${files.href(f)}">${f.name}</a><p class="hint">${files.size(f.size)}, ${when(f.created_at)}. ${f.post ? html`<a href="/post/${f.post}">Used in a post</a>` : f.used ? tr("Used in a message") : tr("Not used. Deleted after a week")}</p><code>${files.markdown(f)}</code></div>
+      <div><a href="${files.href(f)}">${f.name}</a><p class="hint">${files.size(f.size)}, ${when(f.created_at)}. ${f.post ? html`<a href="/post/${f.post}">Used in a post</a>` : f.message ? tr("Used in a message") : files.isUsed(f) ? tr("Used in another text") : tr("Not used. Deleted after a week")}</p><code>${files.markdown(f)}</code></div>
       <form method="post" action="/file/${f.key}/delete" data-confirm="Delete “${f.name}”? It disappears from every text that shows it."><button class="btn quiet small">Delete<span class="sr"> ${f.name}</span></button></form></li>`)}</ul>
       ${total > c.page * 50 && html`<p><a href="?page=${c.page + 1}">Older files</a></p>`}` : html`<p class="empty panel">Nothing uploaded yet.</p>`}` });
 }

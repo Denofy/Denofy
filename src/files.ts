@@ -8,13 +8,17 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utime
 import { open, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { Access } from "./access.ts";
+import { mayView } from "./calendar.ts";
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { readImage, type Image } from "./images.ts";
 import { showsMessage } from "./reports.ts";
+import { type FileInfo } from "./markdown.ts";
 import { settings } from "./settings.ts";
 import { DAY, fmt1, HOUR, Limiter } from "./util.ts";
 import { readVideo } from "./videos.ts";
+import { seesProfile } from "./who.ts";
+import * as W from "./widgets.ts";
 
 export const MB = 1024 * 1024;
 /** Per member, however the files arrive. */
@@ -42,6 +46,11 @@ export const markdown = (f: Row, label = "") => isImage(f) ? `![${label.replace(
 export const size = (n: number) => n < MB / 10 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${fmt1(n / MB)} MB`;
 
 export const byKey = (key: string) => db.get("SELECT * FROM files WHERE key = ?", key);
+/** What a text needs to know to show a file. */
+export function infoOf(key: string): FileInfo | undefined {
+  const f = byKey(key);
+  return f && { name: f.name, size: size(f.size), image: isImage(f), video: isVideo(f), width: f.width, height: f.height };
+}
 export const usedBy = (userId: number): number => db.value("SELECT COALESCE(SUM(size), 0) FROM files WHERE user_id = ?", userId);
 
 /** Stores a file. Returns an error message or the new file. `unlimited` ignores the size limits, for imports. `also` are types that are fine here besides those in the settings. */
@@ -91,6 +100,26 @@ export async function piece(f: Row, from: number, to: number): Promise<Buffer | 
 
 /** Pages for certain groups, and those that aren't published, are only for administrators besides them. */
 export const maySeePage = (a: Access, p?: Row) => !!p && (!!a.group.is_admin || a.areas.has("looks") || (!!p.live && (!p.groups || a.groups.some((g) => p.groups.split(",").includes(String(g.id))))));
+/*
+ * Some texts have no entry in file_uses: they are looked through when it matters, so that nothing has to be kept in step.
+ * In texts of the forum, any file counts. In their profile and their events, members only show files of their own.
+ */
+const holds = (table: string, text: string, where = "") => `EXISTS (SELECT 1 FROM ${table} x WHERE ${where}POSITION(f.key IN x.${text}) > 0)`;
+const IN_FORUM = `(${holds("pages", "body")} OR ${holds("announcements", "text")} OR ${holds("settings", "value", "x.key = 'widgets' AND ")})`;
+const IN_OWN = `(${holds("users", "bio", "x.id = f.user_id AND ")} OR ${holds("events", "body", "x.user_id = f.user_id AND ")})`;
+const USED = `(EXISTS (SELECT 1 FROM file_uses u WHERE u.file_id = f.id) OR ${IN_FORUM} OR ${IN_OWN})`;
+export const isUsed = (f: Row): boolean => !!db.get(`SELECT 1 FROM files f WHERE f.id = ? AND ${USED}`, f.id);
+/** Whether somebody sees one of these texts with the file in it. */
+function inText(a: Access, f: Row): boolean {
+  if (db.get("SELECT 1 FROM pages WHERE POSITION(? IN body) > 0", f.key)) return true;
+  const now = Date.now(), fits = (groups: number[]) => !groups.length || a.groups.some((g) => groups.includes(g.id));
+  if (db.all("SELECT * FROM announcements WHERE POSITION(? IN text) > 0", f.key).some((x) => a.isAdmin
+    || ((!x.starts_at || x.starts_at <= now) && (!x.ends_at || x.ends_at > now) && (!x.members_only || !!a.user) && fits(String(x.groups).split(",").map(Number).filter(Boolean))))) return true;
+  if (settings().widgets.includes(f.key) && W.all().some((w) => Object.values(w.values).some((v) => v.includes(f.key)) && (a.isAdmin || a.areas.has("looks") || (w.on && W.sees(a, w))))) return true;
+  const owner = db.get("SELECT id, see_profile FROM users WHERE id = ? AND deleted_at IS NULL AND POSITION(? IN bio) > 0", f.user_id, f.key);
+  if (owner && seesProfile(a, owner)) return true;
+  return mayView(a) && !!db.get("SELECT 1 FROM events WHERE user_id = ? AND POSITION(? IN body) > 0", f.user_id, f.key);
+}
 /** `download` = false leaves out whether versions may be downloaded, to tell those who may not. */
 export function mayOpen(a: Access, f: Row, download = true): boolean {
   if (f.big_id) return mayOpen(a, db.get("SELECT * FROM files WHERE id = ?", f.big_id)!, download);
@@ -98,10 +127,10 @@ export function mayOpen(a: Access, f: Row, download = true): boolean {
   const uses = db.all(
     `SELECT EXISTS (SELECT 1 FROM versions v JOIN attachments x ON x.post_id = v.post_id WHERE v.post_id = u.post_id AND x.file_id = u.file_id) version, u.message_id, u.page_id, p.deleted_at, p.pending, t.deleted_at topic_deleted, t.pending topic_pending, t.forum_id, t.user_id FROM file_uses u
      LEFT JOIN posts p ON p.id = u.post_id LEFT JOIN topics t ON t.id = p.topic_id WHERE u.file_id = ?`, f.id);
-  if (!uses.length) return mine;
+  if (!uses.length && mine) return true;
   return uses.some((u) => u.page_id ? maySeePage(a, db.get("SELECT * FROM own_pages WHERE id = ?", u.page_id)) : u.message_id
     ? !!a.user && (!!db.get("SELECT 1 FROM messages m JOIN conversation_members c ON c.conversation_id = m.conversation_id WHERE m.id = ? AND c.user_id = ? AND m.id >= c.since_id AND m.deleted_at IS NULL", u.message_id, a.user.id) || showsMessage(a, u.message_id))
-    : a.sees(u) && (!u.version || mine || !download || a.user?.id === u.user_id || a.fine("download", u.forum_id)) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.seesRemoved(u.forum_id)));
+    : a.sees(u) && (!u.version || mine || !download || a.user?.id === u.user_id || a.fine("download", u.forum_id)) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.seesRemoved(u.forum_id))) || inText(a, f);
 }
 
 /** Remembers which files a post or message contains. Only files the writer can open count, so guessing or passing on addresses opens nothing. */
@@ -151,10 +180,13 @@ export function reconcile() {
   }
 }
 
-const UNUSED_SQL = "SELECT f.* FROM files f WHERE f.big_id IS NULL AND NOT EXISTS (SELECT 1 FROM file_uses u WHERE u.file_id = f.id)";
+const UNUSED_SQL = `SELECT f.* FROM files f WHERE f.big_id IS NULL AND NOT ${USED}`;
+/** For whoever deletes everything they wrote. Private messages and texts of the forum stay as they are, with their files. */
+export const removeWrittenOf = (userId: number) => { for (const f of db.all(`SELECT f.* FROM files f WHERE f.user_id = ? AND f.big_id IS NULL AND NOT EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id AND (x.message_id IS NOT NULL OR x.page_id IS NOT NULL)) AND NOT ${IN_FORUM}`, userId)) remove(f); };
 export const removeUnusedOf = (userId: number) => { for (const f of db.all(`${UNUSED_SQL} AND f.user_id = ?`, userId)) remove(f); };
 export function cleanUp(now = Date.now()) {
-  const old = db.all(`${UNUSED_SQL} AND f.used_at < ? AND NOT EXISTS (SELECT 1 FROM drafts d WHERE POSITION(f.key IN d.body) > 0) AND NOT EXISTS (SELECT 1 FROM scheduled s WHERE POSITION(f.key IN s.body) > 0 OR POSITION(f.key IN s.extras) > 0) LIMIT 500`, now - UNUSED);
+  const old = db.all(`${UNUSED_SQL} AND f.used_at < ? AND NOT EXISTS (SELECT 1 FROM drafts d WHERE POSITION(f.key IN d.body) > 0) AND NOT EXISTS (SELECT 1 FROM scheduled s WHERE POSITION(f.key IN s.body) > 0 OR POSITION(f.key IN s.extras) > 0)
+    AND NOT EXISTS (SELECT 1 FROM mailings m WHERE m.state <> 'done' AND POSITION(f.key IN m.body) > 0) LIMIT 500`, now - UNUSED);
   for (const f of old) remove(f);
   const dir = join(config.filesDir, "trash");
   if (existsSync(dir)) for (const n of readdirSync(dir)) if (statSync(join(dir, n)).mtimeMs < now - TRASH) rmSync(join(dir, n), { force: true });

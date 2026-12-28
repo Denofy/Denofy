@@ -1,5 +1,6 @@
 /** Terms of use, rules, privacy policy, imprint and the text above the contact form. */
 import { db, type Row } from "./db.ts";
+import { infoOf } from "./files.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { AGREED, saveSettings, settings, type Agreed } from "./settings.ts";
 
@@ -24,7 +25,7 @@ export function savePage(slug: string, body: string, agreeAgain: boolean): strin
     if (!body) db.run("DELETE FROM pages WHERE slug = ?", slug);
     // The page title is the h1, so "##" in the text becomes h2.
     else db.put("pages", ["slug"], { slug, body, updated_at: now,
-      html: renderMarkdown(body, () => undefined).html.replace(/(<\/?h)([3-6])>/g, (_, tag, n) => `${tag}${Math.max(2, n - 2)}>`) });
+      html: renderMarkdown(body, () => undefined, { file: infoOf }).html.replace(/(<\/?h)([3-6])>/g, (_, tag, n) => `${tag}${Math.max(2, n - 2)}>`) });
     if (isAgreed(slug) && (agreeAgain || !body)) saveSettings({ [`${slug}Since`]: body ? String(now) : "0" });
   });
   return "";

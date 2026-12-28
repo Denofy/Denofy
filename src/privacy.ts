@@ -90,7 +90,7 @@ export function eraseMessages() {
     const used = db.all("SELECT f.* FROM files f WHERE f.id IN (SELECT x.file_id FROM file_uses x WHERE x.message_id = ?) AND f.user_id = ?", m.id, m.user_id);
     db.run("DELETE FROM file_uses WHERE message_id = ?", m.id);
     db.run("UPDATE messages SET html = ?, body = NULL, words = '', erase = 0 WHERE id = ?", GONE, m.id);
-    for (const f of used) if (!db.get("SELECT 1 FROM file_uses WHERE file_id = ?", f.id)) files.remove(f);
+    for (const f of used) if (!files.isUsed(f)) files.remove(f);
   });
 }
 
@@ -119,7 +119,7 @@ export async function deleteUser(u: Row, withPosts: boolean, withMessages = fals
     files.removeUnusedOf(u.id);
     db.run("DELETE FROM old_ids WHERE kind IN ('member', 'name') AND new_id = ?", u.id);
     if (!withPosts) return;
-    for (const f of db.all("SELECT f.* FROM files f WHERE f.user_id = ? AND f.big_id IS NULL AND NOT EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id AND (x.message_id IS NOT NULL OR x.page_id IS NOT NULL))", u.id)) files.remove(f);
+    files.removeWrittenOf(u.id);
     const mine = "(SELECT id FROM posts WHERE user_id = ?)";
     db.run("DELETE FROM data_values WHERE topic_id IN (SELECT id FROM topics WHERE user_id = ?)", u.id);
     db.run("UPDATE topics SET summary = '' WHERE user_id = ?", u.id);
