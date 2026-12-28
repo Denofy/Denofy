@@ -263,6 +263,9 @@ test("Invitations and forums only for invited people", async () => {
   assert.match((await guest.get(`/invite/${i.token}`)).text, /Anna<\/b> has invited you/);
   assert.equal((await join(i.token, "x")).status, 422);
   assert.equal(db.value("SELECT uses FROM invites WHERE id = ?", i.id), 0, "A typing mistake doesn't use up the invitation");
+  // Without JavaScript the form comes back, and the invitation has to be in it after every error
+  const again = async (settings: Record<string, string>, form: Record<string, string>, says: RegExp) => { clear(); saveSettings(settings); const r = await new Browser().post("/register", { username: "Frida", email: "frida@mail.example", password: PW, invite: i.token, ...form }); assert.match(r.text, says); assert.ok(r.text.includes(`name="invite" value="${i.token}"`), String(says)); };
+  await again({ signupQuestion: "1 + 1?", signupAnswer: "2" }, { answer: "3" }, /answer to the question/); await again({ signupQuestion: "" }, { website: "x" }, /That didn.{1,6}t work/);
   assert.equal((await join(i.token, "Frida")).status, 303);
   assert.equal(user("Frida").invited_by, uid("Anna"));
   assert.equal((await join(i.token, "Second")).status, 404);

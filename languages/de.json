@@ -25,6 +25,7 @@
   "Please enter a valid email address.": "Bitte gib eine gültige E-Mail-Adresse ein.",
   "There is already an account for this email address.": "Zu dieser E-Mail-Adresse gibt es schon ein Konto.",
   "The name needs 3 to 24 characters: letters, digits, _ and -.": "Der Name braucht 3 bis 24 Zeichen: Buchstaben, Ziffern, _ und -.",
+  "This name isn't possible. Choose another one.": "Dieser Name ist nicht möglich. Wähle einen anderen.",
   "This name is already taken.": "Dieser Name ist schon vergeben.",
   "The forum is already set up.": "Das Forum ist schon eingerichtet.",
   "Backups are turned off.": "Sicherungen sind ausgeschaltet.",

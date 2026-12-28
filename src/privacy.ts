@@ -111,7 +111,7 @@ export async function deleteUser(u: Row, withPosts: boolean, withMessages = fals
     db.run("DELETE FROM blocks WHERE blocked_id = ?", u.id);
     db.run("DELETE FROM watches WHERE kind = 'member' AND ref = ?", u.id);
     for (const n of names) db.run("DELETE FROM alerts WHERE link = ?1 OR SUBSTR(text, 1, CHAR_LENGTH(?2)) = ?2", `/member/${u.id}`, `${n} `);
-    db.run("UPDATE mod_log SET target = ?, link = ? WHERE link LIKE ?", name, `/member/${u.id}`, `/member/${u.id}-%`);
+    db.run("UPDATE mod_log SET target = ?, link = ? WHERE link = ? OR link LIKE ?", name, `/member/${u.id}`, `/member/${u.id}`, `/member/${u.id}-%`); // names without Latin letters aren't in the address
     forgetInLog(names, name);
     if (withMessages) { db.run("UPDATE messages SET erase = 1 WHERE user_id = ? AND added = 0", u.id); eraseMessages(); }
     // Nobody can answer any more, and the last one to go takes the conversation along

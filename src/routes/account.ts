@@ -111,17 +111,17 @@ post("/register", async (c) => {
   if (f.has("invite") && !i) throw notFound(NOT_OPEN);
   if (settings().registration !== "1" && !(i && settings().registration === "invite")) throw forbidden(CLOSED());
   const v = { username: f.str("username", 60), email: f.str("email"), news: f.has("news") };
-  if (f.str("website")) return c.html(registerPage(c, v, "That didn't work. Try again."), 422);
+  if (f.str("website")) return c.html(registerPage(c, v, "That didn't work. Try again.", i), 422);
   const answers = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
-  if (settings().signupQuestion && !answers.includes(f.str("answer").toLowerCase())) return c.html(registerPage(c, v, "The answer to the question isn't right."), 422);
+  if (settings().signupQuestion && !answers.includes(f.str("answer").toLowerCase())) return c.html(registerPage(c, v, "The answer to the question isn't right.", i), 422);
   const open = tooYoung(f) || notAgreed(f);
   if (open) return c.html(registerPage(c, v, open, i), 422);
-  if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour."), 429);
+  if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour.", i), 429);
   const refused = checkSignup(v.username, v.email, c.ip);
-  if (refused) return c.html(registerPage(c, v, refused), 422);
+  if (refused) return c.html(registerPage(c, v, refused, i), 422);
   const invalid = checkAccount(v.username, v.email) || checkPassword(f.secret("password"), v);
   const suspect = !invalid && await knownSpammer(c.ip, v.email);
-  if (suspect && settings().spamDb === "refuse") { signups.hit(c.net); return c.html(registerPage(c, v, "Your address or connection is listed in a spam database. If you think this is a mistake, use the contact form."), 422); }
+  if (suspect && settings().spamDb === "refuse") { signups.hit(c.net); return c.html(registerPage(c, v, "Your address or connection is listed in a spam database. If you think this is a mistake, use the contact form.", i), 422); }
   if (i && !C.takeInvite(i.id)) throw notFound(NOT_OPEN);
   const { id, error } = await createUser(v.username, v.email, f.secret("password"));
   if (!id) { if (i) C.giveBackInvite(i.id); return c.html(registerPage(c, v, error, i), 422); }
