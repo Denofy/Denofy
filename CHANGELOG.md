@@ -13,6 +13,7 @@ Repairs 56 mistakes that we found while going through all code.
 - Run `denofy rebuild posts` and `denofy rebuild search` once. Only then do posts that are already there get the repaired links and spoilers
 - If a legal page contains uploaded pictures, save it once more, so that they appear
 - If you take in feeds whose entries have no number of their own, an entry can become a topic a second time, when its title now reads differently
+- Existing names stay as they are. `denofy members:alike` lists those that look alike or mix alphabets. Administrators can change them under **Admin → Members**
 
 **New**
 
@@ -25,6 +26,10 @@ Repairs 56 mistakes that we found while going through all code.
 - **Moderation:** no case is left out of the queue any more, and removing a spammer also takes replies in hidden topics
 - **Administration:** forums can only be two levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
 - **Addresses with odd numbers** no longer lead to an error page
+
+**Security**
+
+- Nobody can take a name any more that looks like that of somebody else, for example with a Cyrillic о instead of a Latin o, or a capital I instead of a small l. Reserved names are compared in the same way. Names can't mix Latin, Cyrillic, Greek and other alphabets whose letters look alike, and can't contain invisible letters
 
 ## 0.10.1
 

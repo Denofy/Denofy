@@ -10,6 +10,7 @@ import { config, VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { connect } from "./db-driver.ts";
 import { render, logAction, searchable } from "./forum.ts";
+import { doubles } from "./lookalikes.ts";
 import { newFolder } from "./own-folder.ts";
 import { rename } from "./names.ts";
 import { isLastAdmin } from "./privacy.ts";
@@ -63,6 +64,9 @@ const commands: Record<string, Command> = {
   members: { usage: "members [search] [--group name]", text: "List members", options: { group: { type: "string" } }, run([q = ""], o) {
     table(["Id", "Name", "Email", "Group", "Posts", "Last seen", ""], db.all(`SELECT u.*, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL AND (u.username_key LIKE ?1 ESCAPE '\\' OR u.email LIKE ?1 ESCAPE '\\') AND (?2 = '' OR LOWER(g.name) = LOWER(?2)) ORDER BY u.id LIMIT 200`, `%${nameKey(q).replace(/[\\%_]/g, "\\$&")}%`, String(o.group ?? ""))
       .map((u) => [u.id, u.username, u.email, u.group_name, u.post_count, fullDate(u.last_seen_at), u.banned_at ? "banned" : ""]));
+  } },
+  "members:alike": { usage: "members:alike", text: "List names that look alike or mix alphabets, for example Latin and Cyrillic", run() {
+    table(["Group", "Id", "Name", "Letters"], doubles().flatMap((g, i) => g.map((u) => [i + 1, u.id, u.username, [...u.username].map((x) => x < "\x7f" ? x : `<${x.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`).join("")])));
   } },
   "member:add": { usage: "member:add <name> <email> [--group name]", text: "Create an account. Asks for the password. The first one administers the forum", options: { group: { type: "string" } }, async run([name, email], o) {
     if (!name || !email) throw new Wrong("Name and email address are needed.");

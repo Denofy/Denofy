@@ -5,6 +5,7 @@ import { sendNewDevice } from "./mails.ts";
 import { count, midnight } from "./stats.ts";
 import { isCommon } from "../public/common-passwords.js";
 import { isOld } from "./old-passwords.ts";
+import { hasDouble, mixesScripts } from "./lookalikes.ts";
 import { startNotices } from "./notices.ts";
 import { settings } from "./settings.ts";
 import { DAY, HOUR, Limiter, MIN, hashPassword, network, newToken, numericDate, sha256, verifyPassword } from "./util.ts";
@@ -118,9 +119,12 @@ export function checkEmail(email: string): string {
 }
 /** Names others had before are taken, too. `userId` is the member who wants this name instead of theirs. */
 export function checkName(username: string, userId = 0): string {
-  if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{2,23}$/u.test(username)) return "The name needs 3 to 24 characters: letters, digits, _ and -.";
+  // Some letters are invisible, so that a name with them looks like the one without
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{2,23}$/u.test(username) || /\p{Default_Ignorable_Code_Point}/u.test(username)) return "The name needs 3 to 24 characters: letters, digits, _ and -.";
   if (!fits(username)) return "This name isn't possible. Choose another one.";
-  return isFree(username, userId) ? "" : "This name is already taken.";
+  if (mixesScripts(username)) return "This name mixes letters from different alphabets that look alike, for example Latin and Cyrillic. Use one of them.";
+  if (!isFree(username, userId)) return "This name is already taken.";
+  return hasDouble(username, userId) ? "This name looks like that of somebody else here. Choose another one." : "";
 }
 export const isFree = (username: string, userId = 0) => !db.get("SELECT 1 FROM users WHERE username_key = ?1 AND id <> ?2 UNION ALL SELECT 1 FROM old_names WHERE name_key = ?1 AND user_id <> ?2", nameKey(username), userId);
 export const checkAccount = (username: string, email: string) => checkName(username) || checkEmail(email);

@@ -27,6 +27,8 @@
   "The name needs 3 to 24 characters: letters, digits, _ and -.": "Der Name braucht 3 bis 24 Zeichen: Buchstaben, Ziffern, _ und -.",
   "This name isn't possible. Choose another one.": "Dieser Name ist nicht möglich. Wähle einen anderen.",
   "This name is already taken.": "Dieser Name ist schon vergeben.",
+  "This name mixes letters from different alphabets that look alike, for example Latin and Cyrillic. Use one of them.": "Dieser Name mischt Buchstaben aus verschiedenen Alphabeten, die sich ähnlich sehen, zum Beispiel lateinische und kyrillische. Nimm nur eines davon.",
+  "This name looks like that of somebody else here. Choose another one.": "Dieser Name sieht aus wie der von jemand anderem hier. Wähle einen anderen.",
   "The forum is already set up.": "Das Forum ist schon eingerichtet.",
   "Backups are turned off.": "Sicherungen sind ausgeschaltet.",
   "Hate, threats or incitement to violence": "Hass, Drohungen oder Aufruf zu Gewalt",

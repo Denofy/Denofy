@@ -13,7 +13,8 @@ const F = await import("../src/forum.ts");
 const R = await import("../src/rules.ts");
 const T = await import("../src/trust.ts");
 const S = await import("../src/spamcheck.ts");
-const { signups } = await import("../src/auth.ts");
+const { checkName, nameKey, signups } = await import("../src/auth.ts");
+const { doubles } = await import("../src/lookalikes.ts");
 const { saveSettings } = await import("../src/settings.ts");
 
 const PW = "a-long-test-password", DAY = 86400_000;
@@ -199,6 +200,33 @@ test("Rules for words and links", async () => {
   assert.equal(db.value("SELECT pending FROM topics WHERE title = 'Regular offer'"), 0);
   const t = start("Dora", "Harmless");
   assert.equal((await b.Dora.post(`/post/${topic(t).first_post_id}/edit`, { title: "Harmless", body: "crypto" })).status, 422);
+});
+
+test("Names can't imitate others", async () => {
+  const add = (name: string) => db.run("INSERT INTO users (username, username_key, email, pass_hash, created_at, last_seen_at) VALUES (?, ?, ?, 'x', 1, 0)", name, nameKey(name), `${name}@look.example`).id;
+  const paul = add("Paul"), cyrillic = add("Сосо"), before = add("Lіsbeth"); // the last one is from before this was checked
+  try {
+    for (const n of ["P\u0430ul", "\u0420aul", "\u03A1aul", "P\u0561ul", "Иван_DJ"]) assert.match(checkName(n), /mixes letters/, n);
+    for (const n of ["PauI", "Pau1", "pauI", "PAUI", "Coco", "coco", "Lisbeth", "LISBETH"]) assert.match(checkName(n), /looks like|already taken/, n);
+    for (const n of ["Pau\u3164l", "Paul\u3164", "Paul\uFFA0"]) assert.match(checkName(n), /3 to 24/, n);
+    for (const n of ["Pauli", "Paula", "Ivan", "Иван", "Νίκος", "山田Taro", "たなか太郎", "Müller", "Jürgen", "Ian", "Max10"]) assert.equal(checkName(n), "", n);
+    assert.equal(checkName("PauI", paul), "", "one's own name");
+    assert.match(checkName("Paul", cyrillic), /already taken/);
+    // Names somebody had before
+    db.run("INSERT INTO old_names (user_id, name, name_key, changed_at) VALUES (?, 'Willi', 'willi', 1)", paul);
+    assert.match(checkName("WiIli"), /looks like/); assert.equal(checkName("WiIli", paul), "");
+    const groups = doubles().map((g) => g.map((u) => u.username).join());
+    assert.ok(groups.includes("Lіsbeth"), groups.join(" "));
+    db.run("INSERT INTO rules (kind, pattern, action, created_at) VALUES ('name', '*admin*', 'refuse', 1), ('name', 'mail*', 'refuse', 1)"); R.changed();
+    for (const n of ["admin", "\u0430dmin", "The\u0410dm\u0456n", "MaiI", "Mai1er"]) assert.match(R.checkReserved(n), /reserved/, n);
+    for (const n of ["Adam", "Maria"]) assert.equal(R.checkReserved(n), "", n);
+    clear();
+    const r = await new Browser().post("/register", { username: "PauI", email: "imitator@mail.example", password: PW });
+    assert.equal(r.status, 422); assert.match(r.text, /looks like that of somebody else/);
+  } finally {
+    db.run("DELETE FROM rules"); R.changed();
+    for (const id of [paul, cyrillic, before]) { db.run("DELETE FROM old_names WHERE user_id = ?", id); db.run("DELETE FROM users WHERE id = ?", id); }
+  }
 });
 
 test("Rules for sign-up and connections", async () => {
