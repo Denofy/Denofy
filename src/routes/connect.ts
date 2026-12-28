@@ -66,8 +66,14 @@ post("/account/passkeys", async (c) => {
   c.redirect("", "Passkey added."); // only for the message
   return c.json({ to: "/account/security" });
 });
+/** Is there still a way in without this one? A service that is switched off is none. */
+const waysLeft = (u: Row, without: { passkey?: number; service?: number }) => !u.no_password || K.passkeysOf(u.id).some((p) => p.id !== without.passkey) || O.identitiesOf(u.id).some((s) => s.active && s.id !== without.service);
+const LAST_WAY = "Choose a password first, or you couldn't log in any more.";
 post("/account/passkeys/:id/delete", (c) => {
-  if (!db.run("DELETE FROM passkeys WHERE id = ? AND user_id = ?", c.id, c.need().id).changes) throw notFound();
+  const u = c.need();
+  if (!K.passkeysOf(u.id).some((p) => p.id === c.id)) throw notFound();
+  if (!waysLeft(u, { passkey: c.id })) return c.redirect("/account/security", LAST_WAY);
+  db.run("DELETE FROM passkeys WHERE id = ? AND user_id = ?", c.id, u.id);
   return c.redirect("/account/security", "Passkey deleted. Delete it from your device, too.");
 });
 
@@ -98,7 +104,7 @@ post("/account/services/:id/connect", async (c) => {
 });
 post("/account/services/:id/disconnect", async (c) => {
   const u = c.need();
-  if (u.no_password && O.identitiesOf(u.id).length < 2 && !K.passkeysOf(u.id).length) return c.redirect("/account/security", "Choose a password first, or you couldn't log in any more.");
+  if (!waysLeft(u, { service: c.id })) return c.redirect("/account/security", LAST_WAY);
   db.run("DELETE FROM identities WHERE user_id = ? AND service_id = ?", u.id, c.id);
   return c.redirect("/account/security", "Disconnected.");
 });
@@ -244,7 +250,7 @@ post("/oauth/authorize", async (c) => {
 });
 post("/oauth/token", async (c) => {
   const f = await c.form(), basic = /^Basic (\S+)$/i.exec(c.req.headers.authorization ?? "")?.[1];
-  const [id, secret] = basic ? Buffer.from(basic, "base64").toString().split(":").map((x) => { try { return decodeURIComponent(x.replaceAll("+", " ")); } catch { return x; } }) : [f.str("client_id"), f.secret("client_secret")];
+  const [id, secret] = basic ? Buffer.from(basic, "base64").toString().split(":").map((x) => { try { return decodeURIComponent(x.replaceAll("+", " ")); } catch { return x; } }) : [f.str("client_id", 500), f.secret("client_secret")];
   const way = f.str("grant_type"), resource = f.str("resource", 500).replace(/\/$/, "");
   if (way !== "authorization_code" && way !== "refresh_token") return open(c.json({ error: "unsupported_grant_type" }, 400));
   const r = way === "refresh_token" ? O.renew(id, secret ?? "", { token: f.str("refresh_token"), scope: f.str("scope", 500), resource })

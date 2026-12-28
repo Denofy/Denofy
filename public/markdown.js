@@ -6,15 +6,15 @@
  *         {t:"list",o,from,i:[blocks…]} {t:"table",a:[side…],r:[[line…]…]}
  * A line is a list of parts: {s,b?,i?,d?,code?,a?} (bold, italic, deleted, link) or {img,alt,b?,i?,d?}
  */
-const URL_PART = String.raw`(?:https?:\/\/|\/(?![\/\\]))[^\s()<>"]{0,1000}`;
+const URL_PART = String.raw`(?:https?:\/\/|\/(?![\/\\]))(?:[^\s()<>"]|\([^\s()<>"]{0,200}\)){0,1000}`; // brackets only in pairs
 const INLINE = new RegExp([
   "\\\\([\\\\`*_~\\[\\]()#>@!\\-]|(?<=^\\\\)[+:|]|(?<=^\\d{1,9}\\\\)[.)])",
   "`([^`\\n]{1,2000})`",
   String.raw`(!?)\[([^\[\]\n]{0,300})\]\((${URL_PART})\)`,
   String.raw`\*\*(?=\S)([^\n]{1,1000}?)(?<=\S)\*\*(?!\*)`,
-  String.raw`~~(?=\S)([^\n~]{1,1000})~~`,
-  String.raw`\*(?=[^\s*])([^*\n]{1,1000})(?<=\S)\*`,
-  String.raw`(?<![\p{L}\p{N}_])_(?=[^\s_])([^_\n]{1,1000})(?<=\S)_(?![\p{L}\p{N}_])`,
+  String.raw`~~(?=\S)((?:[^\\\n~]|\\[^\n]){1,1000})~~`,
+  String.raw`\*(?=[^\s*])((?:[^\\*\n]|\\[^\n]){1,1000})(?<=\S)\*`,
+  String.raw`(?<![\p{L}\p{N}_])_(?=[^\s_])((?:[^\\_\n]|\\[^\n]){1,1000})(?<=\S)_(?![\p{L}\p{N}_])`,
   String.raw`(https?:\/\/[^\s<>"]{1,1000})`,
   String.raw`(?<![\p{L}\p{N}_\/@.])@([\p{L}\p{N}_\-]{3,24})`,
 ].join("|"), "gu");

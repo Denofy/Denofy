@@ -19,16 +19,16 @@ import { connectSection, passkeySection } from "./connect.ts";
 
 /* ---------- Login ---------- */
 
-const codePage = (c: Ctx, error = "") => layout(c, { title: tr("Enter code"), narrow: true, tight: true, body: keyCard({ sign: "shield", action: "/login/code", title: html`<h1>Enter code</h1>`, error, done: tr("Welcome back"), quick: true,
-  fields: html`<input type="hidden" name="next" value="${safePath(c.q("next"))}">
+const codePage = (c: Ctx, next: string, error = "") => layout(c, { title: tr("Enter code"), narrow: true, tight: true, body: keyCard({ sign: "shield", action: "/login/code", title: html`<h1>Enter code</h1>`, error, done: tr("Welcome back"), quick: true,
+  fields: html`<input type="hidden" name="next" value="${safePath(next)}">
     ${keyField({ label: tr("Code from your authenticator app"), name: "code", hint: tr("No access to the app? Use one of your recovery codes instead."), attrs: 'required autofocus autocomplete="one-time-code"' })}`, button: html`Log in` }) });
-get("/login/code", (c) => challenged(c.cookie("mfa")) ? c.html(codePage(c)) : c.redirect("/login"));
+get("/login/code", (c) => challenged(c.cookie("mfa")) ? c.html(codePage(c, c.q("next"))) : c.redirect("/login"));
 post("/login/code", async (c) => {
   const u = challenged(c.cookie("mfa"));
   if (!u || isBanned(u)) return c.redirect("/login", "That took too long. Please log in again.");
   const f = await c.form();
   const error = checkCode(u, f.str("code", 40));
-  if (error) { noteFailure(u.id, "code", String(c.req.headers["user-agent"] ?? "")); return c.html(codePage(c, error), 422); }
+  if (error) { noteFailure(u.id, "code", String(c.req.headers["user-agent"] ?? "")); return c.html(codePage(c, f.str("next", 4000), error), 422); }
   endChallenge(c.cookie("mfa"));
   c.setCookie("mfa", "", 0);
   signIn(c, u.id);

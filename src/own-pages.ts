@@ -3,15 +3,16 @@ import type { Access } from "./access.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { render } from "./forum.ts";
+import { tr } from "./i18n.ts";
 import { settings } from "./settings.ts";
-import { slug } from "./util.ts";
+import { fmt, slug } from "./util.ts";
 
 export type BlockType = "text" | "banner" | "topics" | "links" | "forums" | "numbers" | "online";
 export const BLOCKS: [BlockType, string][] = [["text", "Text with pictures"], ["banner", "Banner with heading and button"], ["topics", "Latest from a forum or area"], ["links", "Buttons with links"], ["forums", "All forums"], ["numbers", "Numbers about the forum"], ["online", "Who is online"]];
 export const WIDTHS: [string, string][] = [["full", "Whole width"], ["two", "Two thirds"], ["half", "Half"], ["third", "One third"]];
 export const LOOKS: [string, string][] = [["cards", "Cards with pictures"], ["tiles", "Tiles, the first one large"], ["list", "Short list"]];
 export const ORDERS: [string, string][] = [["new", "Newest first"], ["active", "Latest activity first"], ["votes", "Most votes"]];
-export const MAX_BLOCKS = 30;
+export const MAX_BLOCKS = 30, MAX_TEXT = 20_000, MAX_LINES = 3000;
 /** Texts are Markdown. `lines` has one link per line: name | address | symbol. `forum` 0 means all. */
 export interface PageBlock { type: BlockType; width: string; title: string; text: string; image: string; button: string; href: string; lines: string; forum: number; count: number; look: string; order: string }
 
@@ -19,8 +20,8 @@ const one = (all: [string, string][], v: unknown, other: string) => all.some(([k
 const str = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
 /** Makes a complete block out of anything. */
 export const block = (x: Record<string, unknown>): PageBlock => ({
-  type: one(BLOCKS, x.type, "text") as BlockType, width: one(WIDTHS, x.width, "full"), title: str(x.title, 120), text: str(x.text, 20_000), image: /^\/file\/[\w-]{22}\.[a-z0-9]{1,8}$/.test(String(x.image)) ? String(x.image) : "",
-  button: str(x.button, 60), href: goodLink(str(x.href, 500)) ? str(x.href, 500) : "", lines: str(x.lines, 3000), forum: Math.max(0, Math.trunc(Number(x.forum)) || 0), count: Math.min(Math.max(1, Math.trunc(Number(x.count)) || 5), 20), look: one(LOOKS, x.look, "cards"), order: one(ORDERS, x.order, "new"),
+  type: one(BLOCKS, x.type, "text") as BlockType, width: one(WIDTHS, x.width, "full"), title: str(x.title, 120), text: str(x.text, MAX_TEXT), image: /^\/file\/[\w-]{22}\.[a-z0-9]{1,8}$/.test(String(x.image)) ? String(x.image) : "",
+  button: str(x.button, 60), href: goodLink(str(x.href, 500)) ? str(x.href, 500) : "", lines: str(x.lines, MAX_LINES), forum: Math.max(0, Math.trunc(Number(x.forum)) || 0), count: Math.min(Math.max(1, Math.trunc(Number(x.count)) || 5), 20), look: one(LOOKS, x.look, "cards"), order: one(ORDERS, x.order, "new"),
 });
 export const goodLink = (s: string) => /^(https?:\/\/[^\s"<>]+|\/(?!\/)[^\s"<>\\]*)$/.test(s);
 export const blocksOf = (p: Row): PageBlock[] => (JSON.parse(p.blocks) as Record<string, unknown>[]).map(block);
@@ -42,6 +43,7 @@ export function pageProblem(p: PageInput): string {
   if (!p.slug) return "Enter an address with letters or numbers.";
   if (db.get("SELECT 1 FROM own_pages WHERE slug = ? AND id <> ?", p.slug, p.id ?? 0)) return "Another page already has this address.";
   if (p.blocks.length > MAX_BLOCKS) return "These are too many blocks for one page.";
+  for (const b of p.blocks) for (const [n, most] of [[b.text.length, MAX_TEXT], [b.lines.length, MAX_LINES]]) if (n > most) return tr`The text is too long. The limit is ${fmt(most)} characters, yours has ${fmt(n)}.`;
   return "";
 }
 export const cleanSlug = (s: string, title: string) => slug(s || title);

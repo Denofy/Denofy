@@ -106,7 +106,7 @@ function call(x: Call) {
     } catch (e) {
       // A merged topic has moved
       const to = e instanceof Redirect && /^\/topic\/(\d+)$/.exec(e.to);
-      if (to) return { status: 308, headers: { Location: c.path.replace(/\/topics\/\d+/, `/topics/${to[1]}`) }, body: "" };
+      if (to) return { status: 308, headers: { Location: c.path.replace(/\/topics\/\d+/, `/topics/${to[1]}`) + c.url.search }, body: "" };
       throw e;
     }
   });
@@ -140,9 +140,9 @@ call({ method: "GET", path: "/topics", about: "Topics, those with the latest rep
   query: { forum: ["integer", "Only from this forum"], label: ["integer", "Only with this label"], author: ["integer", "Only by this member"], sort: ["string", "active, new or votes"], ...PAGING },
   fn: (c) => {
     let where = F.visibleTopics(c.access);
-    if (c.q("forum")) where += ` AND t.forum_id = ${Number(c.q("forum")) || 0}`;
-    if (c.q("author")) where += ` AND t.user_id = ${Number(c.q("author")) || 0}`;
-    if (c.q("label")) where += ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${Number(c.q("label")) || 0})`;
+    if (c.q("forum")) where += ` AND t.forum_id = ${c.num("forum")}`;
+    if (c.q("author")) where += ` AND t.user_id = ${c.num("author")}`;
+    if (c.q("label")) where += ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${c.num("label")})`;
     const order = Object.hasOwn(ORDER, c.q("sort")) ? ORDER[c.q("sort")] : ORDER.active;
     return paged(c, "topics", (n, o) => F.topicList(c.access, where, order, n, o), (t) => topicJson(t, c.access));
   } });
@@ -222,7 +222,7 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
 
 const postRow = (c: Ctx, id: number) => postJson(db.get("SELECT * FROM posts WHERE id = ?", id)!, c.user?.id);
 call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, oldest first", query: { after: ["integer", "Only posts with a higher number. Good for asking what is new"], order: ["string", "“votes” for the best answers first"], ...PAGING }, gives: "posts, page, more",
-  fn: (c) => { const t = topicOr404(c, c.id); return paged(c, "posts", (n, o) => db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id > ? ORDER BY " + (c.q("order") === "votes" ? F.bestOrder(t) : "p.id") + " LIMIT ? OFFSET ?", t.id, Number(c.q("after")) || 0, n, o), (p) => postJson(p, c.user?.id)); } });
+  fn: (c) => { const t = topicOr404(c, c.id); return paged(c, "posts", (n, o) => db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id > ? ORDER BY " + (c.q("order") === "votes" ? F.bestOrder(t) : "p.id") + " LIMIT ? OFFSET ?", t.id, c.num("after"), n, o), (p) => postJson(p, c.user?.id)); } });
 call({ method: "POST", path: "/topics/:id/posts", scope: "write", about: "Reply to a topic", body: { text: ["string", "Markdown", true], stars: ["integer", "For downloads: a rating from 1 to 5. Everybody can give one"] }, gives: "The new post",
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text"), stars = f.has("stars") ? f.int("stars") : undefined;
@@ -300,7 +300,7 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
     } });
 }
 call({ method: "GET", path: "/search", about: "Search in titles and texts", query: { q: ["string", "What to look for. Can be left out if you name an author"], forum: ["integer", "Only in this forum and those below it"], author: ["string", "Name of the member who wrote it"], label: ["integer", "Only topics with this label"], from: ["string", "First day, as 2026-12-24"], to: ["string", "Last day"], state: ["string", F.SEARCH_STATE.join(", ")], within: ["string", F.SEARCH_WITHIN.join(", ")], sort: ["string", F.SEARCH_SORT.join(", ")], ...PAGING }, gives: "total (at most 10,000, then more_than_total is true), hits, page, more",
-  fn: (c) => { const n = perPage(c), r = F.search(c.access, { q: c.q("q").slice(0, 200), forum: Number(c.q("forum")) || 0, author: c.q("author"), label: Number(c.q("label")) || 0, from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") }, n, (c.page - 1) * n);
+  fn: (c) => { const n = perPage(c), r = F.search(c.access, { q: c.q("q").slice(0, 200), forum: c.num("forum"), author: c.q("author"), label: c.num("label"), from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") }, n, (c.page - 1) * n);
     return { total: r.total, more_than_total: r.more, hits: r.hits.map((h) => ({ post_id: h.id, title: h.title, forum_id: h.forum_id, author: h.username, created_at: iso(h.created_at), excerpt: h.snippet.replace(/[\x01\x02]/g, ""), url: absolute(`/post/${h.id}`) })), page: c.page, more: r.total > c.page * n }; } });
 
 /* ---------- Personal ---------- */

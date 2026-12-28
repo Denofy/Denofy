@@ -7,7 +7,8 @@ Object.assign(process.env, { BASE_URL: "https://forum.example/" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
-const { plain, shorten } = await import("../src/seo.ts");
+const { pictureOf, plain, shorten } = await import("../src/seo.ts");
+const { renderMarkdown } = await import("../src/markdown.ts");
 
 const PW = "a-long-test-password";
 const guest = new Browser(), admin = new Browser();
@@ -33,6 +34,14 @@ test("Text for descriptions", () => {
   assert.equal(plain("<blockquote><p>old</p></blockquote><p>a &lt;b&gt;</p><p>c</p>"), "a <b> c");
   assert.equal(shorten("word ".repeat(60).trim()).length <= 160, true);
   assert.doesNotMatch(shorten("word ".repeat(60).trim()), /wor…|\s…/);
+});
+
+test("Nothing from inside spoilers and quotes, also if there is another one in them", () => {
+  const { html } = renderMarkdown("start\n\n::: spoiler Outer\n::: spoiler Inner\none\n:::\nzebra ![x](https://a.example/hidden.png)\n:::\n\n> > deep\n>\n> zebra ![x](https://a.example/quoted.png)\n\nend ![x](https://a.example/open.png)", () => undefined);
+  assert.equal(plain(html), "start end");
+  assert.equal(pictureOf(html.replace(/<blockquote>[\s\S]*<\/blockquote>/, "")), "https://a.example/open.png");
+  assert.equal(pictureOf(html), "https://a.example/quoted.png", "a picture may come from a quote, as before");
+  assert.equal(plain("<details><summary>a</summary>b</details> c"), "a b c", "other details stay");
 });
 
 test("Topics: description, address, preview and structured data", async () => {

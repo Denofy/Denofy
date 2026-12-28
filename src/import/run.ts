@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { Access } from "../access.ts";
-import { isFree, nameKey } from "../auth.ts";
+import { fits, isFree, nameKey } from "../auth.ts";
 import { db, type Row } from "../db.ts";
 import * as files from "../files.ts";
 import { render } from "../forum.ts";
@@ -30,6 +30,7 @@ function freeName(wanted: string): string {
   let base = wanted.normalize("NFC").replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^[_-]+|_+$/g, "");
   base = [...base].slice(0, 24).join("").slice(0, 24);
   if (base.length < 3) base = `${base || "member"}_${base ? "x" : ""}`.padEnd(3, "x");
+  if (!fits(base)) base = "member";
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base.slice(0, 23 - String(n).length)}_${n}`;
     if (isFree(name)) return name;
@@ -108,7 +109,7 @@ function transfer(kind: string, d: Dump, folder: string, o: Options, log: (s: st
     const made = { id: addForum(p.title, p.description, kind, up?.id ?? null, p.position), kind, depth: kind === "category" ? 0 : up?.kind === "forum" ? 2 : 1 };
     places.set(oldId, made);
     remember("forum", oldId, made.id);
-    if (p.slug) remember("slug", p.slug, made.id);
+    if (p.slug) remember("slug", p.slug.toLowerCase(), made.id);
     return made;
   };
   const used = new Set<number>();

@@ -263,6 +263,9 @@ test("Invitations and forums only for invited people", async () => {
   assert.match((await guest.get(`/invite/${i.token}`)).text, /Anna<\/b> has invited you/);
   assert.equal((await join(i.token, "x")).status, 422);
   assert.equal(db.value("SELECT uses FROM invites WHERE id = ?", i.id), 0, "A typing mistake doesn't use up the invitation");
+  // Without JavaScript the form comes back, and the invitation has to be in it after every error
+  const again = async (settings: Record<string, string>, form: Record<string, string>, says: RegExp) => { clear(); saveSettings(settings); const r = await new Browser().post("/register", { username: "Frida", email: "frida@mail.example", password: PW, invite: i.token, ...form }); assert.match(r.text, says); assert.ok(r.text.includes(`name="invite" value="${i.token}"`), String(says)); };
+  await again({ signupQuestion: "1 + 1?", signupAnswer: "2" }, { answer: "3" }, /answer to the question/); await again({ signupQuestion: "" }, { website: "x" }, /That didn.{1,6}t work/);
   assert.equal((await join(i.token, "Frida")).status, 303);
   assert.equal(user("Frida").invited_by, uid("Anna"));
   assert.equal((await join(i.token, "Second")).status, 404);
@@ -397,6 +400,9 @@ test("Messages from the browser", async () => {
   assert.deepEqual(sent.sort(), [good, gone].sort());
   assert.deepEqual(P.devices(uid("Dora")).map((d) => d.endpoint), [good]);
   assert.match(JSON.parse((await b.Dora.get("/api/news")).text).title, /Ben mentioned you in Calling Dora/);
+  // With every kind switched on, there is nothing to filter out
+  const off = db.value("SELECT push_off FROM users WHERE id = ?", uid("Dora")); db.run("UPDATE users SET push_off = '' WHERE id = ?", uid("Dora"));
+  assert.match(JSON.parse((await b.Dora.get("/api/news")).text).title, /Ben mentioned you in Calling Dora/); db.run("UPDATE users SET push_off = ? WHERE id = ?", off, uid("Dora"));
   await b.Dora.post("/notifications/read");
   F.addMessage(F.startConversation(uid("Anna"), [uid("Dora")], "Hi", "Hello"), uid("Anna"), "More");
   db.run("UPDATE conversation_members SET last_read_id = 1e9 WHERE user_id = ?", uid("Dora"));
@@ -476,4 +482,12 @@ test("Live connections: an old one that is still closing gets nothing more, and 
   tellUser(who, false); await tick();
   assert.ok(all[3].ended); assert.match(last.said, /event: status/);
   closeAll(); assert.ok(last.ended && all.every((r) => r.ended));
+});
+
+test("Who got into a group by its rules can leave once everybody can join it", async () => {
+  const id = await group("Regulars", { joining: "auto", posts: "1" }); db.run("INSERT OR IGNORE INTO user_groups VALUES (?, ?, 1, 1)", uid("Cara"), id);
+  assert.doesNotMatch((await b.Cara.get("/groups")).text, new RegExp(`/groups/${id}/leave`));
+  await admin.post(`/admin/groups/${id}`, { name: "Regulars", joining: "open" });
+  assert.match((await b.Cara.get("/groups")).text, new RegExp(`/groups/${id}/leave`));
+  await b.Cara.post(`/groups/${id}/leave`); assert.ok(!C.groupsOf(uid("Cara")).some((g) => g.id === id));
 });

@@ -7,7 +7,7 @@ import * as A from "../areas.ts";
 import { logAction, render } from "../forum.ts";
 import { symbol } from "../icons.ts";
 import { plain, shorten } from "../seo.ts";
-import { fmt, plural, shortDate, url } from "../util.ts";
+import { asEntered, fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, field, goneTag, icon, labelTags, problem, select, tally, userLink, when } from "../views/layout.ts";
 import { seesProfile } from "../who.ts";
 import { adminPage, forumOf } from "./admin.ts";
@@ -21,7 +21,7 @@ export const comments = (t: Row) => plural(t.reply_count, "comment", "comments")
 export function showValue(f: A.DataField, value = ""): Raw | string {
   if (f.type === "check") return value ? tr("Yes") : tr("No");
   if (!value) return "–";
-  if (f.type === "number") return fmt(Number(value));
+  if (f.type === "number") return asEntered(Number(value));
   if (f.type === "date") return shortDate(Date.parse(`${value}T12:00:00`));
   if (f.type === "link") return html`<a href="${value}" rel="nofollow ugc noopener">${new URL(value).host.replace(/^www\./, "")}</a>`;
   return f.type === "long" ? html`<span class="pre">${value}</span>` : value;
@@ -57,7 +57,7 @@ function table(list: Row[], fields: A.DataField[], voting: boolean): Raw {
 /** The list of an area, without anything around it. */
 export const areaList = (n: Row, list: Row[], fields: A.DataField[], first: boolean): Raw => n.kind === "gallery" ? albums(list, n) : n.kind === "downloads" ? downloads(list, n) : n.kind === "data" && n.display !== "cards" ? table(list, fields, !!n.voting) : cards(list, n, first && n.kind !== "data");
 
-export const filterOf = (c: Ctx, fields: A.DataField[]): A.Filter => ({ q: c.q("f").trim().slice(0, 100), by: Number(c.q("by")) || 0, sort: c.q("sort").slice(0, 12), is: Object.fromEntries(fields.map((f) => [f.id, c.q(`d${f.id}`)]).filter(([, v]) => v)) });
+export const filterOf = (c: Ctx, fields: A.DataField[]): A.Filter => ({ q: c.q("f").trim().slice(0, 100), by: c.num("by"), sort: c.q("sort").slice(0, 12), is: Object.fromEntries(fields.map((f) => [f.id, c.q(`d${f.id}`)]).filter(([, v]) => v)) });
 /** Search, choices and order of a database. */
 export function filterForm(c: Ctx, n: Row, fields: A.DataField[], f: A.Filter): Raw {
   const label = c.q("label"), sorts: [string, string][] = [["", tr("Newest first")], ["title", tr("By name")], ...(n.voting ? [["votes", tr("Most votes")] as [string, string]] : []),

@@ -25,7 +25,7 @@ const page = (c: Ctx, t: Row, v: Input = {}, error = ""): Raw => {
       <div class="field"><label for="f-reason">Reason</label><textarea id="f-reason" name="reason" rows="4" maxlength="1000" required aria-describedby="h-reason">${"\n"}${v.reason ?? ""}</textarea><small id="h-reason">The member will read this. Say what went wrong and what you expect.</small></div>
       <div class="row"><button class="btn">Stop replies</button><a class="btn quiet" href="${here}">Cancel</a></div></form>` });
 };
-get("/topic/:id/stops", (c) => { const t = topicOf(c); return c.html(page(c, t, { name: db.value("SELECT username FROM users WHERE id = ? AND deleted_at IS NULL", Number(c.q("member")) || 0) })); });
+get("/topic/:id/stops", (c) => { const t = topicOf(c); return c.html(page(c, t, { name: db.value("SELECT username FROM users WHERE id = ? AND deleted_at IS NULL", c.num("member")) })); });
 post("/topic/:id/stops", async (c) => {
   const t = topicOf(c), f = await c.form(), v = { name: f.str("name", 60), days: f.int("days"), reason: f.text("reason").slice(0, 1000) };
   const u = db.get("SELECT * FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(v.name));

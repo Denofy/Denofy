@@ -111,9 +111,13 @@ export function addTheme(id: string, x: unknown): Undo {
 /** Stores a theme from a file. One with the same name that was uploaded before is replaced. Returns its id. */
 export function storeTheme(x: unknown): string {
   const t = parseTheme(x), base = "own-" + (t.name.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().toLowerCase().replace(/[\s_-]+/g, "-").slice(0, 40) || "theme");
-  db.run("INSERT INTO themes VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET data = ?2", base, themeFile(t), Date.now());
+  // Different names can lead to the same letters, and names in other scripts to none at all
+  const same = [...all].find(([, e]) => e.source === "upload" && e.theme.name === t.name)?.[0], taken = (id: string) => all.has(id) || !!db.get("SELECT 1 FROM themes WHERE id = ?", id);
+  let id = same ?? base;
+  for (let n = 2; !same && taken(id); n++) id = `${base}-${n}`;
+  db.run("INSERT INTO themes VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET data = ?2", id, themeFile(t), Date.now());
   reloadThemes();
-  return base;
+  return id;
 }
 export function removeTheme(id: string): boolean {
   const gone = db.run("DELETE FROM themes WHERE id = ?", id).changes > 0;

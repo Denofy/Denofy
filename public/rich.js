@@ -351,7 +351,7 @@ export function rich(ed, area, tr) {
       }
     }
     if (!/[*_~`)]$/.test(data ?? "")) return;
-    const link = /(?<!!)\[([^[\]]+)\]\(([^\s()]+)\)$/.exec(before);
+    const link = /(?<!!)\[([^[\]]+)\]\(((?:[^\s()]|\([^\s()]*\))+)\)$/.exec(before);
     const hit = link && isHref(link[2]) ? [link, "a"] : INLINE.map(([re, tag]) => [re.exec(before), tag]).find(([m]) => m);
     if (!hit) return;
     keep(true);

@@ -27,16 +27,16 @@ export const describes = (s: string) => !!s.trim() && !/\.(?:jpe?g|png|webp|gif|
 interface State { lookup: MentionLookup; mentions: Set<number>; x: Lookups; files: Set<string>; links: Set<string>; bare: Set<string>; quotes: number }
 const FILE = /^\/file\/([\w-]{22})\.[a-z0-9]{1,8}$/;
 
-const URL_PART = String.raw`(?:https?:\/\/|\/(?![\/\\]))[^\s()<>"]{0,1000}`;
+const URL_PART = String.raw`(?:https?:\/\/|\/(?![\/\\]))(?:[^\s()<>"]|\([^\s()<>"]{0,200}\)){0,1000}`; // brackets only in pairs
 const INLINE = new RegExp(
   [
     "\\\\([\\\\`*_~\\[\\]()#>@!\\-]|(?<=^\\\\)[+:|]|(?<=^\\d{1,9}\\\\)[.)])", // 1 escaped character. Some only at the start, where they would begin a list or a table
     "`([^`\\n]{1,2000})`", // 2 Code
     String.raw`(!?)\[([^\[\]\n]{0,300})\]\((${URL_PART})\)`, // 3 image? 4 text 5 target
     String.raw`\*\*(?=\S)([^\n]{1,1000}?)(?<=\S)\*\*(?!\*)`, // 6 bold
-    String.raw`~~(?=\S)([^\n~]{1,1000})~~`, // 7 strikethrough
-    String.raw`\*(?=[^\s*])([^*\n]{1,1000})(?<=\S)\*`, // 8 italic
-    String.raw`(?<![\p{L}\p{N}_])_(?=[^\s_])([^_\n]{1,1000})(?<=\S)_(?![\p{L}\p{N}_])`, // 9 italic
+    String.raw`~~(?=\S)((?:[^\\\n~]|\\[^\n]){1,1000})~~`, // 7 strikethrough
+    String.raw`\*(?=[^\s*])((?:[^\\*\n]|\\[^\n]){1,1000})(?<=\S)\*`, // 8 italic
+    String.raw`(?<![\p{L}\p{N}_])_(?=[^\s_])((?:[^\\_\n]|\\[^\n]){1,1000})(?<=\S)_(?![\p{L}\p{N}_])`, // 9 italic
     String.raw`(https?:\/\/[^\s<>"]{1,1000})`, // 10 bare link
     String.raw`(?<![\p{L}\p{N}_\/@.])@([\p{L}\p{N}_\-]{3,24})`, // 11 mention
   ].join("|"),
@@ -105,8 +105,9 @@ function inline(src: string, st: State, depth = 0): string {
     else if (m[9] !== undefined) out += `<em>${inline(m[9], st, depth + 1)}</em>`;
     else if (m[10] !== undefined) {
       let url = m[10];
-      const tail = /[.,;:!?)\]*_~'"]{1,20}$/.exec(url)?.[0] ?? "";
-      url = url.slice(0, url.length - tail.length);
+      // Signs at the end belong to the sentence, a closing bracket only if none was opened in the address
+      for (let n = 0; n < 20 && /[.,;:!?)\]*_~'"]$/.test(url) && !(url.endsWith(")") && url.split("(").length >= url.split(")").length); n++) url = url.slice(0, -1);
+      const tail = m[10].slice(url.length);
       out += link(url, esc(url.length > 70 ? url.slice(0, 67) + "…" : url)) + esc(tail);
     } else if (m[11] !== undefined) {
       const user = st.lookup(m[11]);
@@ -128,6 +129,43 @@ const TABLE = /^ {0,3}\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$/;
 const cells = (l: string) => l.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).slice(0, 20).map((x) => x.replaceAll("\\|", "|").trim());
 const FENCE = /^ {0,3}```\s*([\w+#.-]{0,20})\s*$/;
 
+/* Where a block ends. blocks() and visible() have to agree on it. */
+
+/** The lines from the one after `from` up to the fence that closes the code, which `end` points to. */
+function codeAt(lines: string[], from: number): { inside: string[]; end: number } {
+  let end = from + 1;
+  while (end < lines.length && !/^ {0,3}```\s*$/.test(lines[end])) end++;
+  return { inside: lines.slice(from + 1, end), end };
+}
+/** The lines of a quote without its sign. `end` points to the last one. */
+function quoteAt(lines: string[], from: number): { inside: string[]; end: number } {
+  let end = from;
+  while (end < lines.length && /^ {0,3}>/.test(lines[end])) end++;
+  return { inside: lines.slice(from, end).map((l) => l.replace(/^ {0,3}> ?/, "")), end: end - 1 };
+}
+/** What a spoiler hides, up to its own end: another one can be inside. */
+function spoilerAt(lines: string[], from: number): { inside: string[]; end: number } {
+  let end = from + 1;
+  for (let open = 1; end < lines.length; end++) {
+    if (SPOILER.test(lines[end])) open++;
+    else if (SPOILER_END.test(lines[end]) && !--open) break;
+  }
+  return { inside: lines.slice(from + 1, end), end };
+}
+const isTable = (lines: string[], i: number) => lines[i].includes("|") && TABLE.test(lines[i + 1] ?? "") && lines[i + 1].includes("-") && cells(lines[i]).length > 1 && cells(lines[i]).length === cells(lines[i + 1]).length;
+/** The entries of a list, each as lines of its own. None for a single line that is moved in. */
+function listAt(lines: string[], from: number, ordered: boolean): { items: string[][]; end: number } {
+  const items: string[][] = [];
+  let i = from;
+  for (; i < lines.length; i++) {
+    const m = LIST.exec(lines[i]);
+    if (m && /\d/.test(m[1]) === ordered && !/^ {2,}/.test(lines[i])) items.push([m[2]]);
+    else if (/^ {2,}\S/.test(lines[i]) && items.length) items[items.length - 1].push(lines[i].replace(/^ {2,4}/, ""));
+    else break;
+  }
+  return { items, end: i - 1 };
+}
+
 function blocks(lines: string[], st: State, depth: number): string {
   if (depth > 6) return `<p>${esc(lines.join("\n"))}</p>`;
   let out = "";
@@ -146,9 +184,9 @@ function blocks(lines: string[], st: State, depth: number): string {
     const fence = FENCE.exec(line);
     if (fence) {
       flush();
-      const code: string[] = [];
-      for (i++; i < lines.length && !/^ {0,3}```\s*$/.test(lines[i]); i++) code.push(lines[i]);
-      out += `<pre><code${fence[1] ? ` data-lang="${esc(fence[1])}"` : ""}>${highlight(code.join("\n"), fence[1])}</code></pre>\n`;
+      const code = codeAt(lines, i);
+      i = code.end;
+      out += `<pre><code${fence[1] ? ` data-lang="${esc(fence[1])}"` : ""}>${highlight(code.inside.join("\n"), fence[1])}</code></pre>\n`;
       continue;
     }
     const head = /^ {0,3}(#{1,4})\s+(.+)$/.exec(line);
@@ -162,11 +200,10 @@ function blocks(lines: string[], st: State, depth: number): string {
 
     if (/^ {0,3}>/.test(line)) {
       flush();
-      const quote: string[] = [];
-      for (; i < lines.length && /^ {0,3}>/.test(lines[i]); i++) quote.push(lines[i].replace(/^ {0,3}> ?/, ""));
-      i--;
+      const quote = quoteAt(lines, i);
+      i = quote.end;
       st.quotes++;
-      out += `<blockquote>${blocks(quote, st, depth + 1).replace(/<p>(?=&quot;|[“”„«»‘‚])/g, '<p class="hang">')}</blockquote>\n`;
+      out += `<blockquote>${blocks(quote.inside, st, depth + 1).replace(/<p>(?=&quot;|[“”„«»‘‚])/g, '<p class="hang">')}</blockquote>\n`;
       st.quotes--;
       continue;
     }
@@ -174,41 +211,29 @@ function blocks(lines: string[], st: State, depth: number): string {
     const spoiler = SPOILER.exec(line);
     if (spoiler) {
       flush();
-      const inside: string[] = [];
-      for (let open = 1, i0 = ++i; i < lines.length; i++) {
-        if (SPOILER.test(lines[i])) open++;
-        else if (SPOILER_END.test(lines[i]) && !--open) break;
-        if (i >= i0) inside.push(lines[i]);
-      }
+      const { inside, end } = spoilerAt(lines, i);
+      i = end;
       out += `<details class="spoiler"><summary>${esc(spoiler[1].trim() || "Spoiler")}</summary>${blocks(inside, st, depth + 1)}</details>\n`;
       continue;
     }
-    if (line.includes("|") && TABLE.test(lines[i + 1] ?? "") && lines[i + 1].includes("-")) {
-      const head = cells(line), side = cells(lines[i + 1]).map((x) => x.endsWith(":") ? x.startsWith(":") ? ' class="mid"' : ' class="end"' : "");
-      if (head.length === side.length && head.length > 1) {
-        flush();
-        const row = (l: string, tag: string) => { const x = cells(l); return `<tr>${side.map((s, n) => `<${tag}${s}>${inline(x[n] ?? "", st)}</${tag}>`).join("")}</tr>`; };
-        out += `<div class="scroll"><table><thead>${row(line, "th")}</thead><tbody>`;
-        for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes("|"); i++) out += row(lines[i], "td");
-        i--;
-        out += "</tbody></table></div>\n";
-        continue;
-      }
+    if (isTable(lines, i)) {
+      flush();
+      const side = cells(lines[i + 1]).map((x) => x.endsWith(":") ? x.startsWith(":") ? ' class="mid"' : ' class="end"' : "");
+      const row = (l: string, tag: string) => { const x = cells(l); return `<tr>${side.map((s, n) => `<${tag}${s}>${inline(x[n] ?? "", st)}</${tag}>`).join("")}</tr>`; };
+      out += `<div class="scroll"><table><thead>${row(line, "th")}</thead><tbody>`;
+      for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes("|"); i++) out += row(lines[i], "td");
+      i--;
+      out += "</tbody></table></div>\n";
+      continue;
     }
 
     const first = LIST.exec(line);
     if (first) {
       flush();
       const ordered = /\d/.test(first[1]);
-      const items: string[][] = [];
-      for (; i < lines.length; i++) {
-        const m = LIST.exec(lines[i]);
-        if (m && /\d/.test(m[1]) === ordered && !/^ {2,}/.test(lines[i])) items.push([m[2]]);
-        else if (/^ {2,}\S/.test(lines[i]) && items.length) items[items.length - 1].push(lines[i].replace(/^ {2,4}/, ""));
-        else break;
-      }
+      const { items, end } = listAt(lines, i, ordered);
       if (!items.length) { para.push(line); continue; } // single indented item
-      i--;
+      i = end;
       const tag = ordered ? "ol" : "ul";
       const start = ordered && parseInt(first[1]) !== 1 ? ` start="${parseInt(first[1])}"` : "";
       out += `<${tag}${start}>${items.map((it) => {
@@ -223,8 +248,29 @@ function blocks(lines: string[], st: State, depth: number): string {
   return out;
 }
 
+/** The lines without spoilers, found in the same way as in blocks(). */
+function visible(lines: string[], depth: number): string[] {
+  if (depth > 6) return lines;
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (FENCE.test(line)) { const { end } = codeAt(lines, i); out.push(...lines.slice(i, end + 1)); i = end; }
+    else if (/^ {0,3}>/.test(line)) { const { inside, end } = quoteAt(lines, i); out.push(...visible(inside, depth + 1).map((l) => `> ${l}`)); i = end; }
+    else if (SPOILER.test(line)) i = spoilerAt(lines, i).end;
+    else if (isTable(lines, i)) { for (; i < lines.length && lines[i].trim() && lines[i].includes("|"); i++) out.push(lines[i]); i--; }
+    else {
+      const first = LIST.exec(line), { items, end } = first ? listAt(lines, i, /\d/.test(first[1])) : { items: [], end: i };
+      if (!items.length || HR.test(line)) { out.push(line); continue; }
+      const sign = /\d/.test(first![1]) ? `${first![1]} ` : "- ";
+      for (const item of items) out.push(...visible(item, depth + 1).map((l, n) => (n ? "    " : sign) + l));
+      i = end;
+    }
+  }
+  return out;
+}
+const linesOf = (src: string) => src.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n");
 /** The text without what is hidden in spoilers, for search results. */
-export const withoutSpoilers = (src: string) => src.replace(/^ {0,3}(?:> ?){0,6}:{3,}[ \t]*spoiler\b[\s\S]*?(?:^ {0,3}(?:> ?){0,6}:{3,}[ \t]*$|(?![\s\S]))/gim, "");
+export const withoutSpoilers = (src: string) => /:::\s*spoiler/i.test(src) ? visible(linesOf(src), 0).join("\n") : src;
 
 /** What a reader sees of a text, in one line and without any markup. Pictures and files are named by their label. */
 export const readable = (src: string): string => textOf(renderMarkdown(src, () => undefined, { own: (url) => url, file: () => ({ name: "", size: "", image: true, width: null, height: null }) }).html);
@@ -235,6 +281,6 @@ export const textOf = (html: string): string => html
 
 export function renderMarkdown(src: string, lookup: MentionLookup, x: Lookups = {}): Rendered {
   const st: State = { lookup, mentions: new Set(), x, files: new Set(), links: new Set(), bare: new Set(), quotes: 0 };
-  const out = blocks(src.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"), st, 0);
+  const out = blocks(linesOf(src), st, 0);
   return { html: out, mentions: [...st.mentions], files: [...st.files], links: [...st.links], bare: [...st.bare] };
 }

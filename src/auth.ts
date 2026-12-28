@@ -12,6 +12,8 @@ import { DAY, HOUR, Limiter, MIN, hashPassword, network, newToken, numericDate, 
 
 export const SESSION_DAYS = 30;
 export const nameKey = (s: string) => s.normalize("NFKC").toLowerCase();
+/** A few letters stand for whole words, and written out they are too long for the database. */
+export const fits = (name: string) => nameKey(name).length <= 120;
 
 export function sessionUser(token: string): Row | null {
   if (!token) return null;
@@ -119,6 +121,7 @@ export function checkEmail(email: string): string {
 export function checkName(username: string, userId = 0): string {
   // Some letters are invisible, so that a name with them looks like the one without
   if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{2,23}$/u.test(username) || /\p{Default_Ignorable_Code_Point}/u.test(username)) return "The name needs 3 to 24 characters: letters, digits, _ and -.";
+  if (!fits(username)) return "This name isn't possible. Choose another one.";
   if (mixesScripts(username)) return "This name mixes letters from different alphabets that look alike, for example Latin and Cyrillic. Use one of them.";
   if (!isFree(username, userId)) return "This name is already taken.";
   return hasDouble(username, userId) ? "This name looks like that of somebody else here. Choose another one." : "";

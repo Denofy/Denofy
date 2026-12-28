@@ -1,8 +1,10 @@
 /** Leads addresses of the forum software used before to the same content here. Only asked when a page doesn't exist. */
 import { db } from "./db.ts";
 
+/** Browsers send umlauts in addresses as codes, but the old names are stored as they are written. */
+const decoded = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 const find = (sources: string, kind: string, old: string | null | undefined): number =>
-  old ? db.value(`SELECT new_id FROM old_ids WHERE source IN (${sources.split(" ").map((s) => `'${s}'`).join()}) AND kind = ? AND old_id = ? LIMIT 1`, kind, old.toLowerCase()) ?? 0 : 0;
+  old ? db.value(`SELECT new_id FROM old_ids WHERE source IN (${sources.split(" ").map((s) => `'${s}'`).join()}) AND kind = ? AND old_id = ? LIMIT 1`, kind, decoded(old).toLowerCase()) ?? 0 : 0;
 
 /** Returns only numbers, no titles: whether somebody may see the page is decided there. */
 export function newPlace(path: string, query: URLSearchParams): string {

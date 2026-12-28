@@ -103,6 +103,8 @@ export class Ctx {
     return fwd || this.req.socket.remoteAddress || "?";
   }
   q(name: string) { return (this.url.searchParams.get(name) ?? "").trim(); }
+  /** A number from the address, such as the id of a topic. 0 if it isn't a whole one that the database can hold. */
+  num(name: string) { const n = Number(this.q(name)); return Number.isSafeInteger(n) && n > 0 ? n : 0; }
   get page() { return Math.min(Math.max(1, parseInt(this.q("page")) || 1), 1_000_000); }
 
   cookie(name: string) { return this.inCookies.get(name) ?? ""; }
@@ -190,10 +192,11 @@ export class Form {
   /** Multi-line text, not truncated, so that overlong input can be reported. */
   text(name: string) { return lines(this.data.get(name) ?? ""); }
   secret(name: string) { return this.data.get(name) ?? ""; }
-  int(name: string) { return parseInt(this.data.get(name) ?? "") || 0; }
+  /** Never more than the database can hold. */
+  int(name: string) { return Math.min(Math.max(-Number.MAX_SAFE_INTEGER, parseInt(this.data.get(name) ?? "") || 0), Number.MAX_SAFE_INTEGER); }
   has(name: string) { return this.data.has(name); }
   all(name: string) { return this.data.getAll(name); }
-  ints(name: string) { return this.data.getAll(name).map(Number).filter(Number.isInteger); }
+  ints(name: string) { return this.data.getAll(name).map(Number).filter(Number.isSafeInteger); }
 }
 
 /** Only allow targets on this site. */

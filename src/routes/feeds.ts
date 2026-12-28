@@ -84,6 +84,7 @@ get("/sitemap.xml", (c) => {
 });
 get("/sitemap/:id", (c) => {
   listed();
+  if (c.id > 1_000_000) throw notFound();
   const a = guest();
   const rows = c.id === 0
     ? [entry("/"), ...a.forums().filter((id) => a.seesAll(id)).map((id) => a.nodes.get(id)!).map((n) => entry(url("forum", n.id, n.title))), ...["terms", "rules", "privacy", "imprint"].filter((p) => published().has(p)).map((p) => entry(`/${p}`)), entry("/contact"),

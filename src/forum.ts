@@ -40,12 +40,9 @@ export const isReaction = (key: string) => reactions().some((r) => r.key === key
 export const lookupUser = (name: string) =>
   (db.get("SELECT id, username FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(name))
     ?? db.get("SELECT u.id, u.username FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL ORDER BY o.id LIMIT 1", nameKey(name))) as { id: number; username: string } | undefined;
-export const render = (body: string) => renderMarkdown(body, lookupUser, { card: cardOf, own: ownTitle, file: (key) => {
-  const f = files.byKey(key);
-  return f && { name: f.name, size: files.size(f.size), image: files.isImage(f), video: files.isVideo(f), width: f.width, height: f.height };
-} });
+export const render = (body: string) => renderMarkdown(body, lookupUser, { card: cardOf, own: ownTitle, file: files.infoOf });
 /** Pictures of a text that say nothing to people who can't see them. */
-const bare = (body: string): string[] => /\]\(/.test(body) ? renderMarkdown(body, () => undefined, { file: (key) => { const f = files.byKey(key); return f && { name: f.name, size: "", image: files.isImage(f), video: files.isVideo(f), width: null, height: null }; } }).bare : [];
+const bare = (body: string): string[] => /\]\(/.test(body) ? renderMarkdown(body, () => undefined, { file: files.infoOf }).bare : [];
 /** Where descriptions are required, every new picture needs one. Those that were in the text `before` may stay as they are. */
 export function checkPictures(body: string, before = ""): string {
   if (settings().describePictures !== "1") return "";
@@ -621,7 +618,7 @@ export function eraseConversation(id: number) {
   db.run("DELETE FROM other_reports WHERE kind = 'message' AND ref IN (SELECT id FROM messages WHERE conversation_id = ?)", id);
   for (const t of ["conversation_members", "conversation_left", "messages"]) db.run(`DELETE FROM ${t} WHERE conversation_id = ?`, id);
   db.run("DELETE FROM conversations WHERE id = ?", id);
-  for (const f of used) if (!db.get("SELECT 1 FROM file_uses WHERE file_id = ?", f.id)) files.remove(f);
+  for (const f of used) if (!files.isUsed(f)) files.remove(f);
 }
 /** Conversations nobody is part of any more, once their reports are closed. */
 export function forgetConversations() {
