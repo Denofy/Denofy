@@ -360,3 +360,44 @@ test("Export and deletion include all of it", async () => {
   assert.equal(F.lookupUser("Ben"), undefined);
   assert.equal((await guest.get(`/member/${id.Ben}/card`)).status, 404);
 });
+
+test("The page of all members sorts, searches and filters, and tells only what each member shows", async () => {
+  const names = (html: string) => [...(html.split('class="people crew"')[1] ?? "").split("</ul>")[0].matchAll(/<a class="user[^"]*" href="[^"]*">([^<]+)</g)].map((m) => m[1]);
+  const page = async (who: Browser, query = "") => (await who.get(`/members${query}`)).text, list = async (who: Browser, query = "") => names(await page(who, query));
+  const name = (n: string): string => user(n).username, dora = name("Dora"), now = Date.now(), before = db.all("SELECT id, last_seen_at FROM users");
+  const place = (n: string, t: number) => db.run("UPDATE users SET last_seen_at = ? WHERE id = ?", t, id[n]);
+  await see("Dora", {}); db.run("UPDATE users SET last_seen_at = ?", now - 5 * DAY); db.run("UPDATE users SET location = 'Leipzig-Plagwitz' WHERE id = ?", id.Dora); place("Dora", now);
+
+  // Online, the last visit and its order
+  assert.ok((await list(guest, "?show=online")).includes(dora)); assert.equal((await list(guest, "?sort=active"))[0], dora);
+  assert.match(await page(guest), /class="here"/); assert.match(await page(guest, "?sort=active"), /Last seen/);
+  await see("Dora", { see_online: "nobody" }); place("Dora", now);
+  assert.ok(!(await list(guest, "?show=online")).includes(dora)); assert.equal((await list(guest, "?sort=active")).at(-1), dora, "comes last, whenever it was");
+  assert.doesNotMatch(await page(guest, `?name=${encodeURIComponent(dora)}&sort=active`), /class="here"|Last seen/);
+  assert.ok((await list(b.Mod, "?show=online")).includes(dora), "the team sees it");
+  await see("Dora", {});
+
+  // Groups are part of the profile
+  const club = Number(db.run("INSERT INTO groups (name, joining) VALUES ('Whittlers', 'open')").id), closed = Number(db.run("INSERT INTO groups (name, joining) VALUES ('Hush', 'closed')").id);
+  for (const g of [club, closed]) db.run("INSERT INTO user_groups (user_id, group_id, auto, created_at) VALUES (?, ?, 0, ?)", id.Dora, g, now);
+  assert.deepEqual(await list(guest, `?group=${club}`), [dora]); assert.doesNotMatch(await page(guest, `?group=${closed}`), /Hush/); assert.ok((await list(guest, `?group=${closed}`)).length > 1, "a closed group is no filter");
+  await see("Dora", { see_profile: "nobody" });
+  assert.deepEqual(await list(guest, `?group=${club}`), []); assert.deepEqual(await list(b.Mod, `?group=${club}`), [dora]);
+  assert.doesNotMatch(await page(guest, `?name=${encodeURIComponent(dora)}`), /Plagwitz|Level \d/); await see("Dora", {});
+  assert.match(await page(guest, `?name=${encodeURIComponent(dora)}`), /Level \d[^]*Plagwitz/);
+
+  // The team, new people, and searching
+  assert.deepEqual((await list(guest, "?show=team")).sort(), [name("Boss"), name("Mod")].sort());
+  assert.match(await page(guest), /<h2>Team<\/h2>[^]*<h2>New here<\/h2>[^]*<h2>All members<\/h2>/); assert.doesNotMatch(await page(guest, "?sort=name"), /<h2>New here/);
+  db.run("UPDATE users SET username = 'Zoanna', username_key = 'zoanna', post_count = 9999 WHERE id = ?", id.Cleo);
+  assert.deepEqual((await list(guest, "?name=ANNA")), [name("Anna"), "Zoanna"], "names that begin with it come first");
+  const none = await page(guest, "?name=%3Cb%3Ex%25"); assert.match(none, /Nobody found for “&lt;b&gt;x%”\.[^]*href="\/members">Show all members/);
+  assert.equal((await guest.get("/members?sort=constructor&show=toString&group=x&page=2")).status, 200);
+
+  // Banned members are for the team only, until the ban is over
+  const ban = (until: number | null) => db.run("UPDATE users SET banned_at = ?, banned_until = ? WHERE id = ?", now, until, id.Cleo);
+  ban(null); assert.ok(!(await list(guest)).includes("Zoanna")); assert.ok(!(await page(b.Anna)).includes("Zoanna")); assert.match(await page(b.Mod, "?name=zoanna"), /Banned/);
+  ban(now + DAY); assert.ok(!(await list(guest)).includes("Zoanna")); ban(now - DAY); assert.ok((await list(guest)).includes("Zoanna"));
+  db.run("UPDATE users SET banned_at = NULL, banned_until = NULL WHERE id = ?", id.Cleo);
+  for (const u of before) db.run("UPDATE users SET last_seen_at = ? WHERE id = ?", u.last_seen_at, u.id);
+});
