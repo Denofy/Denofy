@@ -55,6 +55,15 @@ export function sqlFor(m: Match): { where: string; score: string; whereValues: s
     whereValues: [wanted], scoreValues: [words, words] };
 }
 
+/* Private messages are few per person, so they are found without an index: all words in one line, with a space around each. */
+export const lineFor = (text: string) => ` ${wordsOf(text).join(" ")} `;
+/** Conditions for a column with such a line. Only letters and digits get into the patterns, see wordsOf. */
+export function lineSql(column: string, m: Match): { where: string; values: string[] } {
+  const like = (t: Term) => `% ${t.words.join(" ")}${t.start ? "" : " "}%`;
+  return { where: [...m.all.map(() => `${column} LIKE ?`), ...m.not.map(() => `${column} NOT LIKE ?`)].join(" AND "), values: [...m.all, ...m.not].map(like) };
+}
+export const fitsLine = (line: string, m: Match) => { const has = (t: Term) => line.includes(` ${t.words.join(" ")}${t.start ? "" : " "}`); return m.all.every(has) && !m.not.some(has); };
+
 /** The part of a text around the first match, with matches between \x01 and \x02. */
 export function excerpt(text: string, match?: Match): string {
   const parts = (match?.all ?? []).flatMap((t) => t.words.map((w) => [w, t.start] as const));

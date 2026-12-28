@@ -7,7 +7,7 @@ import { mayInvite } from "../community.ts";
 import { current } from "../announcements.ts";
 import type { Ctx } from "../http.ts";
 import { db, type Row } from "../db.ts";
-import { html, raw, type Raw } from "../html.ts";
+import { esc, html, raw, type Raw } from "../html.ts";
 import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
 import { REFUSALS } from "../mail.ts";
@@ -269,6 +269,9 @@ export const editor = (value = "", draft = "", label = "Text", name = "body", me
   <div class="preview prose" hidden></div>
   <p class="hint" data-status role="status"></p>
   <small>You can use Markdown.${mentions && tr(" Mention someone with @name.")}</small></div>`;
+
+/** Part of a text with the words somebody was looking for, see excerpt in search.ts. */
+export const mark = (s: string): Raw => raw(esc(s).replaceAll("\u0001", "<mark>").replaceAll("\u0002", "</mark>"));
 
 export const labelTag = (name?: string, color = 0) => name ? html`<span class="tag label av-c${color}">${name}</span>` : html``;
 /** The labels of a topic from a list, which come as JSON. */

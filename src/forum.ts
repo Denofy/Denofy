@@ -8,7 +8,7 @@ import { emit, filterText } from "./hooks.ts";
 import { attachedOf, setAttached, type Attached } from "./attached.ts";
 import * as files from "./files.ts";
 import { cardOf, ownTitle, queueLinks } from "./links.ts";
-import { readable, renderMarkdown, withoutSpoilers } from "./markdown.ts";
+import { readable, renderMarkdown, textOf, withoutSpoilers } from "./markdown.ts";
 import { notMuted, watchers, watching } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
 import { copyStops } from "./stops.ts";
@@ -582,14 +582,18 @@ export function startConversation(fromId: number, toIds: number[], title: string
 }
 export function addMessage(conversationId: number, userId: number, body: string): number {
   return db.tx(() => {
-    const r = render(filterText(body));
-    const { id } = db.run("INSERT INTO messages (conversation_id, user_id, html, created_at) VALUES (?, ?, ?, ?)", conversationId, userId, r.html, Date.now());
-    for (const m of db.all("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?", conversationId, userId)) tellUser(m.user_id, place(m.user_id, "message")?.push);
-    files.bind("message_id", id, r.files, userId);
-    db.run("UPDATE conversations SET last_message_id = ? WHERE id = ?", id, conversationId);
-    db.run("UPDATE conversation_members SET last_read_id = ? WHERE conversation_id = ? AND user_id = ?", id, conversationId, userId);
-    return id;
+    body = filterText(body);
+    const r = render(body);
+    return arrive(conversationId, userId, db.run("INSERT INTO messages (conversation_id, user_id, html, body, words, created_at) VALUES (?, ?, ?, ?, ?, ?)", conversationId, userId, r.html, body, S.lineFor(textOf(r.html)), Date.now()).id, r.files);
   });
+}
+/** Whatever is new in a conversation: tells the others and counts as read for its author. */
+export function arrive(conversationId: number, userId: number, id: number, keys: string[] = []): number {
+  for (const m of db.all("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?", conversationId, userId)) tellUser(m.user_id, place(m.user_id, "message")?.push);
+  files.bind("message_id", id, keys, userId);
+  db.run("UPDATE conversations SET last_message_id = ? WHERE id = ?", id, conversationId);
+  db.run("UPDATE conversation_members SET last_read_id = ? WHERE conversation_id = ? AND user_id = ?", id, conversationId, userId);
+  return id;
 }
 /** Whoever leaves gets no more messages from there. What they wrote stays, and the last one to go takes the conversation along. */
 export function leaveConversation(id: number, userId: number) {
