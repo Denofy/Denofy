@@ -45,7 +45,7 @@ test("The order, names and symbols of all entries can be changed", async () => {
   await save({ "at-calendar": "1", "at-forums": "2", "at-new": "5", "at-members": "4" });
   assert.deepEqual(words(await nav(guest)), ["Calendar", "Forums", "People &lt;3", "Shop"]);
   assert.equal((await guest.get("/new")).status, 200, "Hidden isn't forbidden");
-  assert.doesNotMatch((await admin.get("/admin/home")).text, /f-menuLinks/);
+  const page = (await admin.get("/admin/menu")).text; assert.equal(page.match(/ aria-current="page">(?:Main menu|Layout)</g)?.length, 3, "Layout in the menu, and its tab");
 });
 
 test("Buttons move an entry without saving, and the preview shows the menu first", async () => {

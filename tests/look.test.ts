@@ -97,11 +97,11 @@ test("The overview shows what waits first, and the way of the numbers as decorat
 });
 
 test("Settings with a few short answers show them side by side, and the search still finds them", async () => {
-  const page = async () => (await admin.get("/admin/settings")).text, on = async (name: string) => new RegExp(`<input type="radio" name="${name}" value="([^"]*)" id="f-${name}" checked>`).exec(await page())?.[1];
+  const page = async (part = "join") => (await admin.get(`/admin/settings/${part}`)).text, on = async (name: string) => new RegExp(`<input type="radio" name="${name}" value="([^"]*)" id="f-${name}" checked>`).exec(await page(name === "signatures" ? "posts" : "join"))?.[1];
   assert.equal(await on("registration"), "1"); assert.match(await page(), /<label for="f-registration">Registration<\/label><span class="seg choice" role="radiogroup" aria-label="Registration">/);
-  assert.match(await page(), /<select id="f-staff2fa"/, "long answers stay a list");
+  assert.match(await page("guard"), /<select id="f-staff2fa"/, "long answers stay a list");
   const now = settings().signatures; saveSettings({ signatures: "0" }); assert.equal(await on("signatures"), "0"); saveSettings({ signatures: now });
-  assert.match((await admin.get("/admin/search?q=invitation")).text, /href="\/admin\/settings#f-registration"/, "by its answers, too");
+  assert.match((await admin.get("/admin/search?q=invitation")).text, /href="\/admin\/settings\/join#f-registration"/, "by its answers, too");
 });
 
 test("Forms for something new are folded up, unless the list is empty or something was wrong", async () => {

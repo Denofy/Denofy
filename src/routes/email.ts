@@ -103,5 +103,5 @@ post("/admin/test-mail", async (c) => {
   if (!mailEnabled) throw notFound();
   const error = await tryMail(u);
   if (error) throw new HttpError(502, error);
-  return c.redirect("/admin/settings", tr`Test email sent to ${u.email}.`);
+  return c.redirect("/admin/settings/mail", tr`Test email sent to ${u.email}.`);
 });

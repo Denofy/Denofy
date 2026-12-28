@@ -8,9 +8,8 @@ import { saveSettings, settings } from "../settings.ts";
 import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, saveAsset, styleSheet, themeCss, WIDTHS, type Look } from "../style.ts";
 import { cssProblem, hasTheme, theme } from "../themes.ts";
 import { fmt } from "../util.ts";
-import { SYMBOLS, symbol } from "../icons.ts";
 import { field, ownLinks, problem, socialLinks, select, themeOf } from "../views/layout.ts";
-import { adminPage, saveBar } from "../views/admin.ts";
+import { adminPage, layoutTabs, saveBar, tabs } from "../views/admin.ts";
 import { forumOptions } from "./admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
@@ -37,9 +36,10 @@ function upload(name: string, title: string, hint: string, show: boolean) {
     <p class="hint" role="status">${hint}</p></div>
     ${at && html`<form method="post" action="/admin/style/${name}/remove"><button class="btn quiet">Remove</button></form>`}</section>`;
 }
-function page(c: Ctx, error = "", css = settings().css) {
+const styleTabs = (now: string) => tabs(tr("Style"), [["/admin/style", tr("Colours and fonts")], ["/admin/style/files", tr("Logo and font file")], ["/admin/style/css", tr("Own CSS")]], now);
+function page(c: Ctx, error = "") {
   const s = settings(), fonts = trPairs(Object.entries(FONTS).map(([k, [label]]): [string, string] => [k, label]));
-  return adminPage(c, "Style", html`${problem(error)}
+  return adminPage(c, "Style", html`${styleTabs("/admin/style")}${problem(error)}
     <form method="post" class="panel form" data-look><h2>Colours and fonts</h2><p>These change the theme <b>${tr(theme(s.theme).name)}</b>. With JavaScript, this page shows your choice right away. Others see it once you save.</p>
       ${select(tr("Colours"), "accent", trPairs(Object.entries(accents())), s.accent)}
       <div class="row colors"><div class="field"><label for="f-colorBar">Your colour for the header</label><input id="f-colorBar" name="colorBar" type="color" value="${s.colorBar}"></div>
@@ -50,16 +50,20 @@ function page(c: Ctx, error = "", css = settings().css) {
       ${select(tr("Author of a post"), "posts", [["", tr("As the theme has it")], ["flow", tr("Above the text")], ["column", tr("In a column of their own, with picture and rank")]], s.posts)}
       ${select(tr("Header"), "header", [["", tr("As the theme has it")], ["plain", tr("Like the panels")], ["color", tr("In the colour for the header")]], s.header)}
       ${select(tr("Corners"), "corners", trPairs(Object.entries(CORNERS)), s.corners)}${select(tr("Width of the pages"), "width", trPairs(Object.entries(WIDTHS)), s.width)}
-      <button class="btn">Save style</button></form>
+      ${saveBar(tr("Save style"))}</form>`);
+}
+const filesPage = (c: Ctx) => adminPage(c, "Style", html`${styleTabs("/admin/style/files")}
     ${upload("logo", tr("Logo"), tr`Shown in the header instead of the name, up to 36 pixels high. PNG, JPEG, WebP or SVG up to ${SIZE(ASSETS.logo.max)}.`, true)}
     ${upload("icon", tr("Icon"), tr("For browser tabs and the app on the phone. Will be cropped to a square of 512 pixels, so leave some space around your sign."), true)}
-    ${upload("font", tr("Font file"), tr`WOFF2 up to ${SIZE(ASSETS.font.max)}. Check that its licence allows use on websites, then choose “Your own” above.`, false)}
+    ${upload("font", tr("Font file"), tr`WOFF2 up to ${SIZE(ASSETS.font.max)}. Check that its licence allows use on websites, then choose “Your own” under “Colours and fonts”.`, false)}`);
+const cssPage = (c: Ctx, error = "", css = settings().css) => adminPage(c, "Style", html`${styleTabs("/admin/style/css")}${problem(error)}
     <form method="post" action="/admin/style/css" class="panel form"><h2>Own CSS</h2>
       <div class="field"><label for="f-css">CSS for all pages</label><textarea id="f-css" name="css" rows="14" class="mono" spellcheck="false" aria-describedby="h-css">${"\n"}${css}</textarea>
       <small id="h-css">This page doesn't use it, so you can always repair mistakes here. The names of classes can change with updates, the variables listed in https://docs.denofy.com/reference/themes don't.</small></div>
       <button class="btn">Save CSS</button></form>`);
-}
 get("/admin/style", (c) => { c.needAdmin(); return c.html(page(c)); });
+get("/admin/style/files", (c) => { c.needAdmin(); return c.html(filesPage(c)); });
+get("/admin/style/css", (c) => { c.needAdmin(); return c.html(cssPage(c)); });
 get("/admin/style/preview.css", (c) => { c.needAdmin(); return { status: 200, headers: { ...CSS, "Cache-Control": "no-store" }, body: themeCss(theme(themeOf(c))) + "\n" + lookCss(lookOf((n) => c.q(n)), theme(themeOf(c))) }; });
 post("/admin/style", async (c) => {
   const me = c.needAdmin(), f: Form = await c.form(), look = lookOf((n) => f.str(n));
@@ -71,10 +75,10 @@ post("/admin/style", async (c) => {
 post("/admin/style/css", async (c) => {
   const me = c.needAdmin(), css = (await c.form()).text("css");
   const wrong = cssProblem(css);
-  if (wrong) return c.html(page(c, wrong, css), 422);
+  if (wrong) return c.html(cssPage(c, wrong, css), 422);
   saveSettings({ css });
-  logAction(me.id, "Style changed", tr("Own CSS"), "/admin/style");
-  return c.redirect("/admin/style", "CSS saved.");
+  logAction(me.id, "Style changed", tr("Own CSS"), "/admin/style/css");
+  return c.redirect("/admin/style/css", "CSS saved.");
 });
 post("/admin/style/:name", async (c) => {
   const me = c.needAdmin(), rule = Object.hasOwn(ASSETS, c.params.name) ? ASSETS[c.params.name] : undefined;
@@ -91,41 +95,46 @@ post("/admin/style/:name/remove", (c) => {
   db.run("DELETE FROM assets WHERE name = ?", c.params.name);
   if (c.params.name === "font") saveSettings({ font: s.font === "own" ? "" : s.font, fontHeads: s.fontHeads === "own" ? "" : s.fontHeads });
   logAction(me.id, "Style changed", c.params.name, "/admin/style");
-  return c.redirect(c.params.name === "banner" ? "/admin/home" : "/admin/style", "Removed.");
+  return c.redirect(c.params.name === "banner" ? "/admin/home" : "/admin/style/files", "Removed.");
 });
 
 /* ---------- First page and menu ---------- */
 
-const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) => {
-  const s = settings();
-  const lines = (label: string, name: string, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="4" maxlength="2000" spellcheck="false" aria-describedby="h-${name}">${"\n"}${v[name]}</textarea><small id="h-${name}">${hint}</small></div>`;
-  return adminPage(c, tr("Layout"), html`${problem(error)}
+type Texts = Record<string, string>;
+const homePage = (c: Ctx, error = "", v: Texts = settings()) => adminPage(c, tr("Layout"), html`${layoutTabs("/admin/home")}${problem(error)}
     ${upload("banner", tr("Picture on the first page"), tr`A wide picture behind the heading, best at 1600 by 500 pixels. It is darkened behind the text so that it stays readable. JPEG, PNG or WebP up to ${SIZE(ASSETS.banner.max)}.`, true)}
     <form method="post"><section class="panel form"><h2>First page</h2>
       ${field({ label: tr("Heading"), name: "tagline", value: v.tagline, attrs: 'maxlength="120"' })}
       ${field({ label: tr("Text below"), name: "bannerText", value: v.bannerText, attrs: 'maxlength="200"' })}
       ${select(tr("Show the latest news from this forum"), "newsForum", forumOptions(c, tr("None"), v.newsForum), v.newsForum)}
-      <p class="hint">The newest topic with its first picture, and a link to all of them. Only for those who can see the forum.</p><p class="hint">What stands beside the forums is under <a href="/admin/widgets">Widgets</a>.</p></section>
-    <section class="panel form"><h2>Menu</h2>
-      <p class="hint">${tr("Order, names, symbols, submenus and who sees what are under")} <a href="/admin/menu">${tr("Main menu")}</a>.</p>
-      ${s.mainMenu ? "" : lines(tr("More entries for the menu"), "menuLinks", tr("One per line: name, address and, if you like, a symbol, with vertical lines between them. Example: Play | https://play.example.org | game"))}
-      ${!s.mainMenu && html`<details><summary>Names of the symbols</summary><p class="hint names">${Object.keys(SYMBOLS).map((k) => html`<span>${symbol(k)}<code>${k}</code></span> `)}</p></details>`}</section>
-    <section class="panel form"><h2>Footer</h2>
+      <p class="hint">The newest topic with its first picture, and a link to all of them. Only for those who can see the forum.</p></section>
+    ${saveBar(tr("Save"))}</form>`);
+const footerPage = (c: Ctx, error = "", v: Texts = settings()) => {
+  const lines = (label: string, name: string, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="4" maxlength="2000" spellcheck="false" aria-describedby="h-${name}">${"\n"}${v[name]}</textarea><small id="h-${name}">${hint}</small></div>`;
+  return adminPage(c, tr("Layout"), html`${layoutTabs("/admin/home/footer")}${problem(error)}
+    <form method="post"><section class="panel form"><h2>Footer</h2>
       ${field({ label: tr("A few words about the forum"), name: "footerText", value: v.footerText, hint: tr("Without them, the heading of the first page appears."), attrs: 'maxlength="300"' })}
       ${lines(tr("More links in the footer"), "footerLinks", tr("One per line: name and address with a vertical line between them. Example: Wiki | https://wiki.example.org"))}
       ${lines(tr("Your profiles elsewhere"), "socialLinks", tr("One address per line, starting with https. The sign of the site appears by itself, for example for Discord, YouTube or Instagram."))}</section>
     ${saveBar(tr("Save"))}</form>`);
 };
 get("/admin/home", (c) => { c.needAdmin(); return c.html(homePage(c)); });
+get("/admin/home/footer", (c) => { c.needAdmin(); return c.html(footerPage(c)); });
 post("/admin/home", async (c) => {
   c.needAdmin();
-  const f = await c.form(), text = (n: string) => f.text(n).slice(0, 2000).trim();
-  const v = { tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0), menuLinks: settings().mainMenu ? settings().menuLinks : text("menuLinks"), footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks") };
-  const bad = (lines: string, good: (l: string) => unknown[]) => lines.split("\n").find((l) => l.trim() && !good(l).length);
-  const wrong = bad(v.menuLinks, ownLinks) ?? bad(v.footerLinks, ownLinks) ?? bad(v.socialLinks, socialLinks);
-  if (wrong) return c.html(homePage(c, tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.`, v), 422);
-  saveSettings(v);
+  const f = await c.form();
+  saveSettings({ tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0) });
   return c.redirect("/admin/home", "Settings saved.");
+});
+post("/admin/home/footer", async (c) => {
+  c.needAdmin();
+  const f = await c.form(), text = (n: string) => f.text(n).slice(0, 2000).trim();
+  const v = { footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks") };
+  const bad = (lines: string, good: (l: string) => unknown[]) => lines.split("\n").find((l) => l.trim() && !good(l).length);
+  const wrong = bad(v.footerLinks, ownLinks) ?? bad(v.socialLinks, socialLinks);
+  if (wrong) return c.html(footerPage(c, tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.`, v), 422);
+  saveSettings(v);
+  return c.redirect("/admin/home/footer", "Settings saved.");
 });
 
 /* ---------- App ---------- */
