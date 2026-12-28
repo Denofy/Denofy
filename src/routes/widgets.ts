@@ -7,7 +7,7 @@ import { html, raw, type Raw } from "../html.ts";
 import { get, HttpError, notFound, post, type Ctx } from "../http.ts";
 import { tr, trPairs } from "../i18n.ts";
 import { field, icon, problem, select } from "../views/layout.ts";
-import { adminPage } from "../views/admin.ts";
+import { adminPage, layoutTabs } from "../views/admin.ts";
 import { headingOf, optionOf, types } from "../views/widgets.ts";
 import * as W from "../widgets.ts";
 import { settingInput } from "./extensions.ts";
@@ -33,8 +33,8 @@ const listPage = (c: Ctx, error = "") => {
         <span class="node-acts"><form method="post" action="/admin/widgets/${w.id}/move${on}" data-live=".board">${arrow("up", "↑", tr("Move up"), i > 0)}${arrow("down", "↓", tr("Move down"), i < list.length - 1)}</form>
         <form method="post" action="/admin/widgets/${w.id}/switch${on}" data-live=".board"><button class="act" name="on" value="${w.on ? 0 : 1}">${w.on ? tr("Switch off") : tr("Switch on")}<span class="sr">: ${name}</span></button></form></span></div></li>`; })}</ul><p class="hint nothing">Drag a widget here</p></section>`;
   };
-  return adminPage(c, tr("Widgets"), html`${problem(error)}<p>This is your page in small. Drag the boxes to where they belong, and press one to change it. Those without anything to show stay hidden.</p>
-    <nav class="tabs" aria-label="Pages">${Object.entries(W.PAGES).map(([k, label]) => html`<a href="${listAt(k as W.PageKind)}"${k === page && raw(' aria-current="page"')}>${tr(label)}</a>`)}</nav>
+  return adminPage(c, tr("Layout"), html`${layoutTabs("/admin/widgets")}${problem(error)}<p>This is your page in small. Drag the boxes to where they belong, and press one to change it. Those without anything to show stay hidden.</p>
+    <nav class="who" aria-label="Pages">${Object.entries(W.PAGES).map(([k, label]) => html`<a href="${listAt(k as W.PageKind)}"${k === page && raw(' aria-current="page"')}>${tr(label)}</a>`)}</nav>
     ${all.length < W.MAX_WIDGETS && html`<section class="stock"><h2>New widget</h2><p class="hint">Drag one to its place, or press it.</p><ul class="kinds">${[...known].filter(([, t]) => !t.pages || t.pages.includes(page)).map(([id, t]) => html`<li data-kind="${id}"><span class="grip" title="${tr("Drag to move")}" aria-hidden="true"></span><a href="/admin/widgets/new?type=${encodeURIComponent(id)}&page=${page}" data-drawer${t.description && html` title="${tr(t.description)}"`}>${icon("plus")}${tr(t.label)}</a></li>`)}</ul></section>`}
     <div class="board" data-board="${page}">${zone("top")}${zone("left")}<div class="mock" aria-hidden="true"><b>${tr("Content of the page")}</b><i></i><i></i><i></i><i></i></div>${zone("side")}${zone("below")}</div>`);
 };

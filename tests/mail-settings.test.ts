@@ -32,12 +32,12 @@ test("Only full administrators get to the mail server", async () => {
   await admin.post("/admin/groups", { name: "Limited" });
   assert.equal((await admin.post(`/admin/groups/${db.value("SELECT id FROM groups WHERE name = 'Limited'")}/rights`, { areas: "1", area: "general" })).status, 303);
   db.run("UPDATE users SET group_id = (SELECT id FROM groups WHERE name = 'Limited') WHERE username = 'Anna'");
-  assert.match((await anna.get("/admin/settings")).text, /A full administrator can do that/);
-  assert.doesNotMatch((await anna.get("/admin/settings")).text, /href="\/admin\/mail"/);
+  assert.match((await anna.get("/admin/settings/mail")).text, /A full administrator can do that/);
+  assert.doesNotMatch((await anna.get("/admin/settings/mail")).text, /href="\/admin\/mail"/);
   assert.equal((await anna.get("/admin/mail")).status, 403);
   for (const p of ["/admin/mail", "/admin/mail/test", "/admin/mail/remove"]) assert.equal((await anna.post(p, form())).status, 403, p);
   assert.equal((await admin.get("/admin/mail")).status, 200);
-  assert.match((await admin.get("/admin/settings")).text, /href="\/admin\/mail"/);
+  assert.match((await admin.get("/admin/settings/mail")).text, /href="\/admin\/mail"/);
   assert.equal((await guest.get("/forgot")).status, 404);
 });
 

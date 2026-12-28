@@ -111,7 +111,8 @@ test("With two-factor login, the password alone doesn't open it", async () => {
 
 test("Every page of the administration has its place in the menu", async () => {
   const page = await boss.get("/admin/themes"), permissions = await boss.get("/admin/permissions");
-  for (const g of menu()) for (const p of g.pages) { assert.ok((p.under ? permissions : page).text.includes(`href="${p.href}`), p.href); assert.equal((await boss.get(p.href)).status, 200, p.href); }
+  const parts: Record<string, typeof page> = { "/admin/permissions": permissions, "/admin/home": await boss.get("/admin/home") };
+  for (const g of menu()) for (const p of g.pages) { assert.ok((p.under ? parts[p.under] : page).text.includes(`href="${p.href}`), p.href); assert.equal((await boss.get(p.href)).status, 200, p.href); }
   assert.equal(pageAt("/admin/forums/7/fields")!.page.href, "/admin/forums");
   assert.equal(pageAt("/admin/permissions/copy")!.page.href, "/admin/permissions/copy"); assert.equal(entryAt("/admin/permissions/copy")!.href, "/admin/permissions");
   assert.equal(pageAt("/admin/formsomething"), undefined);
@@ -122,9 +123,10 @@ test("Every page of the administration has its place in the menu", async () => {
 });
 test("The search finds fields by label, hint and answer, and leads to them", async () => {
   const find = async (q: string, b = boss) => [...(await b.get(`/admin/search?q=${encodeURIComponent(q)}`)).text.matchAll(/<h2 class="h3"><a href="([^"]+)">([^<]*)/g)].map((m) => [m[1], m[2]]);
-  assert.ok((await find("menu entries")).some(([h]) => h === "/admin/home#f-menuLinks"));
-  assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin/settings#f-spamDb"));
-  assert.ok((await find("User-Agent")).some(([h]) => h === "/admin/settings#f-blockedAgents"), "in the hint");
+  assert.ok((await find("links in the footer")).some(([h]) => h === "/admin/home/footer#f-footerLinks"));
+  assert.ok((await find("own css")).some(([h]) => h.startsWith("/admin/style/css")));
+  assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin/settings/guard#f-spamDb"));
+  assert.ok((await find("User-Agent")).some(([h]) => h === "/admin/settings/robots#f-blockedAgents"), "in the hint");
   assert.ok((await find("pin topics")).some(([h]) => h === "/admin/permissions#p-pin"));
   assert.ok((await find("two-factor")).some(([h]) => h === "/admin/members"), "a column of a table");
   assert.ok((await find("two hours nonsense")).length === 0);
@@ -135,10 +137,21 @@ test("The search finds fields by label, hint and answer, and leads to them", asy
   }
   await boss.post("/account/language", { language: "de" });
   db.run("UPDATE users SET language = 'de' WHERE id = 1");
-  assert.ok((await find("registrierung")).some(([h]) => h === "/admin/settings#f-registration"), "in the language of the reader");
+  assert.ok((await find("registrierung")).some(([h]) => h === "/admin/settings/join#f-registration"), "in the language of the reader");
   db.run("UPDATE users SET language = '' WHERE id = 1");
   assert.match((await boss.get("/admin/search?q=%3Cscript%3Ealert(1)")).text, /&lt;script&gt;alert/);
   assert.equal((await anna.get("/admin/search?q=menu")).status, 403);
+});
+
+test("Each part of the settings has its own page and is saved by itself", async () => {
+  const { settings } = await import("../src/settings.ts"), before = { ...settings() };
+  for (const part of ["join", "names", "guard", "posts", "data", "robots", "mail"]) { const r = await boss.get(`/admin/settings/${part}`); assert.equal(r.status, 200, part); assert.match(r.text, new RegExp(`href="/admin/settings/${part}" aria-current="page"`)); }
+  for (const part of ["forum", "nothing", "constructor"]) assert.equal((await boss.get(`/admin/settings/${part}`)).status, 404, part);
+  assert.equal((await anna.get("/admin/settings/guard")).status, 403);
+  assert.equal((await boss.post("/admin", { part: "names", nameChange: "1", nameWait: "30", nameShow: "90" })).location, "/admin/settings/names");
+  assert.deepEqual({ ...settings(), nameChange: "", nameWait: "", nameShow: "" }, { ...before, nameChange: "", nameWait: "", nameShow: "" }, "nothing else changes");
+  assert.equal(settings().nameWait, "30"); assert.equal((await boss.post("/admin", { part: "//evil.example" })).location, "/admin/settings");
+  assert.match((await boss.get("/admin/forums/new?type=forum")).text, /<details class="folds">[\s\S]*name="private"[\s\S]*<\/details>/);
 });
 
 /* ---------- First steps ---------- */
@@ -273,11 +286,11 @@ test("Limited administrators don't learn the names of hidden forums anywhere els
     assert.equal(mine.status, 200, path); assert.doesNotMatch(mine.text, /Team room/, path); assert.match(full, /Team room/, path);
     if (name) assert.match(mine.text, new RegExp(`name="${name}"[^]*?<option value="${open}"`), path);
   };
-  await choices("/admin/stats", ""); await choices("/admin/settings", "introForum");
+  await choices("/admin/stats", ""); await choices("/admin/settings/join", "introForum");
   // What somebody else has chosen isn't lost when they save the page
   const old = settings().introForum; saveSettings({ introForum: String(team) });
-  const page = (await lim.get("/admin/settings")).text; assert.match(page, new RegExp(`<option value="${team}" selected>A forum that you can(&#39;|')t see<`)); assert.doesNotMatch(page, /Team room/);
-  assert.doesNotMatch((await boss.get("/admin/settings")).text, /A forum that you can/); saveSettings({ introForum: old });
+  const page = (await lim.get("/admin/settings/join")).text; assert.match(page, new RegExp(`<option value="${team}" selected>A forum that you can(&#39;|')t see<`)); assert.doesNotMatch(page, /Team room/);
+  assert.doesNotMatch((await boss.get("/admin/settings/join")).text, /A forum that you can/); saveSettings({ introForum: old });
   await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "looks" });
   await choices("/admin/home", "newsForum"); await choices("/admin/widgets/new?type=latest", "s-forum");
   const blocks = { title: "Page", "b0-type": "topics", do: "add-0", add: "text" };

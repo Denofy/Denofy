@@ -32,17 +32,17 @@ export interface MenuGroup { area: Area | typeof FULL; label: string; icon: stri
 export const MENU: MenuGroup[] = [
   { area: "general", label: "General", icon: "gear", pages: [
     { href: "/admin", label: "Overview", silent: true },
-    { href: "/admin/settings", label: "Settings", also: ["/admin/test-mail"] },
+    { href: "/admin/settings", label: "Settings", also: ["/admin/test-mail"], find: ["join", "names", "guard", "posts", "data", "robots", "mail"].map((x) => `/admin/settings/${x}`) },
     { href: "/admin/mail", label: "Email", area: FULL },
     { href: "/admin/start", label: "First steps", silent: true },
     { href: "/admin/stats", label: "Statistics", silent: true },
   ] },
   { area: "looks", label: "Looks and pages", icon: "palette", pages: [
-    { href: "/admin/home", label: "Layout" },
-    { href: "/admin/menu", label: "Main menu" },
-    { href: "/admin/widgets", label: "Widgets" },
+    { href: "/admin/home", label: "Layout", find: ["/admin/home/footer"] },
+    { href: "/admin/menu", label: "Main menu", under: "/admin/home" },
+    { href: "/admin/widgets", label: "Widgets", under: "/admin/home" },
     { href: "/admin/themes", label: "Themes" },
-    { href: "/admin/style", label: "Style" },
+    { href: "/admin/style", label: "Style", find: ["/admin/style/files", "/admin/style/css"] },
     { href: "/admin/mail/design", label: "Email design" },
     { href: "/admin/pages", label: "Pages", find: ["/admin/pages/own/new"] },
     { href: "/admin/texts", label: "Texts of the interface", area: FULL, silent: true },

@@ -29,6 +29,10 @@ const named = (body: Raw): Raw => raw(body.s.replace(/<table\b[^>]*>[\s\S]*?<\/t
 
 /** Something new: a button that opens the form. It is open right away if there is nothing else to see, or a mistake to correct. */
 export const adder = (label: string, open: unknown, form: Raw): Raw => html`<details class="adder"${!!open && raw(" open")}><summary class="btn">${icon("plus")}${label}</summary>${form}</details>`;
+/** The parts of a page that would be too long otherwise. Each has an address of its own, so this works without the script. */
+export const tabs = (label: string, all: [string, string][], now: string): Raw => html`<nav class="tabs" aria-label="${label}">${all.map(([href, text]) => html`<a href="${href}"${href === now && raw(' aria-current="page"')}>${text}</a>`)}</nav>`;
+/** First page, main menu and widgets are one entry of the menu. */
+export const layoutTabs = (now: string): Raw => tabs(tr("Layout"), [["/admin/home", tr("First page")], ["/admin/home/footer", tr("Footer")], ["/admin/menu", tr("Main menu")], ["/admin/widgets", tr("Widgets")]], now);
 /** The button of a long form stays in sight. */
 export const saveBar = (label: string): Raw => html`<div class="savebar"><button class="btn">${label}</button><span class="hint" data-unsaved hidden>There are changes you haven't saved.</span></div>`;
 

@@ -1348,18 +1348,17 @@ for (const input of $$("input[data-member]")) {
   });
 }
 
-/* The links to the parts of a long page show where one is */
-const jump = document.querySelector(".jump");
-if (jump) {
-  const links = $$("a", jump), parts = links.map((a) => document.getElementById(a.hash.slice(1)));
-  const mark = () => {
-    const at = innerHeight + scrollY >= document.documentElement.scrollHeight - 4 ? parts.length - 1 : Math.max(0, parts.findLastIndex((p) => p && p.getBoundingClientRect().top < 180));
-    links.forEach((a, i) => { if (i === at) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
-    // On phones the links are one row that can be pushed sideways
-    if (jump.scrollWidth > jump.clientWidth && links[at]) jump.scrollLeft = links[at].offsetLeft - (jump.clientWidth - links[at].offsetWidth) / 2;
-  };
-  addEventListener("scroll", mark, { passive: true }); mark();
-}
+/* A link into a part that is folded up opens it */
+const unfold = () => { const at = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))), part = at && at.closest("details.folds:not([open])"); if (part) { part.open = true; at.scrollIntoView({ block: "center" }); } };
+unfold(); addEventListener("hashchange", unfold);
+
+/* Main menu: entries are dragged among their neighbours, and what stands below them comes along */
+const entriesOf = document.querySelector("form[data-menu]");
+if (entriesOf) for (const li of $$(".menu-list li", entriesOf)) liftable(li, () => {
+  $$('[name^="at-"]', entriesOf).forEach((x, i) => { x.value = i + 1; });
+  for (const list of $$(".menu-list, .menu-list ol", entriesOf)) [...list.children].forEach((x, i, all) => { const [up, down] = x.querySelectorAll('button[name="do"]'); up.disabled = !i; down.disabled = i === all.length - 1; });
+  entriesOf.dispatchEvent(new Event("input", { bubbles: true }));
+});
 
 /* Rows of tabs that don't fit: the current one is in sight */
 for (const now of $$('.tabs [aria-current], .sub [aria-current], .who [aria-current]')) { const row = now.parentElement.scrollWidth > now.parentElement.clientWidth ? now.parentElement : now.closest(".sub"); if (row && document.dir === "rtl") row.scrollLeft += Math.min(0, now.getBoundingClientRect().left - row.getBoundingClientRect().left - 24); else if (row) row.scrollLeft += now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 > 0 ? now.getBoundingClientRect().right - row.getBoundingClientRect().right + 24 : 0; }
