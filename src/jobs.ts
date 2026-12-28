@@ -26,6 +26,7 @@ import { countOnline } from "./who.ts";
 import * as guestTexts from "./guest-texts.ts";
 import * as unused from "./unused.ts";
 import { eraseMessages } from "./privacy.ts";
+import { prepareWords } from "./messages.ts";
 import * as failedLogins from "./failed-logins.ts";
 
 export function startJobs() {
@@ -43,6 +44,7 @@ export function startJobs() {
     try { drafts.publishDue(); } catch (e) { logError("Scheduled topics", e); }
     try { community.remindDue(); calendar.remindDue(); } catch (e) { logError("Reminders", e); }
     try { mailings.sendDue(); } catch (e) { logError("Messages to members", e); }
+    try { prepareWords(); } catch (e) { logError("Search in messages", e); }
     try { await pushDue(); } catch (e) { logError("Push messages", e); }
     void runJobs();
     try { await webhooks.deliver(); } catch (e) { logError("Webhooks", e); }

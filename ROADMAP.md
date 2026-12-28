@@ -160,6 +160,7 @@ What the comparison of December 2026 showed to be missing, the most useful first
 
 **Against spam and overload**
 - [ ] A small calculation for the browser at sign-up, without another company and without riddles. Off at first, with the question as the way for everyone without JavaScript. It slows programs down and doesn't stop all of them
+- [ ] Take in what a mail provider reports later: addresses that don't exist, and people who marked an email as spam. Today only what the mail server refuses right away counts
 - [ ] Say in `robots.txt` what AI may do with the texts, in the common form that is being agreed on. Waits until that standard is finished
 
 **Data and duties**
@@ -169,11 +170,17 @@ What the comparison of December 2026 showed to be missing, the most useful first
 - [x] A guide for operators about their duties: reports, reasons, risks, minors, stored data. No legal advice, but a list of what to clarify
 
 **For members**
-- [ ] Search in your own private messages
+- [x] Search in your own private messages
+- [x] Change and delete your own private messages. Everybody sees that a message was changed, and what was reported stays as it was for the team
+- [x] Add people to a conversation later. They see only what is written from then on
 - [ ] Everyone who follows a topic hears when it is solved. Today only the author of the solution does
 - [ ] See who reacted, on phones too. Today at most twelve names appear, and only when pointing with a mouse
 - [ ] Your calendar on your phone stays up to date through a private address, instead of a file you download once
 - [ ] Mention a whole group, if its settings allow it
+- [ ] React to private messages
+- [ ] Show in a conversation who has read it, only for members who want that and show it themselves
+- [ ] New replies appear for guests, too, without reloading. Today only for members
+- [ ] Search the forum from the address bar of the browser (OpenSearch)
 - [ ] Emails with a simple design, always with the plain text beside it
 
 ### 1.6 in detail
@@ -193,6 +200,10 @@ What the comparison of December 2026 showed to be missing, the most useful first
 - [ ] Languages written from right to left
 - [ ] Comments of the forum below the articles of another website
 - [ ] Groups follow the login service, for clubs and companies that manage their members elsewhere
+
+**Other programs**
+- [ ] Programs act for a member after asking for permission on a page of the forum, instead of with a key that has to be copied. The login for other sites is there, it only has to cover the API
+- [ ] AI assistants read and write as the member who connected them (Model Context Protocol), with exactly that member's rights. Off at first, and every member decides alone. Builds on the point before
 
 ### Calendar and order in detail
 
@@ -250,7 +261,7 @@ What administrators and members are used to from elsewhere and Denofy did not ha
 
 ## Later, or as an extension
 
-Chat, shop for goods, advertising, federation (ActivityPub), reply by email, automatic translation and summaries, formulas and diagrams, free tags beside the labels, a label for texts written with AI, access for AI assistants through the API. All useful for some forums, none needed by every forum.
+Chat, shop for goods, advertising, federation (ActivityPub), reply by email, automatic translation and summaries, formulas and diagrams, free tags beside the labels, a label for texts written with AI. All useful for some forums, none needed by every forum.
 
 Several servers for one forum and files in object storage come when a real forum needs them. Until then, one process is easier to run.
 
@@ -268,6 +279,7 @@ As of December 2026.
 | People stay with forums because answers can be found from outside and stay available | [Hacker News](https://news.ycombinator.com/item?id=28549739&p=2) | promises, 0.3 |
 | Many read without writing: they have what they need, first want to learn the customs, or fear being wrong | [Study by Preece and others, 2004](https://www.dhi.ac.uk/san/waysofbeing/data/communities-murphy-preece-2004b.pdf) | 0.6 |
 | We compared Denofy with the release notes of four other forum programs, mostly from 2026. Prepared replies, group synchronisation, comments on other websites, tools against a broken extension and unsubscribing from every email appear there. Denofy already has the last one | Release notes of the makers | 1.5, 1.6 |
+| We went through the repositories and release notes of Flarum 2.1. Most of it is in Denofy already. Missing were changing, deleting and finding private messages, people who join a conversation later, access for AI assistants, new replies for guests, and search from the address bar | [Flarum](https://github.com/flarum/framework/blob/v2.1.0/CHANGELOG.md) | 1.5, 1.6 |
 | Addresses with several failed emails should be removed from the list, and large senders need a one-click way out, which Denofy has | [Google](https://support.google.com/mail/answer/81126?hl=en) | 0.9 |
 | New passwords have to be compared with a list of common and stolen ones. The same text asks for 15 characters where a password is the only protection; Denofy asks for 10 | [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators) | 0.9 |
 | Protecting minors is a duty of online platforms, but nobody has to collect more data to find out who is one. Micro and small enterprises are exempt | [DSA Art. 28](https://www.eu-digital-services-act.com/Digital_Services_Act_Article_28.html), [Art. 19](https://www.eu-digital-services-act.com/Digital_Services_Act_Article_19.html) | 1.5 |
