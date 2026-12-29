@@ -10,7 +10,16 @@
 
 Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no framework, no build step.
 
-[![Tests](https://github.com/Denofy/Denofy/actions/workflows/test.yml/badge.svg)](https://github.com/Denofy/Denofy/actions/workflows/test.yml)
+[![Tests](https://github.com/Denofy/Denofy/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Denofy/Denofy/actions/workflows/test.yml)
+[![CodeQL](https://github.com/Denofy/Denofy/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main)](https://github.com/Denofy/Denofy/actions/workflows/github-code-scanning/codeql)
+[![Dependencies](https://github.com/Denofy/Denofy/actions/workflows/audit.yml/badge.svg?branch=main)](https://github.com/Denofy/Denofy/actions/workflows/audit.yml)
+
+[![Version](https://img.shields.io/github/package-json/v/Denofy/Denofy?label=version)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/github/license/Denofy/Denofy)](LICENSE)
+[![Node.js 22.20 or later](https://img.shields.io/badge/Node.js-22.20%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![PostgreSQL 14 or later](https://img.shields.io/badge/PostgreSQL-14%2B-4169E1?logo=postgresql&logoColor=white)](#try-it-in-a-minute)
+[![MySQL 8.0 or later](https://img.shields.io/badge/MySQL-8.0%2B-4479A1?logo=mysql&logoColor=white)](#try-it-in-a-minute)
+[![MariaDB 10.6 or later](https://img.shields.io/badge/MariaDB-10.6%2B-003545?logo=mariadb&logoColor=white)](#try-it-in-a-minute)
 
 [Website](https://denofy.com) · [Forum](https://forum.denofy.com) · [Try it](#try-it-in-a-minute) · [Install](https://docs.denofy.com/guide/install) · [Manual](https://docs.denofy.com/reference/manual) · [Themes](https://docs.denofy.com/guide/theme) · [Plugins](https://docs.denofy.com/guide/plugin) · [API](https://docs.denofy.com/reference/connecting) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
 
