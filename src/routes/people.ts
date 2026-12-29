@@ -28,6 +28,7 @@ import { checkText, REFUSED } from "../rules.ts";
 import * as W from "../who.ts";
 import { coverView, formerly, levelFor, reactionsOf, solutionsOf } from "./members.ts";
 import { plain, shorten } from "../seo.ts";
+import { throughUs } from "../pictures.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
 /* ---------- All members ---------- */
@@ -251,16 +252,23 @@ function conversation(c: Ctx): Row {
   if (!x) throw notFound("This conversation doesn't exist.");
   return x;
 }
+const MESSAGES = "SELECT m.*, u.username, u.avatar_at FROM messages m JOIN users u ON u.id = m.user_id WHERE conversation_id = ? AND m.id >= ?";
+/** What is shown counts as read. */
+function messagesView(c: Ctx, x: Row, list: Row[], atEnd: boolean): Raw {
+  db.run("UPDATE conversation_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?", list.at(-1)?.id ?? 0, x.id, c.user!.id);
+  const reactions = Msg.reactionsTo(list.map((m) => m.id)), mayReact = !c.access.mustConfirm, added = Msg.addedWith(x.id);
+  // Only among members who show it themselves. It stands below the last message each of them has read
+  const readers = c.user!.show_read ? db.all("SELECT u.id, u.username, m.last_read_id FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? AND u.show_read = 1 AND u.id <> ? ORDER BY u.username_key", x.id, c.user!.id) : [];
+  const readTo = (i: number) => readers.filter((r) => r.last_read_id >= list[i].id && !(list[i + 1]?.id <= r.last_read_id) && (i < list.length - 1 || atEnd) && list[i].user_id !== r.id).map((r) => r.username);
+  return html`${list.map((m, i) => html`${m.added ? html`<p class="hint msg-note" id="m${m.id}">${added.has(m.id) ? tr`${m.username} added ${added.get(m.id)!.map((a) => a.username).join(", ")}` : tr`${m.username} added somebody who is no longer here`}, ${when(m.created_at)}</p>` : html`<article class="msg${m.user_id === c.user!.id ? " own" : ""}" id="m${m.id}">${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
+      <div class="panel"><p class="hint">${userLink(m.user_id, m.username)}, ${when(m.created_at)}${m.edited_at && !m.deleted_at && html`, <span title="${fullDate(m.edited_at)}">edited</span>`}</p>${m.deleted_at ? html`<p class="hint">This message was deleted.</p>` : html`<div class="prose">${raw(m.html)}</div>
+      <div class="msg-acts">${m.user_id !== c.user!.id ? html`<a class="act" href="/message/${m.id}/report">Report</a>` : html`${Msg.mayChange(c.access, m) && html`<a class="act" href="/message/${m.id}/edit">Edit</a>`}<form method="post" action="/message/${m.id}/delete" data-confirm="Delete this message for everybody? This can't be undone."><button class="act">Delete</button></form>`}</div>${(m.user_id !== c.user!.id || reactions.has(m.id)) && reactionButtons({ at: `/message/${m.id}`, id: `m${m.id}`, list: reactions.get(m.id) ?? [], me: c.user!.id, can: m.user_id !== c.user!.id && mayReact })}`}</div></article>`}${readTo(i).length > 0 && html`<p class="hint read-to">${icon("eye")} ${tr`Read by ${readTo(i).join(", ")}`}</p>`}`)}`;
+}
 const conversationPage = (c: Ctx, x: Row, draft = "", error = "", add?: { names: string; error: string }) => {
   const total: number = db.value("SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND id >= ?", x.id, x.since_id);
   const pages = Math.max(1, Math.ceil(total / 30));
   const page = Math.min(c.q("page") ? c.page : pages, pages);
-  const list = db.all("SELECT m.*, u.username, u.avatar_at FROM messages m JOIN users u ON u.id = m.user_id WHERE conversation_id = ? AND m.id >= ? ORDER BY m.id LIMIT 30 OFFSET ?", x.id, x.since_id, (page - 1) * 30), added = Msg.addedWith(x.id);
-  db.run("UPDATE conversation_members SET last_read_id = GREATEST(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?", list.at(-1)?.id ?? 0, x.id, c.user!.id);
-  const reactions = Msg.reactionsTo(list.map((m) => m.id)), mayReact = !c.access.mustConfirm;
-  // Only among members who show it themselves. It stands below the last message each of them has read
-  const readers = c.user!.show_read ? db.all("SELECT u.id, u.username, m.last_read_id FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? AND u.show_read = 1 AND u.id <> ? ORDER BY u.username_key", x.id, c.user!.id) : [];
-  const readTo = (i: number) => readers.filter((r) => r.last_read_id >= list[i].id && !(list[i + 1]?.id <= r.last_read_id) && (i < list.length - 1 || page === pages) && list[i].user_id !== r.id).map((r) => r.username);
+  const list = db.all(`${MESSAGES} ORDER BY m.id LIMIT 30 OFFSET ?`, x.id, x.since_id, (page - 1) * 30);
   const talk = Bot.isTalk(x.id, c.user!.id), people = members(x.id), left = db.all("SELECT u.username FROM conversation_left l JOIN users u ON u.id = l.user_id WHERE l.conversation_id = ? ORDER BY l.left_at", x.id);
   const pageLink = (n: number, l: string) => html`<a href="?page=${n}">${l}</a>`;
   c.noFiles = !c.access.fine("attach");
@@ -268,15 +276,18 @@ const conversationPage = (c: Ctx, x: Row, draft = "", error = "", add?: { names:
     <p class="hint">Participants: ${people.map((m, i) => html`${i > 0 && ", "}${userLink(m.id, m.username)}`)}${left.length > 0 && html`. No longer part of it: ${left.map((m) => m.username).join(", ")}`}</p>
     ${pages > 1 && html`<nav class="pager" aria-label="Pages">${page > 1 && pageLink(page - 1, tr("Older"))}${page < pages && pageLink(page + 1, tr("Newer"))}</nav>`}
     ${x.since_id > 0 && page === 1 && html`<p class="hint">You were added later. What was written before stays with the others.</p>`}
-    ${list.map((m, i) => html`${m.added ? html`<p class="hint msg-note" id="m${m.id}">${added.has(m.id) ? tr`${m.username} added ${added.get(m.id)!.map((a) => a.username).join(", ")}` : tr`${m.username} added somebody who is no longer here`}, ${when(m.created_at)}</p>` : html`<article class="msg${m.user_id === c.user!.id ? " own" : ""}" id="m${m.id}">${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
-      <div class="panel"><p class="hint">${userLink(m.user_id, m.username)}, ${when(m.created_at)}${m.edited_at && !m.deleted_at && html`, <span title="${fullDate(m.edited_at)}">edited</span>`}</p>${m.deleted_at ? html`<p class="hint">This message was deleted.</p>` : html`<div class="prose">${raw(m.html)}</div>
-      <div class="msg-acts">${m.user_id !== c.user!.id ? html`<a class="act" href="/message/${m.id}/report">Report</a>` : html`${Msg.mayChange(c.access, m) && html`<a class="act" href="/message/${m.id}/edit">Edit</a>`}<form method="post" action="/message/${m.id}/delete" data-confirm="Delete this message for everybody? This can't be undone."><button class="act">Delete</button></form>`}</div>${(m.user_id !== c.user!.id || reactions.has(m.id)) && reactionButtons({ at: `/message/${m.id}`, id: `m${m.id}`, list: reactions.get(m.id) ?? [], me: c.user!.id, can: m.user_id !== c.user!.id && mayReact })}`}</div></article>`}${readTo(i).length > 0 && html`<p class="hint read-to">${icon("eye")} ${tr`Read by ${readTo(i).join(", ")}`}</p>`}`)}
+    <div${page === pages && settings().liveMessages === "1" && html` data-talk="${x.id}" role="log" aria-label="${x.title}"`}>${messagesView(c, x, list, page === pages)}</div>
     ${talk && settings().botTour === "1" && !talk.tour && html`<form method="post" action="/messages/${x.id}/tour"><button class="btn quiet">${tr("Start the tour")}</button></form>`}
     ${problem(error)}${people.length > 1 || !left.length ? html`<form method="post" action="/messages/${x.id}" class="panel form">${preparedField(c)}${editor(draft, `message-${x.id}`, tr("Your message"))}<button class="btn">Send message</button></form>` : html`<p class="empty panel">Everyone else has left this conversation.</p>`}
     ${mayAdd(c, x) && html`<details class="panel more-people" id="add"${add && raw(" open")}><summary>Add people</summary>${problem(add?.error ?? "")}<form method="post" action="/messages/${x.id}/add">${field({ label: tr("Names"), name: "names", value: add?.names, hint: tr("Separate several names with commas. They only see what is written from now on, and everybody sees that you added them."), attrs: "required" })}<button class="btn">Add</button></form></details>`}
     <form method="post" action="/messages/${x.id}/leave" data-confirm="Leave this conversation? You won't be able to read it any more."><button class="btn quiet">Leave conversation</button> <span class="hint">You can't read it any more then and get no new messages. The others keep what you wrote.</span></form>` });
 };
 get("/messages/:id", (c) => c.html(conversationPage(c, conversation(c))));
+/** Messages that came while the page was open. Also gives those from before again, because the signs of reading move. */
+get("/api/messages/:id", (c) => {
+  const x = conversation(c), list = db.all(`${MESSAGES} ORDER BY m.id LIMIT 100`, x.id, Math.max(x.since_id, c.num("from")));
+  return c.json({ html: throughUs(messagesView(c, x, list, list.length < 100).s) });
+});
 post("/messages/:id", async (c) => {
   const x = conversation(c), f = await c.form(), body = f.text("body"), filled = withPrepared(c, f, body);
   if (filled !== undefined) return c.html(conversationPage(c, x, filled));

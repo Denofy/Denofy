@@ -886,19 +886,43 @@ if ("user" in document.body.dataset || Number(document.body.dataset.last)) {
   const { topic } = document.body.dataset;
   let last = Number(document.body.dataset.last) || 0; // 0 = not on the last page
   const live = document.querySelector(".live"), list = document.querySelector("main [data-posts]"); // the page itself says with the same word how posts look
+  /* An open conversation. New messages only come in while its end can be seen, because they count as read then. */
+  const talk = document.querySelector("[data-talk]"), shown = () => $$(":scope > [id]", talk), idOf = (el) => Number(el?.id.slice(1)) || 0;
+  const atEnd = () => talk && talk.getBoundingClientRect().bottom <= innerHeight;
+  const more = async () => {
+    const before = idOf(shown().at(-1)), r = await fetch(`/api/messages/${talk.dataset.talk}?from=${idOf(shown().at(-30) ?? shown()[0])}`, { headers: { Accept: "application/json" } });
+    if (!r.ok || r.redirected) return false;
+    const page = document.createElement("template"), end = talk.getBoundingClientRect().bottom;
+    page.innerHTML = (await r.json()).html; // rendered and escaped by the server
+    const parts = [...page.content.children];
+    for (const el of $$(":scope > .read-to", talk)) el.remove();
+    parts.forEach((el, i) => {
+      if (el.id && idOf(el) > idOf(shown().at(-1))) { el.classList.add("fresh"); talk.append(el); }
+      else if (!el.id) document.getElementById(parts[i - 1]?.id)?.after(el);
+    });
+    scrollBy({ top: talk.getBoundingClientRect().bottom - end, behavior: "instant" }); // whoever is writing stays where they are
+    return idOf(shown().at(-1)) > before;
+  };
+  let busy = false;
   const check = async () => {
-    if (document.hidden) return;
+    if (document.hidden || busy) return;
+    busy = true;
     try {
-      const r = await fetch("/api/status" + (topic && last ? `?topic=${topic}&after=${last}` : ""), { headers: { Accept: "application/json" } });
-      if (!r.ok || r.redirected) return;
-      const s = await r.json();
+      const ask = async () => {
+        const r = await fetch("/api/status" + (topic && last ? `?topic=${topic}&after=${last}` : atEnd() ? `?talk=${talk.dataset.talk}&after=${idOf(shown().at(-1))}` : ""), { headers: { Accept: "application/json" } });
+        return r.ok && !r.redirected && r.json();
+      };
+      let s = await ask();
+      while (s && talk && s.fresh && atEnd() && await more()) s = await ask();
+      if (!s) return;
       counters((key) => s[key]);
       if (live && last) {
         live.hidden = !s.fresh;
         live.firstElementChild.textContent = s.fresh === 1 ? tr("Show 1 new post") : tr("Show {0} new posts", s.fresh);
       }
-    } catch { /* offline: try again next time */ }
+    } catch { /* offline: try again next time */ } finally { busy = false; }
   };
+  if (talk) new IntersectionObserver(([e]) => { if (e.isIntersecting) check(); }).observe(talk.nextElementSibling);
   live?.firstElementChild.addEventListener("click", async (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();

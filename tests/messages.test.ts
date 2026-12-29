@@ -187,3 +187,24 @@ test("All conversations can be reached, page by page", async () => {
   assert.equal(seen.size, all); assert.match((await b.Dora.get("/messages")).text, /href="\/messages\?page=2"/); assert.equal((await b.Dora.get(`/messages?page=${last + 1}`)).status, 404);
   assert.match((await b.Dora.get("/messages?q=Talk")).text, /Talk number 100\./);
 });
+
+test("New messages come into the open conversation, but only for those who are part of it, and only if the forum wants that", async () => {
+  const { c, m } = talk("Anna", ["Ben"], "Live", "First words"), api = async (n: (typeof names)[number], path: string) => JSON.parse((await b[n].get(path)).text);
+  assert.match(await read("Ben", c), new RegExp(`data-talk="${c}"`));
+  const next = F.addMessage(c, uid("Anna"), "Second words"), unread = () => F.unreadConversations(uid("Ben"));
+  const before = unread();
+  assert.equal((await api("Ben", `/api/status?talk=${c}&after=${m}`)).fresh, 1); assert.equal(unread(), before); // asking alone reads nothing
+  assert.equal((await api("Cara", `/api/status?talk=${c}&after=0`)).fresh, 0); assert.equal((await b.Cara.get(`/api/messages/${c}?from=0`)).status, 404);
+  assert.match((await new Browser().get(`/api/messages/${c}?from=0`)).location, /login/);
+  const { html } = await api("Ben", `/api/messages/${c}?from=${next}`);
+  assert.match(html, /Second words/); assert.doesNotMatch(html, /First words/); assert.equal(unread(), before - 1);
+
+  // Whoever was added later gets nothing from before, whatever they ask for
+  const joined = M.addPeople(c, uid("Anna"), [uid("Dora")]), late = await api("Dora", `/api/messages/${c}?from=0`);
+  assert.doesNotMatch(late.html, /words/); assert.match(late.html, new RegExp(`id="m${joined}"`)); assert.equal((await api("Dora", `/api/status?talk=${c}&after=0`)).fresh, 1);
+
+  await admin.post("/admin", { part: "posts", liveMessages: "0" }); assert.doesNotMatch(await read("Ben", c), /data-talk/);
+  await admin.post("/admin", { part: "posts", liveMessages: "1" }); assert.match(await read("Ben", c), /data-talk/);
+  for (let i = 0; i < 31; i++) F.addMessage(c, uid("Anna"), `Number ${i}`);
+  assert.doesNotMatch((await b.Ben.get(`/messages/${c}?page=1`)).text, /data-talk/); assert.match((await b.Ben.get(`/messages/${c}?page=2`)).text, /data-talk/);
+});
