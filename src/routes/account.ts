@@ -135,7 +135,7 @@ post("/register", async (c) => {
     if (i.group_id) C.joinGroup(id, i.group_id);
     C.alert(i.user_id, () => tr`${v.username} accepted your invitation`, `/member/${id}`);
   }
-  if (suspect) db.run("UPDATE users SET held = 1 WHERE id = ?", id);
+  if (suspect || (proof.unsure && !i)) db.run("UPDATE users SET held = 1 WHERE id = ?", id);
   if (v.news && offersNews()) setNews(id, true);
   signups.hit(c.net);
   confirmAge(id);

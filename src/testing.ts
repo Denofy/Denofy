@@ -108,6 +108,8 @@ export async function forum(id = process.env.EXTENSION ?? "") {
   };
   const boss = new Browser();
   await boss.post("/setup", { username: "Admin", email: "admin@mail.example", password: PASSWORD });
+  // New members can sign up and post right away here
+  (await import("./settings.ts")).saveSettings({ approval: "0", signupCheck: "" });
   const admin = person(boss, db.value("SELECT id FROM users WHERE username = 'Admin'"), "Admin");
   const on = async (x: string): Promise<void> => {
     if (E.enabledIds().includes(x)) return;
