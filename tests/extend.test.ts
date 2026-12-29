@@ -313,7 +313,7 @@ test("Published steps of the database never change", async () => {
   // Forums that already took these steps would miss whatever is added to them. Add a new step instead, and raise the number here with the next release.
   const { migrations } = await import("../src/migrations.ts"), old = await import("../src/import/old-migrations.ts"), hash = (list: unknown[]) => createHash("sha256").update(list.map((m) => typeof m === "string" ? m : JSON.stringify(m)).join("\n--\n")).digest("hex").slice(0, 16);
   assert.equal(hash(old.migrations), "f0c435e07504a50a", "forums with SQLite go through these before they move");
-  assert.equal(hash(migrations.slice(0, 2)), "a5bd1aa2e31e1809");
+  assert.equal(hash(migrations.slice(0, 10)), "11c31f03c5677097", "0.10.1 came with ten");
 });
 
 test("A chosen theme is part of the personal data, and goes with the account", async () => {
