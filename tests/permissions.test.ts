@@ -326,6 +326,11 @@ test("Limited administrators can't get around their limits, whatever they change
   await refused(`/admin/groups/${friends}/rights`, { reply: "" }, "a never that holds them back");
   assert.equal((await lim.post(`/admin/groups/${friends}/members`, { name: "Lim", action: "remove" })).status, 403); assert.ok(db.get("SELECT 1 FROM user_groups"));
   assert.equal((await lim.post(`/admin/groups/${friends}/delete`)).status, 403);
+  assert.equal((await lim.post(`/admin/groups/${friends}`, { name: "Friends", joining: "open" })).status, 403, "or everybody could leave it");
+  assert.equal((await lim.post(`/admin/groups/${friends}`, { name: "Friends", joining: "closed", description: "Hello" })).status, 303, "everything else can be changed");
+  setGroup("Ben", friends);
+  assert.equal((await lim.post(`/admin/members/${uid("Ben")}/group`, { group: "2" })).status, 403, "as the main group"); await lim.post("/admin/members/bulk", { do: "group-2", member: String(uid("Ben")) });
+  assert.equal(user("Ben").group_id, friends); assert.equal((await boss.post(`/admin/members/${uid("Ben")}/group`, { group: "2" })).status, 303); assert.equal(user("Ben").group_id, 2);
   // Accounts with more are out of reach
   AR.setException(uid("Ben"), open, "pin", 1); assert.equal((await lim.post(`/admin/members/${uid("Ben")}/link`)).status, 403); db.run("DELETE FROM member_rights"); db.run("DELETE FROM user_groups");
   // What they are there for
@@ -333,6 +338,10 @@ test("Limited administrators can't get around their limits, whatever they change
   assert.equal((await lim.post(`/admin/forums/${open}/rights`, { "2-poll": "0", "2-pin": "0", "2-react": "-1" })).status, 303); assert.deepEqual(AR.valuesOf(2, open), { poll: 0, pin: 0, react: -1 });
   assert.equal((await lim.post(`/admin/forums/${open}/members`, { name: "Ben", do: "silent" })).status, 303); assert.equal(access("Ben").can("reply", open), false);
   assert.equal((await lim.post(`/admin/members/${uid("Ben")}/rights`, { place: String(open), topic: "", reply: "" })).status, 303); assert.equal(access("Ben").can("reply", open), true);
+  // CSS that asks other sites could tell them what others have in their fields
+  areas("looks"); const foreign = "input[value^=a] { background: url(https://elsewhere.example/a) }";
+  assert.equal((await lim.post("/admin/style/css", { css: foreign })).status, 422); assert.equal((await lim.post("/admin/style/css", { css: "a { color: red }" })).status, 303);
+  assert.equal((await boss.post("/admin/style/css", { css: foreign })).status, 303); saveSettings({ css: "" });
   areas("forums");
 });
 

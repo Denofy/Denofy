@@ -43,12 +43,21 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Moderation:** no case is left out of the queue any more, and removing a spammer also takes replies in hidden topics
 - **Administration:** forums can be five levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
 - **Addresses with odd numbers** no longer lead to an error page
+- **Keyboard:** what you reach with Tab no longer hides behind the notice about cookies
+- **Visitors** see the button for a new topic where members can write, and it leads to the login
+- **API:** locking a topic also ends a plan to lock it later, as on the page. Until now, the topic could lock itself again after it was opened
+- **Badges** for topics started and solved are given faster in large forums with PostgreSQL
+- **Licences** of the font and the symbols now come with the installer and the Docker image
 
 - **For people who write extensions and themes:** five more examples to start from, commands that look for mistakes, run tests and pack everything into one file, more events and places, lists of topics that show nobody too much, settings for every member and for chosen groups, and a way to take part in the export and deletion of personal data. `npm run dev` shows changes of themes at once. See [Writing extensions](docs/EXTENSIONS.md)
 
 **Security**
 
 - Nobody can take a name any more that looks like that of somebody else, for example with a Cyrillic о instead of a Latin o, or a capital I instead of a small l. Reserved names are compared in the same way. Names can't mix Latin, Cyrillic, Greek and other alphabets whose letters look alike, and can't contain invisible letters
+- Only full administrators can load something from other sites with **Style → Own CSS**. Such CSS could tell those sites what others have in their fields. If you gave somebody the area “Looks and pages”, have a look at what is there now
+- Themes can't hide any more that they load something from another site
+- Limited administrators can't lift a “never” any more by giving a member another main group, or by changing how a group is joined
+- The export of personal data no longer has titles of topics in forums that the member can't see any more
 
 ## 0.10.1
 

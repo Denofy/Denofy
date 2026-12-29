@@ -36,11 +36,11 @@ Fast, calm and complete. One process, your MySQL, MariaDB or PostgreSQL, no fram
 - **It is easy to run.** Your whole forum is one database and a folder with uploads. It runs with PostgreSQL, MySQL or MariaDB, and the installer can set one up. No cache server, and only the two packages that talk to the databases. Backups are made and checked every day, and encrypted copies can go to another place.
 - **It respects people.** No trackers, no cookies except for the login and notices, nothing loaded from other servers by the forum itself. If you need analytics or ads, you turn them on yourself, and visitors are asked first. Members can take their data with them, or have it deleted.
 - **It is fair.** Whoever is moderated sees why, and can object. Even while banned.
-- **It works for everyone.** On a phone, with a keyboard, with a screen reader, and without JavaScript.
+- **It works for everyone.** On a phone, with a keyboard, and without JavaScript. It is built for screen readers, too, but nobody has tried it with one yet.
 
 ## Where it stands
 
-**Denofy is in beta.** This is version 0.10. Everything described here is built and covered by automated tests, but no real community has used it yet, nobody independent has reviewed its security, and neither the installer nor the Docker image has been tried on a public server. [What's missing](#whats-missing)
+**Denofy is in beta.** This is version 0.10. Everything described here is built and covered by automated tests, but no real community has used it yet, nobody independent has reviewed its security, and neither the installer nor `compose.yaml` has been tried on a public server. [What's missing](#whats-missing)
 
 ## A look around
 
@@ -152,7 +152,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 - Checked against WCAG 2.2 AA by ourselves, see [Accessibility](https://docs.denofy.com/reference/accessibility)
 </details>
 
-How fast it is, measured with one million posts, is in [Speed](https://docs.denofy.com/reference/performance).
+How fast it is, measured with 200,000 posts on PostgreSQL and MySQL, is in [Speed](https://docs.denofy.com/reference/performance).
 
 ## Commands
 

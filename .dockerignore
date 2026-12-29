@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !LICENSE
+!docs/licenses
 !src
 !public
 !extensions

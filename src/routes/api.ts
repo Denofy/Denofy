@@ -14,6 +14,7 @@ import * as P from "../posting.ts";
 import { MAX_ANSWER, sentFor, type Question } from "../questions.ts";
 import { absolute } from "../seo.ts";
 import { settings } from "../settings.ts";
+import { lockNow } from "../topic-care.ts";
 import { Limiter, MIN } from "../util.ts";
 import { layout } from "../views/layout.ts";
 import { postOr404, topicOr404 } from "./forums.ts";
@@ -200,7 +201,7 @@ call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a to
       if (t.user_id !== u.id) log("changed");
     }
     for (const [k, on, yes, no] of [["pinned", pinned, "pinned", "unpinned"], ["locked", locked, "locked", "unlocked"]] as const) {
-      if (f.has(k) && !!t[k] !== on) { db.run(`UPDATE topics SET ${k} = ? WHERE id = ?`, on ? 1 : 0, t.id); log(on ? yes : no); }
+      if (f.has(k) && !!t[k] !== on) { if (k === "locked" && on) lockNow(t.id); else db.run(`UPDATE topics SET ${k} = ? WHERE id = ?`, on ? 1 : 0, t.id); log(on ? yes : no); }
     }
     if (f.has("forum") && f.int("forum") !== t.forum_id) { F.moveTopic(t, f.int("forum")); log("moved"); }
     return topicJson(one(c, t.id), c.access);

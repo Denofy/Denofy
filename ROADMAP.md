@@ -1,6 +1,6 @@
 # Roadmap
 
-Where Denofy is going, and in which order. Each release is finished before the next one starts.
+Where Denofy is going, and in which order. Some later parts are built already, while points further up are still open. Everything under 1.0 has to be done before Denofy leaves beta.
 
 **What "finished" means:** every box is ticked, automated tests cover the feature including who is *not* allowed to use it, it works on a phone and with a keyboard, member data is part of export and deletion, and the documentation is up to date.
 
@@ -147,7 +147,7 @@ Built-in areas beside the forum. Each can be switched off, uses the same groups,
 - **1.6 Moving in and growing** (built, except for two points that wait, see below)
 - **1.7 Paid memberships:** groups for money through a payment provider, with invoices, a button to cancel and a button to withdraw from the contract. German law asks for both buttons. Needs legal advice first
 
-Denofy stays in beta until everything under 1.0 is done. What is built already comes with the beta 0.10.0, see [the changes](CHANGELOG.md).
+Denofy stays in beta until everything under 1.0 is done. What is built already comes with the beta, see [the changes](CHANGELOG.md).
 
 ### 1.5 in detail
 

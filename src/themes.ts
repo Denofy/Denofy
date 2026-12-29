@@ -44,14 +44,18 @@ export function cssProblem(css: string): string {
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
-/** Checks everything, because the text ends up in style sheets and pages. Throws with a message for the administrator. */
-/** Whether CSS could load something from another site. Reads it as browsers do, with escapes and line breaks inside addresses. */
-function loadsForeign(css: string): boolean {
-  const plain = css.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*[^"'\s)][^)]*\)|\/\*[\s\S]*?\*\//gi, (x) => x.startsWith("/*") ? "" : x)
-    .replace(/\\([0-9a-f]{1,6})\s?/gi, (_, h) => { const n = parseInt(h, 16); return n && n <= 0x10ffff ? String.fromCodePoint(n) : ""; }).replace(/[\u0000-\u001f]/g, "").replaceAll("http://www.w3.org/", "");
+const unescaped = (css: string) => css.replace(/\\(?:([0-9a-f]{1,6})\s?|([\s\S]))/gi, (_, h, other) => { const n = parseInt(h, 16); return other ?? (n && n <= 0x10ffff ? String.fromCodePoint(n) : ""); });
+/**
+ * Whether CSS could load something from another site. Reads it as browsers do: with escapes and line breaks inside addresses, and strings end with their line.
+ * What only looks like a comment here could be code for a browser, so a comment that could load something counts, too.
+ */
+export function loadsForeign(css: string): boolean {
+  const plain = unescaped(css.replace(/"(?:\\[\s\S]|[^"\\\n\r\f])*"?|'(?:\\[\s\S]|[^'\\\n\r\f])*'?|url\(\s*(?!["'\s)])(?:\\[\s\S]|[^)\\])*\)|\/\*[\s\S]*?\*\//gi, (x) => x.startsWith("/*") && !/(?:url|src|image|image-set)\s*\(|@import/i.test(unescaped(x)) ? "" : x))
+    .replace(/[\u0000-\u001f]/g, "").replaceAll("http://www.w3.org/", "");
   return /[\\/]{2}|https?:|@import/i.test(plain);
 }
 
+/** Checks everything, because the text ends up in style sheets and pages. Throws with a message for the administrator. */
 export function parseTheme(x: unknown): Theme {
   if (!isObject(x) || typeof x.name !== "string" || !x.name.trim()) throw new Error("This is not a theme.");
   if (x.denofy !== THEME_FORMAT) throw new Error("This theme was made for another version of Denofy.");

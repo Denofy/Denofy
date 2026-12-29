@@ -57,6 +57,15 @@ test("The export has pictures, earlier versions and received messages", async ()
   assert.deepEqual(P.exportUser(user("Ben")).received_messages, []); assert.deepEqual(P.exportUser(user("Carl")).received_messages, []);
 });
 
+test("The export names no topics of others in forums that are hidden now", async () => {
+  const t = F.createTopic(forum, uid("Anna"), "Moved away", "Text"), own = F.createTopic(forum, uid("Ben"), "By myself", "Text"); F.createReply(db.get("SELECT * FROM topics WHERE id = ?", t)!, uid("Ben"), "My answer", true);
+  const out = () => { const x = P.exportUser(user("Ben")) as any; return [x.posts.find((p: any) => p.body === "My answer")!.topic, x.followed_topics.find((f: any) => f.id === t)?.title, x.posts.some((p: any) => p.topic === "By myself")]; };
+  assert.deepEqual(out(), ["Moved away", "Moved away", true]);
+  const hidden = db.run("INSERT INTO nodes (type, title) VALUES ('forum', 'Hidden')").id; db.run("INSERT INTO permissions (node_id, group_id, view) VALUES (?, 2, 0)", hidden);
+  db.run("UPDATE topics SET forum_id = ? WHERE id IN (?, ?)", hidden, t, own);
+  assert.deepEqual(out(), ["", "", true]);
+});
+
 test("A deleted account leaves no name in the log", async () => {
   const id = uid("Anna"), boss = uid("Boss"), log = (action: string, target: string, link = "/topic/1") => F.logAction(boss, action, target, link);
   log("Replies stopped", "Anna in “First”: too loud"); log("Exceptions of a member changed", "Annabel, everywhere: x"); log("Topic deleted", "Anna Karenina"); log("Ban lifted", "Anna", `/member/${id}-anna`);

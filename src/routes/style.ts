@@ -6,7 +6,7 @@ import { db } from "../db.ts";
 import { logAction } from "../forum.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, saveAsset, styleSheet, themeCss, WIDTHS, type Look } from "../style.ts";
-import { cssProblem, hasTheme, theme } from "../themes.ts";
+import { cssProblem, hasTheme, loadsForeign, theme } from "../themes.ts";
 import { fmt } from "../util.ts";
 import { field, ownLinks, problem, socialLinks, select, themeOf } from "../views/layout.ts";
 import { adminPage, layoutTabs, saveBar, tabs } from "../views/admin.ts";
@@ -74,7 +74,8 @@ post("/admin/style", async (c) => {
 });
 post("/admin/style/css", async (c) => {
   const me = c.needAdmin(), css = (await c.form()).text("css");
-  const wrong = cssProblem(css);
+  // With addresses elsewhere, CSS can tell another site what others have in their fields
+  const wrong = cssProblem(css) || (!c.access.isAdmin && loadsForeign(css) ? tr("Only full administrators can load something from other sites here.") : "");
   if (wrong) return c.html(cssPage(c, wrong, css), 422);
   saveSettings({ css });
   logAction(me.id, "Style changed", tr("Own CSS"), "/admin/style/css");

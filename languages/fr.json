@@ -1892,6 +1892,7 @@
   "Style changed": "Style modifié",
   "Style saved.": "Style enregistré.",
   "CSS saved.": "CSS enregistré.",
+  "Only full administrators can load something from other sites here.": "Seuls les administrateurs complets peuvent charger ici quelque chose depuis d’autres sites.",
   "This type of file doesn't work here.": "Ce type de fichier ne fonctionne pas ici.",
   "Removed.": "Retiré.",
   "No connection": "Pas de connexion",
