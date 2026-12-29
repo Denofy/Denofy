@@ -34,7 +34,7 @@ Tools of the database such as `pg_dump` and `mysqldump` work as well, but Denofy
 
 ## A copy in another place
 
-Denofy can copy every backup to another place, together with the uploaded files. Everything is encrypted before it leaves the server. Add two [settings](INSTALL.md) and restart the forum:
+Denofy can copy every backup to another place, together with the uploaded files. Everything is encrypted before it leaves the server. Add two [settings](https://docs.denofy.com/reference/settings) and restart the forum:
 
 ```ini
 BACKUP_COPY=https://name:password@cloud.example/remote.php/dav/files/name/forum/
@@ -146,7 +146,7 @@ What happens:
 
 ### From SQLite to a database server
 
-Up to 1.0, Denofy kept everything in one file, `forum.db`. Now it needs PostgreSQL, MySQL or MariaDB. The forum moves by itself at the first start of the new version:
+Before 0.10, Denofy kept everything in one file, `forum.db`. Now it needs PostgreSQL, MySQL or MariaDB. The forum moves by itself at the first start of the new version:
 
 - **With the installer:** `git pull`, then `sudo sh install.sh`. It asks for your database, or installs PostgreSQL.
 - **With Docker:** `git pull`, then `sh install.sh --docker`. PostgreSQL runs in a container of its own. If you do it yourself, first add `DB_PASSWORD` to `.env`, see [INSTALL.md](INSTALL.md#with-docker).

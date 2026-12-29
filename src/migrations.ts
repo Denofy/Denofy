@@ -631,4 +631,8 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX extension_choices_user ON extension_choices(user_id);
   `,
+  /* 16: badges count the topics that somebody started and solved, see awardBadges */ `
+  CREATE INDEX topics_user ON topics(user_id);
+  CREATE INDEX topics_solution ON topics(solution_id) WHERE solution_id IS NOT NULL;
+  `,
 ];

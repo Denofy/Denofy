@@ -365,7 +365,7 @@ post("/admin/members/bulk", async (c) => {
   for (const id of ids) {
     const u = db.get("SELECT u.*, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", id);
     if (!u || !mayChangeMember(c.access, u) || (!g && u.is_staff)) continue;
-    if (g) { if (u.group_id === g.id) continue; db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, u.id); logAction(me.id, `Group changed: ${g.name}`, u.username, url("member", u.id, u.username)); }
+    if (g) { if (u.group_id === g.id || !AR.mayLift(c.access, { id: u.group_id })) continue; db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, u.id); logAction(me.id, `Group changed: ${g.name}`, u.username, url("member", u.id, u.username)); }
     else if (what === "ban") { if (banned(u)) continue; ban(u, me.id, 0, reason); }
     else { if (!banned(u)) continue; unban(u, me.id); }
     done++;
@@ -404,6 +404,7 @@ post("/admin/members/:id/group", async (c) => {
   if (!g) throw notFound("This group doesn't exist.");
   mustMayChange(c.access, u);
   mustMayGive(c.access, g);
+  if (u.group_id !== g.id) AR.mustMayLift(c.access, { id: u.group_id });
   db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, u.id);
   logAction(me.id, `Group changed: ${g.name}`, u.username, url("member", u.id, u.username));
   return c.redirect(f.has("back") ? `/admin/members/${u.id}` : "/admin/members", tr`${u.username} is now in “${tr(g.name)}”.`);

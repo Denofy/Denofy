@@ -66,7 +66,7 @@ test("Releases are complete, always the same, and only the signed one counts", (
   assert.equal(why(() => T.check(join(dir, "one"), [T.newKeys().key])), "signature");
   for (const s of ["", "AAAA", Buffer.alloc(64).toString("base64")]) assert.equal(why(() => R.checkSignature(Buffer.from("x"), s, [key])), "signature");
   const files = R.readArchive(readFileSync(join(dir, "one", x.file)), `denofy-${next}`), names = files.map((f) => f.path);
-  for (const f of ["src/main.ts", "server/update.ts", "install.sh", "languages/de.json", "themes/modern/theme.json", "docs/INSTALL.md", "Dockerfile", "public/app.js"]) assert.ok(names.includes(f), f);
+  for (const f of ["src/main.ts", "server/update.ts", "install.sh", "languages/de.json", "themes/modern/theme.json", "docs/INSTALL.md", "docs/licenses/Geist-OFL.txt", "Dockerfile", "public/app.js"]) assert.ok(names.includes(f), f);
   assert.deepEqual(names.filter((f) => /^(tests|tools|data|own|\.git)\b|\.env/.test(f)), []);
   assert.deepEqual(files.filter((f) => f.exec).map((f) => f.path), ["install.sh", "server/denofy", "uninstall.sh"]);
   const to = join(dir, "unpacked"); R.unpack(files, to);

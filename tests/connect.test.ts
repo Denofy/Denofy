@@ -121,6 +121,8 @@ test("A key of the team only has team rights with “moderate”, and never reac
   assert.equal((await call("PATCH", `/topics/${t}`, plain, { pinned: true })).status, 403);
   const r = await call("PATCH", `/topics/${t}`, mod, { pinned: true, locked: true });
   assert.ok(r.json.pinned && r.json.locked);
+  await call("PATCH", `/topics/${t}`, mod, { locked: false }); db.run("UPDATE topics SET lock_at = 1, lock_by = 1 WHERE id = ?", t);
+  await call("PATCH", `/topics/${t}`, mod, { locked: true }); assert.deepEqual(db.get("SELECT locked, lock_at, lock_by FROM topics WHERE id = ?", t), { locked: 1, lock_at: null, lock_by: null }, "the plan is gone, as on the page");
   assert.equal((await call("DELETE", `/topics/${t}`, mod, {})).status, 422, "a reason is needed");
   assert.equal((await call("DELETE", `/topics/${t}`, mod, { reason: "Off topic" })).status, 204);
   assert.equal((await call("GET", `/topics/${t}`, plain)).status, 404);

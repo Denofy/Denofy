@@ -2,7 +2,8 @@ import { throughUs } from "../pictures.ts";
 import { counted, tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, lines, Redirect, type Ctx, type Form } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
-import { idList, type Mod } from "../access.ts";
+import { idList, MEMBER, type Mod } from "../access.ts";
+import { nobodyIn } from "../admin-rights.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
 import { nameKey, needsSetup } from "../auth.ts";
@@ -23,6 +24,7 @@ import { bestFirst, byDate, orderTabs, voteButton } from "./answers.ts";
 import { questionFields } from "./questions.ts";
 import { stopNote } from "./stops.ts";
 import { careNote } from "./topic-care.ts";
+import { lockNow } from "../topic-care.ts";
 import { preparedField, withPrepared } from "./prepared.ts";
 import { bulkBar, mayBulk, mayMakeWiki } from "./tools.ts";
 import { isNewcomer, support, watchMenu, welcome } from "./community.ts";
@@ -159,7 +161,7 @@ get("/forum/:id", (c) => {
   return c.html(layout(c, { title: n.title, crumbs: crumbs(c, n, false),
     meta: { canonical: url("forum", n.id, n.title), description: shorten(n.description) || tr`Topics in ${n.title}`, hide: !open || !!label || votes || narrowed, ...(open ? { feed: { href: `/forum/${n.id}/feed`, title: tr`New topics in ${n.title}` } } : {}) }, body: widgets(c, "forums", html`
     <div class="head tone ${hue(n.id)}">${forumSign(n)}<div><h1>${n.title}</h1>${n.description && html`<p>${n.description}</p>`}</div>
-      <div class="row">${c.access.can("topic", n.id) && html`<a class="btn" href="/new-topic?forum=${n.id}">${icon("plus")}${w.fresh}</a>`}${mod && !choose && total > 0 && html`<a class="btn quiet" href="${here({ select: "1", page: c.page > 1 ? String(c.page) : "" })}">${w.choose}</a>`}${watchMenu(c, "forum", n.id, n.title)}</div></div>
+      <div class="row">${(c.access.can("topic", n.id) || (!c.user && nobodyIn({ id: MEMBER }).can("topic", n.id))) && html`<a class="btn" href="/new-topic?forum=${n.id}">${icon("plus")}${w.fresh}</a>`}${mod && !choose && total > 0 && html`<a class="btn quiet" href="${here({ select: "1", page: c.page > 1 ? String(c.page) : "" })}">${w.choose}</a>`}${watchMenu(c, "forum", n.id, n.title)}</div></div>
     ${!!n.private_topics && html`<p class="note">${icon("lock")} ${!alone ? tr("Topics here are private: members see only their own.") : c.user ? tr("Topics here are private: only you and the team see what you write.") : tr("Topics here are private. Log in to see your own.")}</p>`}
     ${block("forum.top", c, { forum: n })}${kids.length > 0 && html`<section class="block"><h2 class="cap">Subforums</h2>${forumRows(c, kids, F.unreadForums(c.access))}</section>`}
     ${n.kind === "blogs" ? blogHead(c, n, by) : A.needsFiles(n.kind) && onlyBy(n, by)}${total > 1 && !choose && sortTabs(n.kind, filter.sort, (s) => here({ sort: s, order: "" }))}${n.kind === "data" && (total > 3 || narrowed) && !choose && filterForm(c, n, fields, filter)}
@@ -575,7 +577,7 @@ post("/topic/:id/moderate", async (c) => {
   const done: Record<string, [string, () => void]> = {
     pin: ["pinned", () => db.run("UPDATE topics SET pinned = 1 WHERE id = ?", t.id)],
     unpin: ["unpinned", () => db.run("UPDATE topics SET pinned = 0 WHERE id = ?", t.id)],
-    lock: ["locked", () => db.run("UPDATE topics SET locked = 1, lock_at = NULL, lock_days = 0, lock_by = NULL WHERE id = ?", t.id)],
+    lock: ["locked", () => lockNow(t.id)],
     unlock: ["unlocked", () => db.run("UPDATE topics SET locked = 0 WHERE id = ?", t.id)],
     delete: ["removed", () => {
       if (t.deleted_at && !t.pending) throw new HttpError(409, "This topic was already removed.");

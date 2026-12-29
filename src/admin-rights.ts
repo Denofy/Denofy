@@ -125,12 +125,8 @@ export function mustMayChange(a: Access, u: Row) {
 }
 
 /** Whether taking a group away would lift a “never” that `a` can't lift. */
-export function mustMayLift(a: Access, g: Row) {
-  if (a.isAdmin) return;
-  for (const place of [0, ...a.nodes.keys()]) for (const [name, value] of Object.entries(valuesOf(g.id, place))) {
-    if (value < 0 && !holds(a, name as AnyRight, place)) throw forbidden(TOO_MUCH);
-  }
-}
+export const mayLift = (a: Access, g: Row): boolean => a.isAdmin || ![0, ...a.nodes.keys()].some((place) => Object.entries(valuesOf(g.id, place)).some(([name, value]) => value < 0 && !holds(a, name as AnyRight, place)));
+export function mustMayLift(a: Access, g: Row) { if (!mayLift(a, g)) throw forbidden(TOO_MUCH); }
 
 /* ---------- Nothing beyond one's own rights, whatever is changed ---------- */
 

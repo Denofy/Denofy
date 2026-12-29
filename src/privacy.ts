@@ -16,8 +16,8 @@ const iso = (t: number | null) => (t ? new Date(t).toISOString() : null);
 const picture = (table: "avatars" | "covers", id: number): string | null => { const p = db.get(`SELECT mime, data FROM ${table} WHERE user_id = ?`, id); return p ? `data:${p.mime};base64,${Buffer.from(p.data).toString("base64")}` : null; };
 
 export function exportUser(u: Row) {
-  // Titles of private topics belong to those who started them
-  const access = new Access(u), titled = (rows: Row[]) => rows.map(({ forum_id, author_id, ...r }) => access.nodes.get(forum_id)?.private_topics && !access.sees({ forum_id, user_id: author_id }) ? { ...r, ...("topic" in r ? { topic: "" } : { title: "" }) } : r);
+  // Titles belong to those who started the topics, and to everybody who can still see them
+  const access = new Access(u), titled = (rows: Row[]) => rows.map(({ forum_id, author_id, ...r }) => author_id !== u.id && !access.sees({ forum_id, user_id: author_id }) ? { ...r, ...("topic" in r ? { topic: "" } : { title: "" }) } : r);
   const dated = (rows: Row[]) => rows.map((r) => ({ ...r, created_at: iso(r.created_at) }));
   return {
     exported_at: iso(Date.now()),

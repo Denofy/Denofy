@@ -3,6 +3,7 @@ FROM node:26-alpine
 WORKDIR /app
 COPY package.json package-lock.json LICENSE ./
 RUN npm ci --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund && npm cache clean --force
+COPY docs/licenses ./docs/licenses
 COPY src ./src
 COPY public ./public
 COPY extensions ./extensions

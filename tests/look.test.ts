@@ -31,6 +31,18 @@ before(async () => {
 });
 after(() => { server.close(); server.closeAllConnections(); });
 
+test("Themes can't hide that they load something from elsewhere", async () => {
+  const { loadsForeign } = await import("../src/themes.ts"), rule = "body{background:url(http://evil.example/x)}";
+  for (const css of [rule, `a{content:"/*\n}${rule}/*"*/`, `a{content:'/*\n}${rule}/*'*/`, `a{b:url(x\\)/*)}${rule}/**/`, `a{b:u\\72l(/*)}${rule}/**/`, "@im\\port 'x';", 'a{b:image-set("//evil.example/x" 1x)}']) assert.ok(loadsForeign(css), css);
+  for (const css of ["", "/* MIT, https://example.org (thanks) */ a{b:url(/static/x.svg)}", 'a{content:"/* hello"} b{color:red}', "a{b:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E\")}"]) assert.ok(!loadsForeign(css), css);
+});
+
+test("Visitors find the way to a new topic where members can write", async () => {
+  assert.match((await guest.get(`/forum/${open}`)).text, new RegExp(`class="btn" href="/new-topic\\?forum=${open}"`)); assert.match((await guest.get(`/new-topic?forum=${open}`)).location, /^\/login\?next=/);
+  db.run("UPDATE permissions SET topic = 0 WHERE node_id = ? AND group_id = 2", open); assert.doesNotMatch((await guest.get(`/forum/${open}`)).text, /href="\/new-topic/);
+  db.run("UPDATE permissions SET topic = 1 WHERE node_id = ? AND group_id = 2", open);
+});
+
 test("Folded parts stay folded, and a strange cookie changes nothing", async () => {
   const part = db.value("SELECT parent_id FROM nodes WHERE id = ?", open);
   const state = async () => new RegExp(`data-fold="${part}"( open)?>`).exec((await guest.get("/")).text);

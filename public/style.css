@@ -746,6 +746,8 @@ label.check:has(> input) { position: relative; padding-inline-start: 30px; } lab
 .toasts .back { color: transparent; } .toasts .back .tick { opacity: 0; } .toasts.many button { width: min(420px, 100%); } .tick { color: light-dark(#66d592, #15803d); stroke-width: 2.2; }
 .cookies.panel { position: fixed; inset-block: auto max(16px, env(safe-area-inset-bottom)); inset-inline: 16px auto; z-index: 9; display: flex; gap: 16px; align-items: center; max-width: min(480px, calc(100vw - 32px)); margin: 0; padding: 14px 16px; box-shadow: var(--lift); font-size: var(--t4); } .cookies p { margin: 0; } .cookies form { flex: none; } @media (max-width: 700px) { .cookies.panel { inset-inline-end: 16px; bottom: calc(74px + env(safe-area-inset-bottom)); } } @media print { .cookies.panel { display: none; } }
 .cookies.ask { flex-direction: column; align-items: stretch; } .cookies.ask form { display: flex; flex-wrap: wrap; gap: 8px; } .cookies.ask .btn { flex: 1; }
+/* What the keyboard reaches must not hide behind the notice */
+body:has(> .cookies) { padding-bottom: 110px; } body:has(> .cookies.ask) { padding-bottom: 260px; } html:has(#cookies) { scroll-padding-bottom: 130px; } html:has(#cookies.ask) { scroll-padding-bottom: 260px; } @media (max-width: 700px) { html:has(#cookies) { scroll-padding-bottom: 190px; } html:has(#cookies.ask) { scroll-padding-bottom: 320px; } }
 .ad-space { margin: 24px 0; min-height: 90px; } .ad-space small { display: block; color: var(--soft); } .ad-space ins { display: block; } .ad-space:has(ins[data-ad-status="unfilled"]) { display: none; }
 .digits { display: inline-block; } .digit { display: inline-block; height: 1lh; overflow: hidden; vertical-align: bottom; } .digit > span, .digit > span > span { display: block; } .digit > span > span { height: 1lh; }
 .decode [data-c] { position: relative; color: transparent; } .decode [data-c]::after { content: attr(data-c); position: absolute; inset: 0; display: grid; justify-content: center; color: #fff; opacity: .75; }
@@ -985,7 +987,6 @@ input:is([type="email"], [type="url"], [type="tel"], [type="number"], [type="pas
 /* The author beside a post takes no more height than needed, or every short reply would be as tall as a long one */
 @media (min-width: 701px) {
   [data-posts="column"] .post > header .ustats { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; padding-top: 0; border-top: 0; } [data-posts="column"] .post > header .ustats div { justify-content: flex-start; gap: 4px; } [data-posts="column"] .ustats dt { white-space: nowrap; }
-  [data-posts="column"] .post > header .user:has(+ .tag) { grid-row: 2; align-self: end; } [data-posts="column"] .post > header .user + .tag { grid-column: 2; grid-row: 3; align-self: start; margin: 2px 0 0; }
   [data-posts="column"] .post.solved > header { box-shadow: inset 0 3px 0 light-dark(#15803d, #66d592); } [data-posts="column"] .post.official > header { box-shadow: inset 0 3px 0 var(--accent); }
 }
 .people.one > li:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; } .people.one > li:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }

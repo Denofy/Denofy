@@ -193,6 +193,8 @@ post("/admin/groups/:id", async (c) => {
   const joining = !g.is_staff && JOINING.some(([v]) => v === f.str("joining")) ? f.str("joining") : "closed";
   const need = [at("posts", 1e6), at("days", 10_000), at("reactions", 100_000)];
   if (joining === "auto" && !need.some(Boolean)) throw new HttpError(422, "Set at least one rule, or everybody would be in the group.");
+  // Otherwise members could leave, or be put out, and with that lose a “never”
+  if (joining !== g.joining || need.some((n, i) => n !== [g.need_posts, g.need_days, g.need_reactions][i])) mustMayLift(c.access, g);
   db.run("UPDATE groups SET name = ?, description = ?, joining = ?, need_posts = ?, need_days = ?, need_reactions = ?, mentions = ? WHERE id = ?", name, f.str("description", 300), joining, ...need as [number, number, number], MENTIONS.some(([v]) => v === f.str("mentions")) ? f.str("mentions") : "", g.id);
   if (joining !== "request") db.run("DELETE FROM group_requests WHERE group_id = ?", g.id);
   if (joining === "auto") C.promote();
