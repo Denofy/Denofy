@@ -219,6 +219,8 @@
   "You have a lot of passkeys. Delete one first.": "Du hast sehr viele Passkeys. Lösche zuerst einen.",
   "This passkey is already in use.": "Dieser Passkey wird schon benutzt.",
   "This passkey doesn't work here. Log in with your password.": "Dieser Passkey funktioniert hier nicht. Melde dich mit deinem Passwort an.",
+  "You're searching very fast. Wait a minute and try again.": "Du suchst sehr schnell hintereinander. Warte eine Minute und versuche es noch einmal.",
+  "This search takes too long. Use rarer words or fewer filters.": "Diese Suche dauert zu lange. Nimm seltenere Wörter oder weniger Filter.",
   "Too many posts. Wait a minute.": "Zu viele Beiträge. Warte eine Minute.",
   "You're posting very fast. Wait a minute; your text is kept as a draft.": "Du schreibst sehr schnell. Warte eine Minute, dein Text bleibt als Entwurf erhalten.",
   "Choose up to {0} labels.": "Wähle höchstens {0} Labels.",

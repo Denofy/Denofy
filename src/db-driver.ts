@@ -9,6 +9,8 @@ export interface Driver {
   query(sql: string, params?: Param[], keep?: boolean): Promise<Result>;
   /** Many rows, some at a time. In PostgreSQL only within a transaction. */
   each(sql: string): AsyncIterable<Record<string, any>[]>;
+  /** No statement may take longer. 0 = no limit. */
+  limit(ms: number): Promise<unknown>;
   close(): Promise<void>;
   /** Told once when the connection is gone. */
   onLost(fn: () => void): void;
@@ -57,6 +59,7 @@ async function postgres(url: string): Promise<Driver> {
       for (let rows: Record<string, any>[]; (rows = (await client.query("FETCH 500 FROM many")).rows).length;) yield rows;
       await client.query("CLOSE many");
     },
+    limit: (ms) => client.query(`SET statement_timeout = ${ms}`),
     close: () => client.end(),
     onLost(fn) { lost = fn; },
   };
@@ -101,6 +104,8 @@ async function mysql(url: string): Promise<Driver> {
       for await (const r of rows) if (some.push(r) >= 500) { yield some; some = []; }
       if (some.length) yield some;
     },
+    // MySQL only stops reading, MariaDB counts in seconds
+    limit: (ms) => conn.query(maria ? `SET SESSION max_statement_time = ${ms / 1000}` : `SET SESSION max_execution_time = ${ms}`),
     close: () => conn.end(),
     onLost(fn) { lost = fn; },
   };

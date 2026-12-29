@@ -6,6 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
+import { Worker } from "node:worker_threads";
 
 const POSTS = Number(process.argv[2] ?? 1_000_000);
 if (!process.env.DATABASE_URL || !POSTS) { console.error("Usage: DATABASE_URL=postgres://… node tools/measure.ts [posts]"); process.exit(1); }
@@ -64,7 +65,7 @@ if (await isEmpty()) {
 const { server } = await import("../src/app.ts"), { db } = await import("../src/db.ts");
 await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-const { startSession } = await import("../src/auth.ts");
+const { startSession } = await import("../src/auth.ts"), { searches } = await import("../src/routes/forums.ts");
 const long = db.get("SELECT id, reply_count FROM topics ORDER BY reply_count DESC LIMIT 1")!, busy = db.value("SELECT forum_id FROM topics GROUP BY forum_id ORDER BY COUNT(*) DESC LIMIT 1");
 const recent = db.value("SELECT id FROM topics ORDER BY last_post_id DESC LIMIT 1"), author = db.value("SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id GROUP BY u.id ORDER BY COUNT(*) DESC LIMIT 1");
 const word = (at: number) => { let n = at + 45, w = ""; const y = "ba be bi bo bu da de di do du ka ke ki ko ku la le li lo lu ma me mi mo mu na ne ni no nu ra re ri ro ru sa se si so su ta te ti to tu".split(" "); while (n) { w += y[n % 45]; n = Math.floor(n / 45); } return w; };
@@ -80,9 +81,22 @@ const size = Number(db.value(db.kind === "postgres" ? "SELECT pg_database_size(c
 console.log(`\n${db.kind}, ${db.value("SELECT COUNT(*) FROM posts").toLocaleString("en")} posts, ${db.value("SELECT COUNT(*) FROM topics").toLocaleString("en")} topics, ${db.value("SELECT COUNT(*) FROM users").toLocaleString("en")} members, database ${(size / 1e9).toFixed(1)} GB, longest topic ${long.reply_count.toLocaleString("en")} replies`);
 console.log(`Node ${process.version}, ${cpus()[0].model}\n\n| Page | Who | First | Median | Slowest of the rest |\n| --- | --- | ---: | ---: | ---: |`);
 for (const [who, cookie] of cookies) for (const [name, path] of who === "administrator" ? [...pages, ...forAdmins] : pages) {
-  const times: number[] = []; let status = 0;
+  const times: number[] = []; let status = 0; searches.clear("m1"); searches.clear("m2");
   for (let i = 0; i < 7; i++) { const s = performance.now(), r = await fetch(base + path, { headers: cookie ? { cookie } : {} }); await r.text(); times.push(performance.now() - s); status = r.status; if (times.reduce((a, b) => a + b) > 1500) break; }
   const rest = times.slice(1).sort((a, b) => a - b), ms = (n: number | undefined) => n === undefined ? "" : `${n < 10 ? n.toFixed(1) : Math.round(n)} ms`;
   console.log(`| ${name}${status === 200 ? "" : ` (${status})`} | ${who} | ${ms(times[0])} | ${ms(rest[Math.floor(rest.length / 2)])} | ${ms(rest.at(-1))} |`);
+}
+
+/* Many at once. Each visitor opens the next page as soon as the last one is there, which nobody does who reads. In a thread of its own, or they would wait for themselves. */
+const visitors = `const { workerData: w, parentPort } = require("node:worker_threads"), times = [], ends = Date.now() + w.ms; let bad = 0;
+const one = async (i) => { for (let n = i; Date.now() < ends; n += 7) { const s = performance.now(), r = await fetch(w.base + w.paths[n % w.paths.length], { headers: w.cookies[i] ? { cookie: w.cookies[i] } : {} }); await r.text(); times.push(performance.now() - s); if (r.status !== 200) bad++; } };
+Promise.all(w.cookies.map((_, i) => one(i))).then(() => parentPort.postMessage({ times, bad }));`;
+const usual = [...pages.slice(0, 5).map(([, path]) => path), "/new", "/member/1", ...db.all("SELECT id FROM topics ORDER BY last_post_id DESC LIMIT 12").map((t) => `/topic/${t.id}`)], ms = 6000;
+console.log("\n| At once | Pages | Pages a second | Median | 95 of 100 within | Slowest | Not answered |\n| ---: | --- | ---: | ---: | ---: | ---: | ---: |");
+for (const [what, paths] of [["usual pages", usual], ["one in twenty a search", [...usual, `/search?q=${word(0)}`]]] as const) for (const many of [1, 20, 50]) {
+  // Every second one is a member
+  const { times, bad } = await new Promise<{ times: number[]; bad: number }>((ok, no) => new Worker(visitors, { eval: true, workerData: { base, paths, ms, cookies: Array.from({ length: many }, (_, i) => i % 2 ? `sid=${startSession(i + 2)}` : "") } }).once("message", ok).once("error", no));
+  times.sort((a, b) => a - b); const at = (part: number) => `${Math.round(times[Math.min(times.length - 1, Math.floor(times.length * part))])} ms`;
+  console.log(`| ${many} | ${what} | ${Math.round(times.length / ms * 1000)} | ${at(0.5)} | ${at(0.95)} | ${at(1)} | ${bad} |`);
 }
 server.close(); server.closeAllConnections(); db.close(); process.exit(0);

@@ -32,14 +32,20 @@ const LOCAL = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0:0:0:0::|f[cd]
 
 let counts = new Map<string, number>();
 let windowEnd = 0;
-function tooFast(c: Ctx): boolean {
-  if (!config.guestLimit) return false;
+/** Whom limits for guests count for. Nothing if there are none. */
+export function guestKey(c: Ctx): string {
+  if (!config.guestLimit) return "";
   const who = network(c.ip);
   if (!config.trustProxy && LOCAL.test(who)) {
     // Behind an unknown proxy everybody seems to be the same person. Better no limit than locking all of them out.
     if (c.req.headers["x-forwarded-for"]) state.unknownProxy = true;
-    return false;
+    return "";
   }
+  return who;
+}
+function tooFast(c: Ctx): boolean {
+  const who = guestKey(c);
+  if (!who) return false;
   const now = Date.now();
   if (now > windowEnd) { counts = new Map(); windowEnd = now + MIN; }
   const n = (counts.get(who) ?? 0) + 1;

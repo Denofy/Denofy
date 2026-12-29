@@ -10,7 +10,7 @@ import { current, TONES } from "../announcements.ts";
 import type { Access } from "../access.ts";
 import type { Ctx } from "../http.ts";
 import { arranged, entries, isMenuAddress, type Item } from "../menu.ts";
-import { db, type Row } from "../db.ts";
+import { db, perRow, type Row } from "../db.ts";
 import { esc, html, raw, type Raw, spoken } from "../html.ts";
 import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
@@ -39,14 +39,16 @@ export const symbolPicker = (now: string) => html`<fieldset class="symbols"><leg
   html`<label title="${l}"><input type="radio" name="icon" value="${k}"${k === (now || "chat") && raw(" checked")}><span class="sr">${l}</span>${isSymbol(k) ? symbol(k) : html`<span aria-hidden="true">${k}</span>`}</label>`)}</div></fieldset>`;
 /** What may be stored after a choice: a known symbol, or what was there before. */
 export const chosenSymbol = (value: string, before = ""): string => isSymbol(value) || value === before ? value : "";
+/** What links to members need to know. For many at once, call `ahead` with their ids first. */
+export const looks = perRow((list, ids) => new Map(db.all(`SELECT u.id, g.color, u.is_bot FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id IN ${list}`, ...ids).map((u) => [u.id as number, u])));
 /** A group can give its members' names a colour. */
-export const userLink = (id: number, name: string) => { const u = db.get("SELECT g.color, u.is_bot FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", id); return html`<a class="user${u?.color ? ` gc-${u.color}` : ""}" href="${url("member", id, name)}">${name}</a>${u?.is_bot === 1 && html` ${botTag()}`}`; };
+export const userLink = (id: number, name: string) => { const u = looks(id); return html`<a class="user${u?.color ? ` gc-${u.color}` : ""}" href="${url("member", id, name)}">${name}</a>${u?.is_bot === 1 && html` ${botTag()}`}`; };
 /** Nobody shall take the bot for a person. */
 export const botTag = () => html`<span class="tag bot">Bot</span>`;
 
 /** The sign of a team group: its own picture, the one that was chosen, or a crown for administrators and a shield for everybody else. */
 export function groupSign(id: number): Raw {
-  const g = db.get("SELECT sign, is_admin FROM groups WHERE id = ?", id), own = asset(`group-${id}`);
+  const g = db.once(`sign:${id}`, () => db.get("SELECT sign, is_admin FROM groups WHERE id = ?", id)), own = asset(`group-${id}`);
   if (own) return html`<img class="own-sign" src="${own}" alt="">`;
   return !g || g.sign === "none" ? html`` : teamSign(Object.hasOwn(TEAM_SIGNS, g.sign) ? g.sign : g.is_admin ? "crown" : "shield");
 }

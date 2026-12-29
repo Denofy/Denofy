@@ -17,8 +17,10 @@ export class DbError extends Error {
   readonly code: string;
   /** There is already a row like this. */
   readonly unique: boolean;
+  /** It took too long, so the database stopped it. */
+  readonly late: boolean;
   readonly sql?: string;
-  constructor(e: NonNullable<Reply["error"]>) { super(e.message); this.name = "DbError"; this.code = e.code; this.unique = e.unique; this.sql = e.sql; }
+  constructor(e: NonNullable<Reply["error"]>) { super(e.message); this.name = "DbError"; this.code = e.code; this.unique = e.unique; this.late = e.late; this.sql = e.sql; }
 }
 
 if (!config.databaseUrl) throw new Error("DATABASE_URL is missing. It says where the database is, for example postgres://denofy:password@localhost/denofy, see docs/INSTALL.md.");
@@ -28,15 +30,20 @@ const signal = new Int32Array(new SharedArrayBuffer(4)), { port1, port2 } = new 
 const thread = none ? undefined : new Worker(new URL("./db-thread.ts", import.meta.url), { workerData: { url: config.databaseUrl, port: port2, signal }, transferList: [port2] });
 thread?.unref(); port1.unref();
 let calls = 0, kind: Kind | undefined = none ? "postgres" : undefined, depth = 0, closed = false;
-/** Nothing in the forum may take longer. Changes of the tables may. */
+/** Nothing in the forum may take longer, or everybody would wait. The database stops it then. Changes of the tables may. */
 let patience = 60_000;
 
-type Ask<T> = T extends { n: number } ? Omit<T, "n"> : never;
+/** What once() knows. Pages are made in one go, so nothing can change meanwhile, except by what the page writes itself. */
+const kept = new Map<string, unknown>();
+
+type Ask<T> = T extends { n: number } ? Omit<T, "n" | "limit"> : never;
 function ask(call: Ask<Call>, most = patience): Result | undefined {
   if (closed) throw new Error("The database is closed.");
   if (none) return { rows: [], changes: 0, id: 0 };
-  const n = ++calls, until = Date.now() + most;
-  port1.postMessage({ ...call, n });
+  if (call.do !== "query" || !/^\s*SELECT\b/i.test(call.sql)) kept.clear();
+  // A little later than the database, which should be the one that stops
+  const n = ++calls, until = Date.now() + most + 5000;
+  port1.postMessage({ ...call, n, limit: Number.isFinite(most) ? most : 0 });
   for (;;) {
     const seen = Atomics.load(signal, 0), got = receiveMessageOnPort(port1)?.message as Reply | undefined;
     if (got) {
@@ -61,6 +68,17 @@ export const db = {
     const names = Object.keys(row);
     return db.run(`INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")}) ON CONFLICT (${key.join(", ")}) DO UPDATE SET ${names.filter((n) => !key.includes(n)).map((n) => `${n} = excluded.${n}`).join(", ")}`, ...Object.values(row));
   },
+  /** Asks only once per page. Forgotten with the next change, and as soon as something else has its turn. */
+  once<T>(key: string, read: () => T): T {
+    if (!kept.has(key)) {
+      const found = read();
+      if (!kept.size) queueMicrotask(() => kept.clear());
+      kept.set(key, found);
+    }
+    return kept.get(key) as T;
+  },
+  /** For reading that must not take longer than this. Too late is a DbError with `late`. */
+  within<T>(ms: number, fn: () => T): T { const before = patience; patience = Math.min(before, ms); try { return fn(); } finally { patience = before; } },
   /** For work that takes its time, such as counting everything again. */
   slowly<T>(fn: () => T): T { const before = patience; patience = Infinity; try { return fn(); } finally { patience = before; } },
   /** Several statements at once, for creating tables. */
@@ -85,6 +103,27 @@ export const db = {
   get kind(): Kind { return kind!; },
   close() { if (closed) return; try { ask({ do: "close" }); } finally { closed = true; port1.close(); void thread?.terminate(); } },
 };
+
+let questions = 0;
+/**
+ * A question about one row, by its id, that can also be asked for a whole list: after `ahead(ids)`, asking for one of them costs nothing.
+ * `list` goes behind IN. It comes in few lengths, so that the database knows the statement already.
+ */
+export function perRow<T>(read: (list: string, ids: number[]) => Map<number, T>): ((id: number) => T | undefined) & { ahead(ids: Iterable<number>): void } {
+  const name = `row${++questions}:`;
+  const load = (ids: number[]) => {
+    const size = [1, 10, 50].find((n) => n >= ids.length) ?? ids.length, all = [...ids, ...Array<number>(size - ids.length).fill(ids[0])];
+    return read(`(${all.map(() => "?").join(", ")})`, all);
+  };
+  return Object.assign((id: number) => db.once(name + id, () => load([id]).get(id)), {
+    ahead(ids: Iterable<number>) {
+      const wanted = [...new Set(ids)].filter((id) => id && !kept.has(name + id));
+      if (wanted.length < 2) return;
+      const found = load(wanted);
+      for (const id of wanted) db.once(name + id, () => found.get(id));
+    },
+  });
+}
 
 function migrate() {
   try { ask({ do: "open" }); } catch (e) { throw new Error(`No connection to ${place(config.databaseUrl)}: ${(e as Error).message}`); }

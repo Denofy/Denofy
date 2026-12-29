@@ -75,7 +75,7 @@ export function kindOf(b: Buffer): string {
 }
 /** Address of an uploaded file, or "" if there is none. */
 export function asset(name: string): string {
-  const at = db.value("SELECT updated_at FROM assets WHERE name = ?", name);
+  const at = db.once("assets", () => new Map(db.all("SELECT name, updated_at FROM assets").map((a) => [a.name, a.updated_at]))).get(name);
   return at ? `/asset/${name}?v=${at}` : "";
 }
 

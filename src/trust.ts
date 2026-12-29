@@ -11,7 +11,7 @@ export const LEVELS = ["New", "Member", "Regular"];
 const NEEDED = { posts: 15, days: 14, thankers: 3 };
 
 export function trustOf(u: Row): number {
-  if (db.get("SELECT 1 FROM groups WHERE id = ? AND is_staff = 1", u.group_id)) return REGULAR;
+  if (db.once(`staff:${u.group_id}`, () => db.get("SELECT 1 FROM groups WHERE id = ? AND is_staff = 1", u.group_id))) return REGULAR;
   if (u.trust_fixed !== null && u.trust_fixed !== undefined) return u.trust_fixed;
   const age = Date.now() - u.created_at;
   if (u.post_count < 3 || age < DAY || u.held) return NEW;

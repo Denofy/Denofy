@@ -237,8 +237,7 @@ export type Agreed = (typeof AGREED)[number];
 export const agreeSince = () => { const s = settings(); return Math.max(...AGREED.map((p) => Number(s[`${p}Since`]))); };
 
 export function settings(): Settings {
-  const stored = Object.fromEntries(db.all("SELECT key, value FROM settings").map((r) => [r.key, r.value]));
-  return { ...defaults, ...stored };
+  return { ...defaults, ...db.once("settings", () => Object.fromEntries(db.all("SELECT key, value FROM settings").map((r) => [r.key, r.value]))) };
 }
 export function saveSettings(values: Partial<Settings> | Record<string, string>) {
   db.tx(() => {
