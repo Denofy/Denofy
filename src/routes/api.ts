@@ -17,7 +17,7 @@ import { settings } from "../settings.ts";
 import { lockNow } from "../topic-care.ts";
 import { Limiter, MIN } from "../util.ts";
 import { layout } from "../views/layout.ts";
-import { postOr404, topicOr404 } from "./forums.ts";
+import { postOr404, searchFor, topicOr404 } from "./forums.ts";
 import { changeFor, deleteFor, sendTo } from "./people.ts";
 
 export const API_VERSION = "1";
@@ -300,7 +300,7 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
     } });
 }
 call({ method: "GET", path: "/search", about: "Search in titles and texts", query: { q: ["string", "What to look for. Can be left out if you name an author"], forum: ["integer", "Only in this forum and those below it"], author: ["string", "Name of the member who wrote it"], label: ["integer", "Only topics with this label"], from: ["string", "First day, as 2026-12-24"], to: ["string", "Last day"], state: ["string", F.SEARCH_STATE.join(", ")], within: ["string", F.SEARCH_WITHIN.join(", ")], sort: ["string", F.SEARCH_SORT.join(", ")], ...PAGING }, gives: "total (at most 10,000, then more_than_total is true), hits, page, more",
-  fn: (c) => { const n = perPage(c), r = F.search(c.access, { q: c.q("q").slice(0, 200), forum: c.num("forum"), author: c.q("author"), label: c.num("label"), from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") }, n, (c.page - 1) * n);
+  fn: (c) => { const n = perPage(c), r = searchFor(c, { q: c.q("q").slice(0, 200), forum: c.num("forum"), author: c.q("author"), label: c.num("label"), from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") }, n);
     return { total: r.total, more_than_total: r.more, hits: r.hits.map((h) => ({ post_id: h.id, title: h.title, forum_id: h.forum_id, author: h.username, created_at: iso(h.created_at), excerpt: h.snippet.replace(/[\x01\x02]/g, ""), url: absolute(`/post/${h.id}`) })), page: c.page, more: r.total > c.page * n }; } });
 
 /* ---------- Personal ---------- */

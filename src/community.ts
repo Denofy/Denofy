@@ -9,7 +9,6 @@ import { languageOf, settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { allNodes, below, upwards } from "./forum-tree.ts";
 import { DAY, newToken } from "./util.ts";
-import { seesProfile } from "./who.ts";
 
 /** News that aren't about a post. `kind` is one of those in notices.ts. */
 export function alert(userId: number, text: () => string, link: string, kind = "group") {
@@ -126,10 +125,10 @@ export const rankFor = (list: Row[], posts: number): string => list.filter((r) =
 /* ---------- Profile fields ---------- */
 
 export const fields = () => db.all("SELECT * FROM profile_fields ORDER BY position, id");
-/** Field values this person may see. */
-export const valuesFor = (a: Access, userId: number, inPosts = false) => !seesProfile(a, db.get("SELECT id, see_profile FROM users WHERE id = ?", userId)!) ? [] : db.all(
-  `SELECT f.*, v.value FROM profile_values v JOIN profile_fields f ON f.id = v.field_id
-   WHERE v.user_id = ? AND (f.audience = 'all' OR (f.audience = 'members' AND ? = 1) OR ? = 1)${inPosts ? " AND f.in_posts = 1" : ""} ORDER BY f.position, f.id`, userId, a.user ? 1 : 0, a.team("private") || a.user?.id === userId ? 1 : 0);
+/** Field values this person may see. Only ask for members whose profile they see, see seesProfile. */
+export const valuesFor = (a: Access, userIds: number[], inPosts = false): Map<number, Row[]> => Map.groupBy(!userIds.length ? [] : db.all(
+  `SELECT f.*, v.value, v.user_id FROM profile_values v JOIN profile_fields f ON f.id = v.field_id
+   WHERE v.user_id IN ${idList(userIds)} AND (f.audience = 'all' OR (f.audience = 'members' AND ? = 1) OR ? = 1 OR v.user_id = ?)${inPosts ? " AND f.in_posts = 1" : ""} ORDER BY f.position, f.id`, a.user ? 1 : 0, a.team("private") ? 1 : 0, a.user?.id ?? 0), (v) => v.user_id as number);
 /** Checks one entered value. Returns an error message or an empty string. */
 export function checkValue(f: Row, v: string): string {
   if (!v) return "";

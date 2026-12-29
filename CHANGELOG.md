@@ -46,6 +46,10 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Keyboard:** what you reach with Tab no longer hides behind the notice about cookies
 - **Visitors** see the button for a new topic where members can write, and it leads to the login
 - **API:** locking a topic also ends a plan to lock it later, as on the page. Until now, the topic could lock itself again after it was opened
+- **Faster pages:** a topic asks the database about 60 times instead of 270, and the first page about 35 times instead of 140. That helps most when the database is on another machine
+- **Latest** is quick again for members with many unread topics
+- **Slow questions** to the database are stopped there after a minute. Until now, only the forum gave up, and everybody waited until the database was done
+- **Search:** at most 20 searches a minute for each member, and for each network of visitors. A search that takes longer than five seconds is stopped, with a hint what to do
 - **Badges** for topics started and solved are given faster in large forums with PostgreSQL
 - **Licences** of the font and the symbols now come with the installer and the Docker image
 

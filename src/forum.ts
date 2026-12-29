@@ -537,14 +537,15 @@ const ORDER: Record<string, string> = { active: "t.last_post_id DESC", new: "t.i
 export const topicOrder = (sort = "") => Object.hasOwn(ORDER, sort) ? ORDER[sort] : ORDER.active;
 /** The same without what a member has muted. */
 export const wantedTopics = (a: Access) => visibleTopics(a) + notMuted(a.user?.id ?? 0);
-export const UNREAD = "t.last_post_id > (SELECT read_all_id FROM users WHERE id = :u) AND t.last_post_id > COALESCE((SELECT last_post_id FROM topic_reads WHERE user_id = :u AND topic_id = t.id), 0)";
+export const UNREAD = "t.last_post_id > (SELECT read_all_id FROM users WHERE id = :u) AND NOT EXISTS (SELECT 1 FROM topic_reads r WHERE r.user_id = :u AND r.topic_id = t.id AND r.last_post_id >= t.last_post_id)";
 export const unreadWhere = (userId: number) => UNREAD.replaceAll(":u", String(Number(userId)));
 
 /** IDs of forums with unread topics. */
 export function unreadForums(a: Access): Set<number> {
   if (!a.user) return new Set();
-  const one = `SELECT 1 FROM topics t INDEXED BY topics_unread WHERE t.forum_id = ? AND ${wantedTopics(a)} AND ${unreadWhere(a.user.id)} LIMIT 1`;
-  return new Set(a.forums().filter((id) => db.get(one, id)));
+  const forums = a.forums(), where = `${wantedTopics(a)} AND ${unreadWhere(a.user.id)}`;
+  // Each forum stops at its first one, which its index finds at once
+  return new Set(!forums.length ? [] : db.all(forums.map((id) => `(SELECT t.forum_id FROM topics t INDEXED BY topics_unread WHERE t.forum_id = ${Number(id)} AND ${where} LIMIT 1)`).join(" UNION ALL ")).map((t) => t.forum_id as number));
 }
 
 /** What a search looks for. Everything is optional, but without words or an author it finds nothing. */

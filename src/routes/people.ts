@@ -9,7 +9,7 @@ import { type Access, type Team, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned, nameKey } from "../auth.ts";
 import { Limiter, DAY, HOUR, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, botTag, editor, field, hue, icon, layout, mark, pager, problem, select, tally, userLink, when, teamTag } from "../views/layout.ts";
+import { avatar, botTag, editor, field, hue, icon, layout, mark, looks, pager, problem, select, tally, userLink, when, teamTag } from "../views/layout.ts";
 import { inbox, isShow, latest } from "../views/inbox.ts";
 import * as Bot from "../bot.ts";
 import { settings } from "../settings.ts";
@@ -67,6 +67,7 @@ get("/members", (c) => {
   const team = !start ? [] : db.all(`SELECT u.id, u.username, u.avatar_at, u.group_id, g.name group_name ${FROM} AND ${free} AND ${STAFF} ORDER BY g.is_admin DESC, g.is_staff DESC, u.username_key LIMIT ${STRIP}`);
   const fresh = !start ? [] : db.all(`SELECT u.id, u.username, u.avatar_at, u.created_at ${FROM} AND ${free} AND u.held = 0 AND NOT ${STAFF} AND u.created_at > ? ORDER BY u.id DESC LIMIT ${STRIP}`, now - 30 * DAY);
 
+  looks.ahead([...list, ...team, ...fresh].map((u) => u.id));
   const card = (u: Row) => {
     const title = u.title || C.rankFor(ranks, u.post_count), level = levels.get(u.id);
     return html`<li><span class="face">${avatar(u as any, "l")}${!!u.online && html`<span class="here" title="Online now"><span class="sr">Online now</span></span>`}</span>
@@ -95,7 +96,7 @@ get("/member/:id", (c) => {
   const blocked = c.user ? !!db.get("SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", c.user.id, u.id) : false;
   const history = c.access.team("warn") ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
   const reach = !!c.user && c.user.id !== u.id && (!u.is_staff || c.access.isAdmin), may = (r: Team) => reach && c.access.team(r);
-  const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = all ? C.groupsOf(u.id) : [];
+  const title = u.title || C.rankFor(C.ranks(), u.post_count), values = all ? C.valuesFor(c.access, [u.id]).get(u.id) ?? [] : [], groups = all ? C.groupsOf(u.id) : [];
   const blogs = [...c.access.nodes.values()].filter((n) => byMember(n.kind) && c.access.can("view", n.id) && db.get(`SELECT 1 FROM topics t WHERE t.forum_id = ? AND t.user_id = ? AND ${F.visibleTopics(c.access)} LIMIT 1`, n.id, u.id));
   const by = c.access.team("private") && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   const started: number = all ? db.value(`SELECT COUNT(*) FROM topics t INDEXED BY topics_own WHERE t.user_id = ? AND t.forum_id IN ${idList(c.access.forums())} AND ${F.visibleTopics(c.access)}`, u.id) : 0;

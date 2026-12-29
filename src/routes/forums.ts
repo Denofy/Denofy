@@ -4,12 +4,13 @@ import { get, post, forbidden, notFound, HttpError, lines, Redirect, type Ctx, t
 import { html, raw, type Raw } from "../html.ts";
 import { idList, MEMBER, type Mod } from "../access.ts";
 import { nobodyIn } from "../admin-rights.ts";
-import { db, type Row } from "../db.ts";
+import { db, DbError, type Row } from "../db.ts";
 import { config } from "../config.ts";
+import { guestKey } from "../guard.ts";
 import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, editor, field, goneTag, feedLink, forumSign, hang, hue, icon, labelTag, forumsAt, layout, mark, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
+import { avatar, editor, field, goneTag, feedLink, forumSign, hang, hue, icon, labelTag, forumsAt, layout, looks, mark, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as A from "../areas.ts";
 import { areaList, around, blogHead, comments, extraFields, facts, filterForm, filterOf, readExtras, readingTime, type Extras } from "./areas.ts";
@@ -394,9 +395,10 @@ function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number,
   const started = new Map(!open.length ? [] : db.all(`SELECT t.user_id, COUNT(*) n FROM topics t INDEXED BY topics_own WHERE t.user_id IN ${idList(open.map((p) => p.user_id))} AND t.forum_id IN ${idList(c.access.forums())} AND ${F.visibleTopics(c.access)} GROUP BY t.user_id`).map((r) => [r.user_id as number, r.n as number]));
   const levels = levelsOf(open.map((p) => ({ id: p.user_id, post_count: p.post_count })));
   if (levelsOn()) for (const p of posts) p.level = levels.get(p.user_id)?.level ?? null; // for extensions
-  const besides: Beside = { levels, covers: new Map(open.filter((p) => p.cover_at).map((p) => [p.user_id, p.cover_at])), replies: new Map(open.map((p) => [p.user_id, Math.max(0, p.post_count - (started.get(p.user_id) ?? 0))])), signed, ranks: C.ranks(), fields: new Map([...new Set(posts.map((p) => p.user_id))].map((id) => [id, C.valuesFor(c.access, id, true)])),
+  const besides: Beside = { levels, covers: new Map(open.filter((p) => p.cover_at).map((p) => [p.user_id, p.cover_at])), replies: new Map(open.map((p) => [p.user_id, Math.max(0, p.post_count - (started.get(p.user_id) ?? 0))])), signed, ranks: C.ranks(), fields: C.valuesFor(c.access, open.map((p) => p.user_id), true),
     voted: new Set(c.user && P.hasAnswers(c.access, t) ? db.all(`SELECT post_id FROM post_votes WHERE user_id = ? AND post_id IN ${idList(ids)}`, c.user.id).map((v) => v.post_id) : []),
     marked: new Set(c.user ? db.all("SELECT b.post_id FROM bookmarks b JOIN posts p ON p.id = b.post_id WHERE b.user_id = ? AND p.topic_id = ?", c.user.id, t.id).map((b) => b.post_id) : []) };
+  X.readAhead(ids); looks.ahead([t.user_id, ...posts.map((p) => p.user_id)]);
   const views = posts.map((p, i) => {
     const one = postView(c, p, t, number(p, i), reactions.get(p.id) ?? [], besides);
     return blocked.has(p.user_id) ? html`<details class="panel blocked"><summary>Post by ${p.username}, whom you blocked. Show it anyway</summary>${one}</details>` : one;
@@ -751,10 +753,21 @@ post("/post/:id/report", async (c) => {
 
 /* ---------- Search ---------- */
 
+export const searches = new Limiter(20, MIN);
+/** Everybody waits while the database searches, so nobody may do it all the time, and no search may take long. */
+export function searchFor(c: Ctx, f: F.Find, limit: number): ReturnType<typeof F.search> {
+  const who = c.user ? `m${c.user.id}` : guestKey(c);
+  if (who && searches.blocked(who)) throw new HttpError(429, "You're searching very fast. Wait a minute and try again.");
+  if (who) searches.hit(who);
+  try { return db.within(5000, () => F.search(c.access, f, limit, (c.page - 1) * limit)); } catch (e) {
+    if (e instanceof DbError && e.late) throw new HttpError(503, "This search takes too long. Use rarer words or fewer filters.");
+    throw e;
+  }
+}
 const finding = (c: Ctx): F.Find => ({ q: c.q("q").slice(0, 200), forum: c.num("forum"), author: c.q("author").slice(0, 60), label: c.num("label"), from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") });
 get("/search", (c) => {
   const f = finding(c), asked = !!(f.q || f.author), narrowed = [f.forum, f.author, f.label, f.from, f.to, f.state, f.within, f.sort && f.sort !== "best"].filter(Boolean).length;
-  const { total, more, hits } = F.search(c.access, f, 20, (c.page - 1) * 20);
+  const { total, more, hits } = asked ? searchFor(c, f, 20) : { total: 0, more: false, hits: [] };
   const labels = F.labels(), some = (x: number | string | undefined) => !!x;
   const nothing = f.author && !F.lookupUser(f.author.trim()) ? tr`There is no member “${f.author}”.` : some(f.label || f.from || f.to || f.state || f.within || f.forum || f.author) ? tr("Nothing found. Try fewer words or filters.") : tr`Nothing found for “${f.q}”. Try fewer or shorter words.`;
   return c.html(layout(c, { title: tr("Search"), body: html`<h1>Search</h1>
