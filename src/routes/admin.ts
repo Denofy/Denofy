@@ -71,7 +71,8 @@ const PARTS: Record<string, [string, (c: Ctx, s: Values) => Raw]> = {
       ${choice(tr("Signatures below posts"), "signatures", [["1", tr("Yes, short ones without pictures")], ["0", tr("No")]], s.signatures)}
       ${field({ label: tr("Files members can upload, besides images"), name: "fileTypes", value: s.fileTypes, hint: tr("Endings, separated by commas. Types that can contain programs, such as html or exe, are never accepted. Size limits are set per group."), attrs: 'maxlength="200"' })}
       ${choice(tr("Show title and summary of linked pages"), "linkPreviews", [["1", tr("Yes, the server fetches them once for public posts")], ["0", tr("No")]], s.linkPreviews)}
-      ${choice(tr("Descriptions of pictures, for people who can't see them"), "describePictures", [["0", tr("Voluntary")], ["1", tr("Required, except for decoration")]], s.describePictures)}`],
+      ${choice(tr("Descriptions of pictures, for people who can't see them"), "describePictures", [["0", tr("Voluntary")], ["1", tr("Required, except for decoration")]], s.describePictures)}
+      ${choice(tr("New private messages in an open conversation"), "liveMessages", [["1", tr("Appear at once")], ["0", tr("Only after loading the page again")]], s.liveMessages)}`],
   data: ["Stored data", (c, s) => html`${select(tr("Delete accounts nobody uses"), "unusedDays", [["0", tr("Never automatically")], ...[365, 730, 1095, 1825].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")} without a visit`])], s.unusedDays)}
       <p class="hint">Members get an email ${NOTICE} days before, and one visit keeps the account. If their address isn't confirmed or refuses email, it is deleted without one. Posts stay without a name. The team, banned members and accounts with API keys or feeds are left out.</p>
       ${select(tr("Delete accounts whose email address was never confirmed"), "unconfirmedDays", [["0", tr("Never automatically")], ...[7, 30, 90].map((n): [number, string] => [n, tr`After ${plural(n, "day", "days")}`])], s.unconfirmedDays)}
@@ -127,6 +128,7 @@ post("/admin", async (c) => {
     ...(f.has("indexing") ? { indexing: f.str("indexing") === "0" ? "0" : "1", blockAi: f.str("blockAi") === "0" ? "0" : "1" } : {}),
     ...(f.has("blockedAgents") ? { blockedAgents: f.text("blockedAgents").slice(0, 2000).split("\n").map((l) => l.trim()).filter((l) => l.length > 3).join("\n") } : {}),
     ...(f.has("describePictures") ? { describePictures: f.str("describePictures") === "1" ? "1" : "0" } : {}),
+    ...(f.has("liveMessages") ? { liveMessages: f.str("liveMessages") === "0" ? "0" : "1" } : {}),
     ...(f.has("editMinutes") ? { editMinutes: String(Math.min(Math.max(0, f.int("editMinutes")), 525600)), linkPreviews: f.str("linkPreviews") === "0" ? "0" : "1", fileTypes: cleanTypes(f.str("fileTypes")).join(", ") } : {}),
     ...(f.has("signatures") ? { signatures: f.str("signatures") === "0" ? "0" : "1" } : {}),
     ...(f.has("hideReports") ? { hideReports: String(Math.min(Math.max(0, f.int("hideReports")), 100)), spamDb: ["hold", "refuse"].includes(f.str("spamDb")) ? f.str("spamDb") : "0" } : {}),

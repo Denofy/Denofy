@@ -143,6 +143,8 @@ const defaults = {
   linkPreviews: "1",
   /** "1" = new pictures are only accepted with a description. For operators whom the law obliges, for example public bodies. */
   describePictures: "0",
+  /** New private messages appear in the open conversation. */
+  liveMessages: "1",
   /** Members can agree to news by email, see mailings.ts. */
   news: "0",
   /** Pictures from other sites through this server, see pictures.ts. Space for the copies in MB. */

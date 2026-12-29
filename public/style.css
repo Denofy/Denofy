@@ -933,7 +933,7 @@ main.tight .key-card .btn { display: grid; place-content: center; min-height: 50
   .working::after { animation: turn .7s linear infinite; } @keyframes turn { to { rotate: 1turn; } }
   .live:not([hidden]), [data-unsaved]:not([hidden]), .attach .fresh { animation: rise var(--normal) var(--glide); } .sure[open]::backdrop { animation: dim var(--normal) ease-out; } @keyframes dim { from { opacity: 0; } }
   /* Where a link led, and what has just arrived: a glow that goes away. The frame of the linked post stays. */
-  .post:target, main [data-posts] > .fresh { animation: glow 1.8s ease-out; } @keyframes glow { from, 35% { background-color: var(--wash); } }
+  .post:target, main [data-posts] > .fresh, .msg.fresh > .panel { animation: glow 1.8s ease-out; } @keyframes glow { from, 35% { background-color: var(--wash); } }
   .admin-body :is(.field, label):has(:target), .admin-body :is(h2, h3):target { animation: found .7s .25s var(--glide); } @keyframes found { 45% { box-shadow: 0 0 0 8px var(--wash), 0 0 0 15px var(--accent); } }
 }
 /* Less movement: arrows, switches and pictures change at once, also in themes and extensions */

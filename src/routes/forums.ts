@@ -803,5 +803,6 @@ get("/api/status", (c) => {
     const t = topicOr404(c, c.num("topic"));
     fresh = db.value("SELECT COUNT(*) FROM posts WHERE topic_id = ? AND id > ? AND deleted_at IS NULL", t.id, c.num("after"));
   }
+  else if (c.user && c.q("talk")) fresh = db.value("SELECT COUNT(*) FROM messages m JOIN conversation_members x ON x.conversation_id = m.conversation_id AND x.user_id = ? WHERE m.conversation_id = ? AND m.id >= x.since_id AND m.id > ?", c.user.id, c.num("talk"), c.num("after"));
   return c.json(c.user ? { notices: F.unreadNotices(c.access), messages: F.unreadConversations(c.user.id), fresh } : { fresh });
 });
