@@ -1,7 +1,8 @@
 /**
- * Three ways to keep programs from signing up, all off at first. A calculation the browser does by itself, without anybody else.
+ * Three ways to keep programs from signing up. A calculation the browser does by itself, without anybody else: new forums start with it.
  * Or reCAPTCHA by Google or Turnstile by Cloudflare with the operator's own keys: then the browser loads it, but only on the page for signing up.
  * The question of the settings is always the other way in, for everyone without JavaScript or who doesn't want to ask them.
+ * The calculation also works without a question. Then everybody gets in, but without it, posts wait for a moderator.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { html, type Raw } from "./html.ts";
@@ -10,10 +11,10 @@ import { settings } from "./settings.ts";
 import { MIN } from "./util.ts";
 
 export type Check = "" | "calc" | "recaptcha" | "turnstile";
-/** Without a question, everyone without JavaScript would be locked out, so nothing is checked then. */
+/** Without a question, Google and Cloudflare would lock out everyone without JavaScript, so they aren't asked then. */
 export function checkNow(): Check {
   const s = settings();
-  return !s.signupQuestion ? "" : s.signupCheck === "calc" ? "calc" : s.signupCheck === "recaptcha" && s.recaptchaKey && s.recaptchaSecret ? "recaptcha" : s.signupCheck === "turnstile" && s.turnstileKey && s.turnstileSecret ? "turnstile" : "";
+  return s.signupCheck === "calc" ? "calc" : !s.signupQuestion ? "" : s.signupCheck === "recaptcha" && s.recaptchaKey && s.recaptchaSecret ? "recaptcha" : s.signupCheck === "turnstile" && s.turnstileKey && s.turnstileSecret ? "turnstile" : "";
 }
 
 /* ---------- The calculation ---------- */
@@ -62,11 +63,11 @@ export function around(question: Raw | false): Raw | false {
   return !kind ? question : html`<div data-check="${kind}" data-task="${kind === "calc" ? `${BITS}:${task()}` : kind === "turnstile" ? settings().turnstileKey : settings().recaptchaKey}"><div data-question>${question}</div>
     ${kind === "recaptcha" && html`<noscript><p class="hint">${tr("With JavaScript, you could tick a box by Google instead.")}</p></noscript>`}${kind === "turnstile" && html`<noscript><p class="hint">${tr("With JavaScript, Cloudflare could check your browser instead.")}</p></noscript>`}</div>`;
 }
-/** Whether this sign-up may go on. `undo` is for when the account can't be made after all. */
-export async function passes(answer: string, proof: { calc: string; box: string }): Promise<{ ok: boolean; undo?: () => void }> {
-  const right = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
-  if (!settings().signupQuestion || right.includes(answer.toLowerCase())) return { ok: true };
-  const kind = checkNow();
+/** Whether this sign-up may go on. `undo` is for when the account can't be made after all. `unsure`: could be a program, so somebody should look at the posts. */
+export async function passes(answer: string, proof: { calc: string; box: string }): Promise<{ ok: boolean; undo?: () => void; unsure?: boolean }> {
+  const question = settings().signupQuestion, right = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim()), kind = checkNow();
+  if (question ? right.includes(answer.toLowerCase()) : !kind) return { ok: true };
   if (kind === "calc" && solved(proof.calc)) return { ok: true, undo: take(proof.calc) };
+  if (!question) return { ok: true, unsure: true };
   return { ok: (kind === "recaptcha" || kind === "turnstile") && await vouched(kind, proof.box) };
 }

@@ -3,9 +3,9 @@ export function start(form, box, tr) {
   const question = box.querySelector("[data-question]"), input = question.querySelector("input"), kind = box.dataset.check;
   const line = document.createElement("p"), proof = Object.assign(document.createElement("input"), { type: "hidden", name: "calc" });
   line.className = "hint"; line.setAttribute("role", "status");
-  const ask = (yes) => { question.hidden = !yes; input.required = yes; input.disabled = !yes; };
+  const ask = (yes) => { question.hidden = !yes; if (input) { input.required = yes; input.disabled = !yes; } };
   function giveUp() { ask(true); line.remove(); form.ready = undefined; }
-  function link() { const b = Object.assign(document.createElement("button"), { type: "button", className: "plain link", textContent: tr("Answer a question instead") }); b.addEventListener("click", () => { giveUp(); clearTimeout(late); worker?.terminate(); instead?.(); frame?.remove(); input.focus(); }); return b; }
+  function link() { if (!input) return ""; const b = Object.assign(document.createElement("button"), { type: "button", className: "plain link", textContent: tr("Answer a question instead") }); b.addEventListener("click", () => { giveUp(); clearTimeout(late); worker?.terminate(); instead?.(); frame?.remove(); input.focus(); }); return b; }
   let frame, worker, late, instead;
 
   if (kind === "calc") {

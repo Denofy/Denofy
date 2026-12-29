@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Browser, listen } from "./browser.ts";
+import { Browser, listen } from "../src/testing.ts";
 
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
@@ -36,9 +36,19 @@ test("The hash of the browser is the one of the server", () => {
   for (const n of [0, 1, 54, 55, 56, 63, 64, 65, 119, 120, 200]) { const t = "a".repeat(n); assert.equal(begin(t), createHash("sha256").update(t).digest().readUInt32BE(0), String(n)); }
 });
 
-test("Off at first, and never without a question", async () => {
+test("A new forum starts with the calculation, and whoever can't do it waits for a moderator", async () => {
+  assert.deepEqual([settings().signupCheck, settings().approval, settings().holdLinks], ["calc", "1", "3"]);
+  const page = (await new Browser().get("/register")).text, held = (n: string) => db.value("SELECT held FROM users WHERE username = ?", n);
+  assert.match(page, /data-check="calc"/); assert.doesNotMatch(page, /name="answer"|google/);
+  assert.equal(await signUp("Quick", { calc: solve(taskOn(page)) }), 303);
+  assert.equal(await signUp("Plain", {}), 303); assert.equal(await signUp("Wrong", { calc: `${taskOn(page)}:1` }), 303);
+  assert.deepEqual([held("Quick"), held("Plain"), held("Wrong")], [0, 1, 1]);
+});
+
+test("Google and Cloudflare never without a question", async () => {
+  assert.equal((await admin.post("/admin", { ...SET, signupCheck: "" })).status, 303);
   assert.doesNotMatch((await new Browser().get("/register")).text, /data-check|google/);
-  assert.equal((await admin.post("/admin", { ...SET, signupQuestion: "", signupAnswer: "", signupCheck: "calc" })).status, 422);
+  assert.equal((await admin.post("/admin", { ...SET, signupQuestion: "", signupAnswer: "", signupCheck: "turnstile", turnstileKey: "k", turnstileSecret: "s" })).status, 422);
   assert.equal((await admin.post("/admin", { ...SET, signupCheck: "recaptcha", recaptchaKey: "k" })).status, 422);
   assert.equal(settings().signupCheck, "");
 });
@@ -101,6 +111,9 @@ test("The page gives the calculation its task, and asks the question if no answe
     const form = {} as any; start(form, { dataset: { check: "calc", task: "18:abc" }, querySelector: () => question, append() {} }, (x: string) => x);
     assert.deepEqual(sent, ["18:abc"]); assert.equal(question.hidden, true); assert.equal(input.disabled, true);
     made[0].onmessage!({ data: "abc:1" }); await form.ready; assert.equal(question.hidden, true);
+    // Without a question there is nothing to come back to
+    const none = el({ querySelector: () => null }) as any, bare = {} as any; start(bare, { dataset: { check: "calc", task: "18:ghi" }, querySelector: () => none, append() {} }, (x: string) => x);
+    made.at(-1)!.onmessage!({ data: "ghi:1" }); await bare.ready;
     start(form, { dataset: { check: "calc", task: "18:def" }, querySelector: () => question, append() {} }, (x: string) => x);
     const ready = form.ready; t.mock.timers.tick(20000); await ready; assert.equal(question.hidden, false); assert.equal(input.disabled, false);
   } finally { Object.assign(globalThis, old); }

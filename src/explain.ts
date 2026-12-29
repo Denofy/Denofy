@@ -68,7 +68,7 @@ export function explain(u: Row | null, forumId: number, right: AnyRight): Answer
   }
   if (yes && right === "view" && a.nodes.get(forumId)?.private_topics) say(undefined, a.ownOnly(forumId) ? u ? html`Topics are private here: they see only their own.` : html`Topics are private here: visitors see none.` : html`Topics are private here. They see all, because they moderate this forum.`);
   if (u && yes && (right === "topic" || right === "reply")) {
-    if (needsApproval(a, forumId, "")) say(undefined, u.held ? html`Posts wait for a moderator, because the address was found in a spam database at sign-up.` : html`Posts wait for a moderator: the first ${settings().approval} are reviewed, and this member has ${plural(u.post_count, "post", "posts")}.`);
+    if (needsApproval(a, forumId, "")) say(undefined, u.held ? html`Posts wait for a moderator, because the sign-up looked like a program or a known spammer.` : html`Posts wait for a moderator: the first ${settings().approval} are reviewed, and this member has ${plural(u.post_count, "post", "posts")}.`);
     else if (linksHeld(a, forumId, "https://example.com")) say(undefined, html`Posts with links wait for a moderator until this member has ${plural(Number(settings().holdLinks), "post", "posts")}.`);
   }
   if (u && !a.group.is_admin) say(undefined, html`Level: ${tr(LEVELS[trustOf(u)])}. It decides about wiki posts and reviews, not about this permission.`);

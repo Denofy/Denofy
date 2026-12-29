@@ -226,7 +226,7 @@ const defaults = {
   language: "en",
 };
 /** What a new forum starts with. Those from before keep what they had. */
-export const NEW_FORUM = { guide: "open", outsidePictures: "1", logDays: "730" };
+export const NEW_FORUM = { guide: "open", outsidePictures: "1", logDays: "730", approval: "1", signupCheck: "calc" };
 /** The language of a member, or of the forum if they haven't chosen one. */
 export const languageOf = (u?: Row) => u?.language || settings().language;
 export type Settings = typeof defaults;
