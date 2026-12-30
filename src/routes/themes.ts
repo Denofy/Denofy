@@ -1,5 +1,5 @@
 /** Admin, Themes: choosing, trying out, sharing. */
-import { logAction } from "../forum.ts";
+import { changeSettings, logAction } from "../forum.ts";
 import { html, raw, type Raw } from "../html.ts";
 import * as Cat from "../catalogue.ts";
 import { cataloguePart } from "./extensions.ts";
@@ -45,8 +45,8 @@ function page(c: Ctx): Raw {
 }
 get("/admin/themes", (c) => { c.needAdmin(); reloadThemes(); return c.html(page(c)); });
 post("/admin/themes", async (c) => {
-  c.needAdmin();
-  saveSettings({ themeChoice: (await c.form()).has("choice") ? "1" : "0" });
+  const me = c.needAdmin();
+  changeSettings(me.id, { themeChoice: (await c.form()).has("choice") ? "1" : "0" }, "/admin/themes");
   return c.redirect("/admin/themes", "Settings saved.");
 });
 post("/admin/themes/upload", async (c) => {

@@ -314,7 +314,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
     mayDelete(c, p, t) && (mine ? act("delete", tr("Delete"), tr("Delete this post?")) : html`<a class="act" href="/post/${p.id}/remove">Remove</a>`),
     c.access.team("warn") && !p.is_staff && !mine && html`<a class="act" href="/member/${p.user_id}/warn?post=${p.id}">Warn</a>`,
     c.access.can("stop", t.forum_id) && !p.is_staff && !mine && html`<a class="act" href="/topic/${t.id}/stops?member=${p.user_id}">Stop replies here</a>`,
-    (p.deleted_at || t.deleted_at) && c.access.can("remove", t.forum_id) && ofPost(p.id).length > 0 && act("files/delete", tr("Delete files"), tr("Delete the files in this post for good? This can't be undone.")),
+    (p.deleted_at || t.deleted_at) && c.access.can("erase", t.forum_id) && ofPost(p.id).length > 0 && act("files/delete", tr("Delete files"), tr("Delete the files in this post for good? This can't be undone.")),
     c.user && !mine && !p.deleted_at && html`<a class="act" href="/post/${p.id}/report">Report</a>`,
     !c.user && html`<a class="act" href="/report?post=${p.id}" rel="nofollow">Report</a>`,
   ].filter(Boolean);

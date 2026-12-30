@@ -4,7 +4,7 @@ import * as B from "../bot.ts";
 import { checkName } from "../auth.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db } from "../db.ts";
-import { logAction } from "../forum.ts";
+import { changeSettings, logAction } from "../forum.ts";
 import { tr } from "../i18n.ts";
 import { readImage } from "../images.ts";
 import { saveSettings, settings } from "../settings.ts";
@@ -51,10 +51,11 @@ post("/admin/bot", async (c) => {
   db.tx(() => {
     B.setAccount(v.name);
     const { name: _, ...rest } = v;
-    saveSettings({ ...rest, ...fresh("botWelcome"), ...fresh("botReminder"), ...fresh("botUnanswered") });
+    saveSettings({ ...fresh("botWelcome"), ...fresh("botReminder"), ...fresh("botUnanswered") });
+    changeSettings(me.id, rest, "/admin/bot", "Bot changed");
     // Levels reached while nobody looked are not news
     if (v.botLevel === "1" && v.bot === "1" && !(s.botLevel === "1" && s.bot === "1")) db.run("UPDATE bot_members SET level = NULL");
-    logAction(me.id, "Bot changed", v.name, "/admin/bot");
+    if (v.name !== old?.username) logAction(me.id, "Bot changed", old ? `${old.username} → ${v.name}` : v.name, "/admin/bot");
   });
   return c.redirect("/admin/bot", "Saved.");
 });

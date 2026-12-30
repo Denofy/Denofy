@@ -129,6 +129,13 @@ test("The log can be searched, within what one may see", async () => {
   db.run("INSERT INTO member_rights (user_id, node_id, name, value) VALUES (?, ?, 'view', -1)", uid("Mod"), closed); db.run("INSERT INTO member_rights (user_id, node_id, name, value) VALUES (?, ?, 'view', -1)", uid("Helper"), closed);
   const mod = await page(b.Mod, "?show=log&q=findable"); assert.match(mod, /Findable topic/); assert.match(mod, /Findable member/); assert.doesNotMatch(mod, /Findable secret|Report closed/);
   const helper = await page(b.Helper, "?show=log&q=findable"); assert.match(helper, /Findable topic/); assert.doesNotMatch(helper, /Findable secret|Findable member/);
+  // What the administration does stays there
+  const office = ["Password link created", "Email address changed", "Mail server changed", "Webhook saved", "Settings changed", "Group changed: Moderators", "Template for warnings saved", "Badge saved"], work = ["Member banned: 1 day", "Warning: Advertising", "Warning withdrawn", "Report of illegal content: kept", "Name changed", "Note for the team saved"];
+  for (const x of [...office, ...work]) F.logAction(uid("Boss"), x, `Sorted ${x}`);
+  const sorted = await page(b.Mod, "?show=log&q=sorted"), all = (await admin.get("/admin/log?q=sorted")).text;
+  for (const x of office) { assert.ok(!sorted.includes(`Sorted ${x}`), x); assert.ok(all.includes(`Sorted ${x}`), x); }
+  for (const x of work) assert.ok(sorted.includes(`Sorted ${x}`), x);
+  db.run("INSERT INTO member_rights (user_id, node_id, name, value) VALUES (?, NULL, 'notes', -1)", uid("Mod")); assert.doesNotMatch(await page(b.Mod, "?show=log&q=sorted"), /Sorted Note/); db.run("DELETE FROM member_rights WHERE user_id = ? AND name = 'notes'", uid("Mod"));
   assert.match((await admin.get("/admin/log?q=findable")).text, /Findable secret/); assert.match(await page(b.Mod, "?show=log&q=100%25"), /No entries/);
   for (let i = 0; i < 51; i++) F.logAction(uid("Boss"), "Topic locked", `Many ${i}.`, "", open);
   assert.doesNotMatch(await page(b.Mod, "?show=log&q=many"), /Many 0\./); assert.match(await page(b.Mod, "?show=log&q=many&page=2"), /Many 0\./);

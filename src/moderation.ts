@@ -2,6 +2,7 @@
 import { inLanguage, tr } from "./i18n.ts";
 import { Access, idList } from "./access.ts";
 import { waitingCount } from "./cases.ts";
+import { alert } from "./community.ts";
 import { isBanned } from "./auth.ts";
 import { db, type Row } from "./db.ts";
 import { eraseConversation, hide, logAction, setPostDeleted, setTopicDeleted } from "./forum.ts";
@@ -50,9 +51,12 @@ const profile = (u: Row) => url("member", u.id, u.username);
 
 /* ---------- Bans and warnings ---------- */
 
+const withdraw = (id: number) => db.run("UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?", Date.now(), id);
+/** Takes the place of an earlier ban. Whoever calls this makes sure that a shorter one is meant. */
 export function ban(u: Row, byId: number, days: number, reason: string, parentId: number | null = null) {
   db.tx(() => {
-    const now = Date.now(), endsAt = days ? now + days * DAY : null;
+    const now = Date.now(), endsAt = days ? now + days * DAY : null, old = db.get("SELECT * FROM users WHERE id = ?", u.id)!;
+    if (old.ban_id && isBanned(old)) withdraw(old.ban_id);
     const id = decide({ userId: u.id, byId, kind: "ban", reason, endsAt, parentId });
     db.run("UPDATE users SET banned_at = ?, banned_until = ?, ban_reason = ?, ban_id = ? WHERE id = ?", now, endsAt, reason, id, u.id);
     db.run("DELETE FROM sessions WHERE user_id = ?", u.id);
@@ -63,7 +67,7 @@ export function ban(u: Row, byId: number, days: number, reason: string, parentId
 export function unban(u: Row, byId: number) {
   db.tx(() => {
     db.run("UPDATE users SET banned_at = NULL, banned_until = NULL, ban_reason = '', ban_id = NULL WHERE id = ?", u.id);
-    if (u.ban_id) db.run("UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?", Date.now(), u.ban_id);
+    if (u.ban_id) withdraw(u.ban_id);
     logAction(byId, "Ban lifted", u.username, profile(u));
     emit("user.unbanned", { userId: u.id, byId });
   });
@@ -88,6 +92,23 @@ export function warn(u: Row, byId: number, type: Row, reason: string, postId: nu
     if (isBanned(now) && (now.banned_until ?? Infinity) >= until) return false; // the existing ban is longer
     ban(u, byId, rule.days, tr`Reached ${plural(total, "warning point", "warning points")}. This ban follows automatically from the forum's rules.`, id);
     return true;
+  });
+}
+
+/** Lifts the ban that followed from this warning. */
+function liftBanOf(d: Row, byId: number) {
+  const u = db.get("SELECT * FROM users WHERE id = ?", d.user_id)!;
+  if (u.ban_id && db.get("SELECT 1 FROM decisions WHERE id = ? AND parent_id = ?", u.ban_id, d.id)) unban(u, byId);
+}
+/** The team takes a warning back by itself. If the member has objected, that is the answer. */
+export function withdrawWarning(d: Row, byId: number) {
+  const u = db.get("SELECT * FROM users WHERE id = ?", d.user_id)!, text = () => tr`Your warning (${plural(d.points, "point", "points")}) was withdrawn. It no longer counts.`;
+  if (d.objected_at && !d.answered_at) return answer(d, byId, true, inLanguage(languageOf(u), text));
+  db.tx(() => {
+    withdraw(d.id);
+    liftBanOf(d, byId);
+    logAction(byId, "Warning withdrawn", u.username, profile(u));
+    alert(u.id, text, `/decision/${d.id}`, "decision");
   });
 }
 
@@ -219,7 +240,7 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
     db.run("UPDATE decisions SET answer = ?, answered_at = ?, read_at = NULL, withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?", text, now, withdraw ? now : null, d.id);
     if (withdraw) {
       if (d.kind === "ban" && u.ban_id === d.id) unban(u, byId);
-      if (d.kind === "warning" && u.ban_id && db.get("SELECT 1 FROM decisions WHERE id = ? AND parent_id = ?", u.ban_id, d.id)) unban(u, byId);
+      if (d.kind === "warning") liftBanOf(d, byId);
       if (d.kind === "reply") db.run("DELETE FROM topic_stops WHERE decision_id = ?", d.id);
       const post = d.post_id && db.get("SELECT * FROM posts WHERE id = ?", d.post_id);
       const topic = post && db.get("SELECT * FROM topics WHERE id = ?", post.topic_id);

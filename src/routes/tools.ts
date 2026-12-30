@@ -231,12 +231,14 @@ post("/member/:id/note", async (c) => {
   const u = target(c, "notes"), text = (await c.form()).text("text").slice(0, 2000);
   if (!text) throw new HttpError(422, "Write a note first.");
   T.addNote(u.id, c.user!.id, text);
+  F.logAction(c.user!.id, "Note for the team saved", u.username, home(u));
   return c.redirect(home(u), "Note saved.");
 });
 post("/member/:id/note/:note/delete", (c) => {
   const u = target(c, "notes"), n = db.get("SELECT * FROM member_notes WHERE id = ? AND user_id = ?", Number(c.params.note) || 0, u.id);
   if (!n || (n.by_id !== c.user!.id && !c.access.isAdmin)) throw notFound();
   db.run("DELETE FROM member_notes WHERE id = ?", n.id);
+  F.logAction(c.user!.id, "Note for the team deleted", u.username, home(u));
   return c.redirect(home(u), "Note deleted.");
 });
 post("/member/:id/level", async (c) => {
@@ -300,15 +302,22 @@ const announcePage = (c: Ctx, error = "", text = "") => adminPage(c, tr("Announc
     <form method="post" action="/admin/announcements/${a.id}/delete" data-confirm="Delete this announcement?"><button class="act bad">Delete</button></form></article>`)}`);
 get("/admin/announcements", (c) => { c.needAdmin(); return c.html(announcePage(c)); });
 post("/admin/announcements", async (c) => {
-  c.needAdmin();
+  const me = c.needAdmin();
   const f = await c.form(), text = f.text("text").slice(0, 1000);
   if (!text) return c.html(announcePage(c, "Write a text first."), 422);
   const from = f.str("at") ? readTime(f) : undefined;
   if (Number.isNaN(from)) return c.html(announcePage(c, "Choose a date and a time.", text), 422);
   A.add({ text, members: f.str("members") === "1", days: Math.min(Math.max(0, f.int("days")), 365), tone: f.str("tone"), place: f.str("place"), groups: f.ints("group").filter((id) => db.get("SELECT 1 FROM groups WHERE id = ?", id)), from });
+  F.logAction(me.id, "Announcement published", text.slice(0, 100), "/admin/announcements");
   return c.redirect("/admin/announcements", "Published.");
 });
-post("/admin/announcements/:id/delete", (c) => { c.needAdmin(); db.run("DELETE FROM announcements WHERE id = ?", c.id); return c.redirect("/admin/announcements", "Deleted."); });
+post("/admin/announcements/:id/delete", (c) => {
+  const me = c.needAdmin(), a = db.get("SELECT * FROM announcements WHERE id = ?", c.id);
+  if (!a) throw notFound();
+  db.run("DELETE FROM announcements WHERE id = ?", a.id);
+  F.logAction(me.id, "Announcement deleted", a.text.slice(0, 100), "/admin/announcements");
+  return c.redirect("/admin/announcements", "Deleted.");
+});
 post("/announcement/:id/close", async (c) => {
   const back = safePath((await c.form()).str("back", 1000));
   if (!db.get("SELECT 1 FROM announcements WHERE id = ?", c.id)) return c.redirect(back);

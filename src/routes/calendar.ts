@@ -12,7 +12,7 @@ import * as F from "../forum.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import * as Rep from "../reports.ts";
 import { plain, shorten } from "../seo.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { settings } from "../settings.ts";
 import { DAY, fmt, HOUR, Limiter, url, wallDate, wallMonth, wallTime, weekday } from "../util.ts";
 import { avatar, editor, field, layout, problem, select, userLink, when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
@@ -208,9 +208,8 @@ const settingsPage = (c: Ctx, error = "") => { const s = settings(); return admi
   <button class="btn">Save</button></form><p class="hint">The team can change and delete every event. Members can report events of others.</p>`); };
 get("/admin/calendar", (c) => { c.needAdmin(); return c.html(settingsPage(c)); });
 post("/admin/calendar", async (c) => {
-  c.needAdmin();
-  const f = await c.form(), zone = f.str("timeZone", 60);
+  const me = c.needAdmin(), f = await c.form(), zone = f.str("timeZone", 60);
   if (!K.isZone(zone)) return c.html(settingsPage(c, "This time zone doesn't exist. Choose one from the list."), 422);
-  saveSettings({ calendar: ["members", "all"].includes(f.str("calendar")) ? f.str("calendar") : "0", calendarAdd: ["regular", "members"].includes(f.str("calendarAdd")) ? f.str("calendarAdd") : "staff", timeZone: zone });
+  F.changeSettings(me.id, { calendar: ["members", "all"].includes(f.str("calendar")) ? f.str("calendar") : "0", calendarAdd: ["regular", "members"].includes(f.str("calendarAdd")) ? f.str("calendarAdd") : "staff", timeZone: zone }, "/admin/calendar");
   return c.redirect("/admin/calendar", "Saved.");
 });

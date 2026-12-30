@@ -225,6 +225,26 @@ const defaults = {
   /** For guests whose browser asks for nothing we have, for feeds, and for members who haven't chosen. */
   language: "en",
 };
+/** What the forms call them, for the log. The others go by their name. */
+export const LABELS: Partial<Record<keyof typeof defaults, string>> = {
+  name: "Forum name", tagline: "Heading", bannerText: "Text below", newsForum: "Show the latest news from this forum", language: "Language", cookieNotice: "Notice about cookies",
+  registration: "Registration", minAge: "Minimum age", invites: "Who can invite others", welcomeText: "Greeting for new members", guestWriting: "Visitors can write a reply before they sign up", introForum: "Forum for introductions", confirmEmail: "Members must confirm their email address before posting",
+  nameChange: "Members can change their name themselves", nameWait: "Time between two changes of a name", nameShow: "Show an earlier name on the profile",
+  approval: "Approve new members' posts", holdLinks: "Links from new members", hideReports: "Hide a post until a moderator decides", spamDb: "Ask stopforumspam.com at sign-up", staff2fa: "Two-factor login for the team",
+  signupQuestion: "Question at sign-up", signupAnswer: "Accepted answers", signupCheck: "Check at sign-up", recaptchaKey: "reCAPTCHA: website key", recaptchaSecret: "reCAPTCHA: secret key", turnstileKey: "Turnstile: website key", turnstileSecret: "Turnstile: secret key",
+  editMinutes: "Members can change and delete their own posts", signatures: "Signatures below posts", fileTypes: "Files members can upload, besides images", linkPreviews: "Show title and summary of linked pages", describePictures: "Descriptions of pictures, for people who can't see them", liveMessages: "New private messages in an open conversation",
+  unusedDays: "Delete accounts nobody uses", unconfirmedDays: "Delete accounts whose email address was never confirmed", logDays: "Delete entries of the log", binDays: "Delete removed topics and posts for good",
+  indexing: "Search engines", blockAi: "Programs that collect text for AI training", blockedAgents: "Refuse more programs",
+  footerText: "A few words about the forum", footerLinks: "More links in the footer", socialLinks: "Your profiles elsewhere", themeChoice: "Choice for members", noticesOff: "Notifications",
+  accent: "Colours", colorBar: "Your colour for the header", colorAccent: "Your colour for links and buttons", font: "Font", fontHeads: "Font for headings", menu: "Menu", posts: "Author of a post", header: "Header", corners: "Corners", width: "Width of the pages",
+  calendar: "Who sees the calendar", calendarAdd: "Who can add events", timeZone: "Time zone", levels: "Show levels and XP", xpPost: "A post", xpTopic: "A new topic, on top of its first post", xpReaction: "A reaction from somebody else", xpSolution: "A reply that solves the topic of somebody else",
+  articleSites: "Websites that may show them", articleForum: "Forum for the topics", articleUser: "Topics are written by", outsidePictures: "Show pictures from other sites through this server", pictureCache: "Space for the copies", news: "Offer news by email", mailingRate: "Emails per hour, at most",
+  services: "Analytics and ads", gaId: "Measurement ID", matomoUrl: "Matomo: address", matomoSite: "Matomo: number of the website", plausibleUrl: "Plausible: address of the script", umamiUrl: "Umami: address of the script", umamiSite: "Umami: website ID", cloudflareToken: "Cloudflare: token",
+  adsId: "Google Ads: tag ID", adsLabel: "Google Ads: conversion label for new accounts", adsenseId: "AdSense: publisher ID", adsenseSlot: "AdSense: number of the ad unit", adsensePlace: "Place of the ad unit",
+  smtpHost: "Server name", smtpPort: "Port", smtpTls: "Encryption", smtpUser: "User name", smtpSecret: "Password", mailFrom: "Sender address",
+  mailFormat: "Kind of email", mailColors: "Colours", mailBar: "Colour of the header", mailButton: "Colour of links and buttons", mailHeader: "Header", mailLogo: "Show the logo instead of the name", mailCorners: "Corners", mailFooter: "Text at the end of every email",
+  bot: "The bot is on", botWelcome: "Send new members a private message", botTour: "Offer a short tour", botReminder: "Write to members who still haven't posted after this time", botLevel: "Congratulate members on a new trust level", botUnanswered: "Reply in topics nobody has answered after this time",
+};
 /** What a new forum starts with. Those from before keep what they had. */
 export const NEW_FORUM = { guide: "open", outsidePictures: "1", logDays: "730", approval: "1", signupCheck: "calc" };
 /** The language of a member, or of the forum if they haven't chosen one. */

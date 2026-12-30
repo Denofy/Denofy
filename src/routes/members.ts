@@ -6,12 +6,12 @@ import { checkName, isBanned } from "../auth.ts";
 import * as C from "../community.ts";
 import { mailEnabled } from "../config.ts";
 import { db, type Row } from "../db.ts";
-import { logAction } from "../forum.ts";
+import { changeSettings, logAction } from "../forum.ts";
 import { levelsOf, type Level } from "../levels.ts";
 import * as N from "../names.ts";
 import { canChoose, KINDS, offAtStart, wants, type Way } from "../notices.ts";
 import { checkReserved } from "../rules.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { settings } from "../settings.ts";
 import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { accountHead, avatar, field, layout, problem, select, userLink, when, teamTag } from "../views/layout.ts";
 import * as W from "../who.ts";
@@ -152,9 +152,8 @@ get("/admin/notices", (c) => {
       ${!mailEnabled && html`<p class="hint">No mail server is set up, so nothing is sent.</p>`}<p class="hint">The weekly letter and news by email stay off until somebody asks for them.</p><button class="btn">Save</button></form>`));
 });
 post("/admin/notices", async (c) => {
-  c.needAdmin();
-  const f = await c.form();
-  saveSettings({ noticesOff: KINDS.filter((k) => !k.team).flatMap((k) => WAYS.filter(([w]) => canChoose(k, w) && !f.has(`${w}:${k.key}`)).map(([w]) => `${w}:${k.key}`)).join(" ") });
+  const me = c.needAdmin(), f = await c.form();
+  changeSettings(me.id, { noticesOff: KINDS.filter((k) => !k.team).flatMap((k) => WAYS.filter(([w]) => canChoose(k, w) && !f.has(`${w}:${k.key}`)).map(([w]) => `${w}:${k.key}`)).join(" ") }, "/admin/notices");
   return c.redirect("/admin/notices", "Saved. This counts for everybody who signs up from now on.");
 });
 

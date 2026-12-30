@@ -3,7 +3,7 @@ import { language, tr, trPairs } from "../i18n.ts";
 import { get, notFound, post, type Ctx, type Form } from "../http.ts";
 import { html, raw, spoken } from "../html.ts";
 import { db } from "../db.ts";
-import { logAction } from "../forum.ts";
+import { changeSettings, logAction } from "../forum.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, saveAsset, styleSheet, themeCss, WIDTHS, type Look } from "../style.ts";
 import { cssProblem, hasTheme, loadsForeign, theme } from "../themes.ts";
@@ -68,8 +68,7 @@ get("/admin/style/preview.css", (c) => { c.needAdmin(); return { status: 200, he
 post("/admin/style", async (c) => {
   const me = c.needAdmin(), f: Form = await c.form(), look = lookOf((n) => f.str(n));
   if ((look.font === "own" || look.fontHeads === "own") && !asset("font")) return c.html(page(c, "Upload your font first."), 422);
-  saveSettings(look);
-  logAction(me.id, "Style changed", tr("Colours and fonts"), "/admin/style");
+  changeSettings(me.id, { ...look }, "/admin/style", "Style changed");
   return c.redirect("/admin/style", "Style saved.");
 });
 post("/admin/style/css", async (c) => {
@@ -122,19 +121,17 @@ const footerPage = (c: Ctx, error = "", v: Texts = settings()) => {
 get("/admin/home", (c) => { c.needAdmin(); return c.html(homePage(c)); });
 get("/admin/home/footer", (c) => { c.needAdmin(); return c.html(footerPage(c)); });
 post("/admin/home", async (c) => {
-  c.needAdmin();
-  const f = await c.form();
-  saveSettings({ tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0) });
+  const me = c.needAdmin(), f = await c.form();
+  changeSettings(me.id, { tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0) }, "/admin/home");
   return c.redirect("/admin/home", "Settings saved.");
 });
 post("/admin/home/footer", async (c) => {
-  c.needAdmin();
-  const f = await c.form(), text = (n: string) => f.text(n).slice(0, 2000).trim();
+  const me = c.needAdmin(), f = await c.form(), text = (n: string) => f.text(n).slice(0, 2000).trim();
   const v = { footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks") };
   const bad = (lines: string, good: (l: string) => unknown[]) => lines.split("\n").find((l) => l.trim() && !good(l).length);
   const wrong = bad(v.footerLinks, ownLinks) ?? bad(v.socialLinks, socialLinks);
   if (wrong) return c.html(footerPage(c, tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.`, v), 422);
-  saveSettings(v);
+  changeSettings(me.id, v, "/admin/home/footer");
   return c.redirect("/admin/home/footer", "Settings saved.");
 });
 

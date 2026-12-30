@@ -36,8 +36,10 @@ export function reasonOf(f: Form): { type?: Row; reason: string } {
 
 /** Actions are stored in English, some with a detail after a colon. */
 export const logged = (action: string) => { const i = action.indexOf(": "); return i < 0 ? tr(action) : `${tr(action.slice(0, i))}: ${tr(action.slice(i + 2))}`; };
+/** How actions begin that have no forum, but are the work of moderators. Everything else without one is the administration's. */
+const ON_MEMBERS = ["Member banned", "Ban lifted", "Warning", "Objection accepted", "Objection rejected", "Report about a message closed", "Report about an event closed", "Report of illegal content", "Contact message answered", "Signature removed", "Name changed", "Badge given", "Badge taken away", "Event changed", "Event cancelled", "Event takes place after all", "Event deleted"], ON_NOTES = ["Note for the team saved", "Note for the team deleted", "Level changed"];
 /** What of the log belongs to the work of this member. */
-export const ownLog = (a: Access, ids: string) => `(l.forum_id IN ${ids}${a.team("warn") || a.team("ban") ? " OR l.forum_id IS NULL" : ""})`;
+export const ownLog = (a: Access, ids: string) => { const kinds = a.team("warn") || a.team("ban") ? [...ON_MEMBERS, ...(a.team("notes") ? ON_NOTES : [])] : []; return `(l.forum_id IN ${ids}${kinds.length ? ` OR (l.forum_id IS NULL AND (${kinds.map((k) => `l.action LIKE '${k}%'`).join(" OR ")}))` : ""})`; };
 /** The log with its search. `scope` is SQL, `fields` keeps the page in the address. */
 export function logView(c: Ctx, scope: string, fields: Raw | "" = ""): Raw {
   const q = c.q("q").slice(0, 60), like = `%${q.replace(/[\\%_]/g, "\\$&")}%`, from = `mod_log l JOIN users u ON u.id = l.user_id WHERE ${scope} AND (u.username LIKE ?1 ESCAPE '\\' OR l.action LIKE ?1 ESCAPE '\\' OR l.target LIKE ?1 ESCAPE '\\')`;

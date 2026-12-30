@@ -7,7 +7,7 @@ import { db, type Row } from "../db.ts";
 import * as F from "../forum.ts";
 import * as L from "../mailings.ts";
 import { byMailToken } from "../mails.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { settings } from "../settings.ts";
 import { fmt, HOUR, Limiter, plural, shortDate } from "../util.ts";
 import { editor, field, layout, problem, userLink, when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
@@ -35,8 +35,7 @@ get("/admin/mailings", (c) => {
 });
 post("/admin/mailings/settings", async (c) => {
   const u = c.needAdmin(), f = await c.form();
-  saveSettings({ news: f.has("news") ? "1" : "0", mailingRate: String(Math.min(Math.max(1, f.int("rate")), 20_000)) });
-  F.logAction(u.id, "Settings changed", tr("Messages to members"), "/admin/mailings");
+  F.changeSettings(u.id, { news: f.has("news") ? "1" : "0", mailingRate: String(Math.min(Math.max(1, f.int("rate")), 20_000)) }, "/admin/mailings");
   return c.redirect("/admin/mailings", "Settings saved.");
 });
 

@@ -17,7 +17,7 @@ import { checkText } from "./rules.ts";
 import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { place, pushed, wants } from "./notices.ts";
 import * as S from "./search.ts";
-import { agreeSince, settings } from "./settings.ts";
+import { agreeSince, LABELS, saveSettings, settings } from "./settings.ts";
 import { forgetXp } from "./levels.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { plural } from "./util.ts";
@@ -528,6 +528,16 @@ export function markRead(userId: number, topicId: number, postId: number) {
 }
 export function logAction(userId: number, action: string, target: string, link = "", forumId: number | null = null) {
   db.run("INSERT INTO mod_log (user_id, forum_id, action, target, link, created_at) VALUES (?, ?, ?, ?, ?, ?)", userId, forumId, action, target, link, Date.now());
+}
+/** Some providers take a key as the name of the user, and the answer keeps programs out. */
+const SECRET = /key$|secret|token|^smtpUser$|^signupAnswer$/i;
+/** Saves what somebody changed in the administration. The log gets the old and the new value, or only the name of what is secret or long. */
+export function changeSettings(byId: number, values: Record<string, string>, link: string, action = "Settings changed") {
+  const old = settings() as Record<string, string>, long = (v = "") => v.length > 100 || v.includes("\n");
+  db.tx(() => {
+    saveSettings(values);
+    for (const [k, v] of Object.entries(values)) if (v !== (old[k] ?? "")) logAction(byId, action, tr(LABELS[k as keyof typeof LABELS] ?? k) + (SECRET.test(k) || long(old[k]) || long(v) ? "" : `: ${old[k] || "–"} → ${v || "–"}`), link);
+  });
 }
 
 /* ---------- Reading ---------- */

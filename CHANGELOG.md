@@ -13,6 +13,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - Run `denofy rebuild posts` and `denofy rebuild search` once. Only then do posts that are already there get the repaired links and spoilers
 - If a legal page contains uploaded pictures, save it once more, so that they appear
 - If you take in feeds whose entries have no number of their own, an entry can become a topic a second time, when its title now reads differently
+- Deleting the files of a removed post for good now needs the right “Delete for good what is in the bin”, as in the bin itself. Give it to moderators who should keep doing that
 - Existing names stay as they are. `denofy members:alike` lists those that look alike or mix alphabets. Administrators can change them under **Admin → Members**
 
 **New**
@@ -48,6 +49,11 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Sent once:** a button or key pressed twice no longer makes two topics or replies
 - **Wide tables** on phones can be moved sideways instead of breaking every word
 - **Extensions that are off** can be cleared away under **Admin → Extensions**: their tables, settings, and what members have chosen. The export of personal data says which extensions couldn't be asked because they are off
+- **The log** says who changed which setting, with the old and the new value. Passwords, keys and long texts are only named. Labels, warning templates, badges, announcements and more leave an entry, too. Moderators only see what is part of their work
+- **Warnings** given by mistake can be withdrawn: their points no longer count, a ban that followed ends, and the member is told
+- **Bans:** if somebody is banned already, one that ends earlier has to be confirmed
+- **Nobody locks out people by accident:** “Refuse more programs” no longer accepts a word that fits your own browser. Login, a new password, contact and reports stay open in any case, also during maintenance
+- **Settings that are refused** no longer lose what you typed, and a forum whose topics were all merged into others can be deleted
 - **Addresses with odd numbers** no longer lead to an error page
 - **Keyboard:** what you reach with Tab no longer hides behind the notice about cookies
 - **Visitors** see the button for a new topic where members can write, and it leads to the login

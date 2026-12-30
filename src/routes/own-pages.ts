@@ -126,7 +126,7 @@ async function savePage(c: Ctx, old?: Row) {
   const error = O.pageProblem(p) || p.blocks.map((b) => F.checkPictures(b.text, old && texts(O.blocksOf(old)))).find(Boolean) || (wrong ? tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.` : lost ? "The button needs a complete address, or one of this forum such as /register." : "");
   if (error) return c.html(pageForm(c, p, error), 422);
   const id = O.save(p, me.id), was = Number(settings().frontPage) === id;
-  if (f.has("first") !== was) saveSettings({ frontPage: f.has("first") ? String(id) : "0" });
+  if (f.has("first") !== was) { saveSettings({ frontPage: f.has("first") ? String(id) : "0" }); F.logAction(me.id, was ? "First page is the forums again" : "First page chosen", p.title, `/admin/pages/own/${id}`); }
   F.logAction(me.id, old ? "Page changed" : "Page created", p.title, `/admin/pages/own/${id}`);
   return c.redirect(`/admin/pages/own/${id}`, p.live ? "Page saved and published." : "Page saved. It isn't published yet.");
 }
