@@ -161,6 +161,11 @@ test("Files are deleted by their owner, for good by moderators, and when unused"
   assert.equal((await ben.post(`/post/${p}/files/delete`)).status, 404);
   assert.equal((await admin.post(`/post/${p}/files/delete`)).status, 409, "not while the post is there");
   db.run("UPDATE posts SET deleted_at = 1 WHERE id = ?", p);
+  // Removing posts isn't enough, as in the bin
+  const was = db.value("SELECT group_id FROM users WHERE username = 'Ben'"); db.run("UPDATE users SET group_id = 3 WHERE username = 'Ben'");
+  db.put("permissions", ["node_id", "group_id"], { node_id: open, group_id: 3, view: 1, topic: 1, reply: 1, moderate: 1 }); assert.ok(new (await import("../src/access.ts")).Access(db.get("SELECT * FROM users WHERE username = 'Ben'")!).can("remove", open));
+  assert.equal((await ben.post(`/post/${p}/files/delete`)).status, 404); assert.ok(files.byKey(link(kept).slice(6, 28)));
+  db.run("UPDATE users SET group_id = ? WHERE username = 'Ben'", was);
   assert.equal((await admin.post(`/post/${p}/files/delete`)).status, 303);
   assert.equal(existsSync(join(dir, link(kept).slice(6, 8).toLowerCase(), link(kept).slice(6))), false);
 });
