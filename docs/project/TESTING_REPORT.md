@@ -16,12 +16,12 @@ State of 30 December 2026, after the changes in [PROGRESS.md](PROGRESS.md).
 - **Members:** 47 pages in three widths, sign-up to deletion of the account, drafts, private messages, calendar, gallery, downloads
 - **Administration:** 571 links as five kinds of people, more than 800 addresses with odd values, limited administrators
 - **Speed:** one million posts, up to 200 readers at once, parallel replies, lost and silent connections, backup during use and on a full disk
-- **Imports:** eight kinds of software with made-up content, 500,000 posts on PostgreSQL and MySQL
+- **Imports:** eight kinds of software with made-up content, 500,000 posts on PostgreSQL and MySQL 8.4. The tests for imports and updates also on MySQL 8.4, those for imports on Node 26, both before step 18 of the database
 - **In the browser, after the changes:** the bin of one member with “Choose all”, the filters of the log on desktop and phone, the notice when two people edit, the question before a shorter ban, tables on phones, sending twice
 
 ## Not tested
 
-- **The changes on MySQL, MariaDB, Deno, Docker, Node 24 and 26, and Linux.** GitHub tests them as soon as the branch is pushed
+- **All changes together on MySQL, MariaDB, Deno, Docker, Node 24 and 26, and Linux.** GitHub tests them as soon as the branch is pushed
 - Speed on MySQL and MariaDB, on a small server, and with a slow disk
 - In the browser: clearing away an extension, withdrawing a warning. The automated tests cover them
 - Real phones, other browsers, screen readers, web push, installing on a public server

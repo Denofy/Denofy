@@ -13,6 +13,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - Run `denofy rebuild posts` and `denofy rebuild search` once. Only then do posts that are already there get the repaired links and spoilers
 - If a legal page contains uploaded pictures, save it once more, so that they appear
 - If you take in feeds whose entries have no number of their own, an entry can become a topic a second time, when its title now reads differently
+- If an import was ever stopped by force, look in the system's folder for temporary files for `denofy-import-…` and delete it. It holds the old database with addresses and passwords
 - Deleting the files of a removed post for good now needs the right “Delete for good what is in the bin”, as in the bin itself. Give it to moderators who should keep doing that
 - Existing names stay as they are. `denofy members:alike` lists those that look alike or mix alphabets. Administrators can change them under **Admin → Members**
 
