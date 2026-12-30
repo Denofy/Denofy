@@ -83,6 +83,9 @@ export function store(a: Access, rawName: string, data: Buffer, unlimited = fals
   } catch (e) { rmSync(path(f), { force: true }); throw e; }
 }
 
+/** For files whose row was taken back together with the rest of a change. */
+export const discard = (f: Row) => rmSync(path(f), { force: true });
+
 /** After a backup was restored, files deleted since then are still in the trash. */
 export async function read(f: Row): Promise<Buffer | null> {
   for (const p of [path(f), trash(f)]) try { return await readFile(p); } catch { /* try the next place */ }

@@ -44,13 +44,14 @@ function attribute(attrs: string, name: string): string {
 
 const TAGS: Record<string, string> = { b: "b", strong: "b", i: "i", em: "i", cite: "i", s: "s", strike: "s", del: "s", pre: "code", code: "icode", kbd: "icode", tt: "icode", blockquote: "quote", a: "url", ul: "ulist", ol: "olist", li: "li",
   table: "table", tr: "tr", td: "td", th: "th", h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading" };
-const BLOCKS = new Set("p div section article header footer main aside figure figcaption address dl dt dd".split(" ")), SKIP = new Set("script style noscript svg math form button select textarea template head title object nav".split(" ")), EMPTY = new Set("br hr img source input meta link wbr embed track col area base".split(" "));
+const BLOCKS = new Set("p div section article header footer main aside figure figcaption address dl dt dd".split(" ")), SKIP = new Set("script style noscript svg math form button select textarea template head title object nav".split(" ")), EMPTY = new Set("br hr img source input meta link wbr embed track col area base thead tbody tfoot".split(" ")); // rows belong to the table itself
 const absolute = (to: string, base: string) => { try { const u = new URL(to, base || undefined); return /^https?:$/.test(u.protocol) && !u.username ? u.href : ""; } catch { return ""; } };
-export function toMarkdown(html: string, base = ""): string {
+/** `most` characters are read. Feeds come from strangers, so they have a limit. */
+export function toMarkdown(html: string, base = "", most = 100_000): string {
   const root: Bit = { tag: "", value: "", attrs: "", raw: "", children: [] }, stack: { name: string; bit: Bit }[] = [{ name: "", bit: root }];
   const add = (x: Bit | string) => { stack[stack.length - 1].bit.children.push(x); };
   let skip = "", pre = 0, breaks = 0;
-  for (const t of scan(html.slice(0, 100_000).replace(/\r\n?/g, "\n").replace(/[ \t\u00a0]{100,}/g, " ").replace(/\n{10,}/g, "\n\n"))) {
+  for (const t of scan(html.slice(0, most).replace(/\r\n?/g, "\n").replace(/[ \t\u00a0]{100,}/g, " ").replace(/\n{10,}/g, "\n\n"))) {
     if (skip) { if (t.kind === "close" && t.name === skip) skip = ""; continue; }
     if (t.kind === "text") {
       // “@name” must not call members of this forum, and ::: must not hide what follows

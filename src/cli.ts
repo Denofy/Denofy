@@ -231,24 +231,32 @@ const commands: Record<string, Command> = {
   keys: { usage: "keys", text: "List all API keys", run() {
     table(["Id", "Member", "Name", "Rights", "Last used"], db.all("SELECT k.*, u.username FROM api_keys k JOIN users u ON u.id = k.user_id ORDER BY k.id").map((k) => [k.id, k.username, k.name, k.scopes, k.used_at ? fullDate(k.used_at) : "never"]));
   } },
-  import: { usage: "import <phpbb|mybb|flarum|discourse|xenforo|woltlab|smf|vbulletin> <dump.sql[.gz]> [--files folder] [--pictures folder] [--url old address] [--open]", text: "Bring another forum here, see https://docs.denofy.com/reference/import", options: { files: { type: "string" }, pictures: { type: "string" }, url: { type: "string" }, open: { type: "boolean" }, ...YES }, async run([kind, file], o) {
+  import: { usage: "import <phpbb|mybb|flarum|discourse|xenforo|woltlab|smf|vbulletin> <dump.sql[.gz]> [--files folder] [--pictures folder] [--url old address] [--prefix prefix] [--open] [--dry-run]", text: "Bring another forum here, see https://docs.denofy.com/reference/import. --dry-run only tries it, and changes nothing", options: { files: { type: "string" }, pictures: { type: "string" }, url: { type: "string" }, prefix: { type: "string" }, open: { type: "boolean" }, "dry-run": { type: "boolean" }, ...YES }, async run([kind, file], o) {
     const { importForum } = await import("./import/run.ts"), { sources } = await import("./import/sources.ts");
     if (!kind || !Object.hasOwn(sources, kind)) throw new Wrong(`Say which software the forum comes from: ${Object.keys(sources).join(", ")}.`);
     if (!file || !existsSync(file)) throw new Wrong(file ? `The file ${file} doesn't exist.` : "Say which file contains the database.");
     for (const f of [o.files, o.pictures]) if (f && !existsSync(String(f))) throw new Wrong(`The folder ${f} doesn't exist.`);
-    await sure(`Import ${sources[kind].title} from ${file}? Stop the forum before, or members can't write in the meantime.`, o);
-    try { out(`Backup: ${await backup("before-import")}`); } catch (e) { await sure(`There is no backup: ${(e as Error).message} Go on without one?`, o); }
-    const r = await importForum({ kind, file, folder: o.files ? String(o.files) : undefined, pictures: o.pictures ? String(o.pictures) : undefined, url: o.url ? String(o.url) : undefined, open: !!o.open, log: out });
+    const trial = !!o["dry-run"];
+    if (o.open) out(["discourse", "flarum", "smf"].includes(kind) ? "With --open everybody can see the forums, except those that weren't open to all members before." : "With --open everybody can see all forums, also those that only the team could see before. To look at them first, leave it out.");
+    await sure(`${trial ? "Try to import" : "Import"} ${sources[kind].title} from ${file}? Stop the forum before, or members can't write in the meantime.`, o);
+    if (!trial) try { out(`Backup: ${await backup("before-import")}`); } catch (e) { await sure(`There is no backup: ${(e as Error).message} Go on without one?`, o); }
+    const r = await importForum({ kind, file, folder: o.files ? String(o.files) : undefined, pictures: o.pictures ? String(o.pictures) : undefined, url: o.url ? String(o.url) : undefined, open: !!o.open, prefix: o.prefix === undefined ? undefined : String(o.prefix), dryRun: trial, log: out })
+      // What it says itself is meant for people. Anything else is a mistake in the program, or comes from the database
+      .catch((e) => { throw e?.constructor === Error && !("code" in e) ? new Wrong(e.message) : e; });
     out(); table(["Imported", ""], [["Members", fmt(r.members)], ["Matched with accounts here by email", fmt(r.matched)], ["Forums", fmt(r.forums)], ["Topics", fmt(r.topics)], ["Posts", fmt(r.posts)], ["Likes", fmt(r.likes)], ["Files", fmt(r.files)], ["Polls", fmt(r.polls)], ["Private messages", fmt(r.messages)], ["Profile pictures", fmt(r.pictures)]]);
     if (r.renamed.length) { out(`\n${fmt(r.renamed.length)} names had to change. These members can log in with their email address:`); for (const [a, b] of r.renamed.slice(0, 50)) out(`  ${a.replace(/\p{Cc}/gu, " ")} → ${b}`); if (r.renamed.length > 50) out("  …"); }
     if (r.noPassword) out(`\n${fmt(r.noPassword)} members need a new password, because the old one can't be read. “Forgotten password” helps them.`);
     if (r.noEmail) out(`${fmt(r.noEmail)} members have no valid email address. Set a password for them if they ask: npm run denofy -- member:password <name>`);
+    if (r.sameEmail.length) { out(`\n${fmt(r.sameEmail.length)} members had the same email address as another one, who keeps it. They have an account of their own without an address, and log in with these names and their old password:`); for (const x of r.sameEmail) out(`  ${x}`); }
+    if (r.cut) out(`${fmt(r.cut)} titles, descriptions, signatures or the like were too long and are shorter now. Posts are complete.`);
     if (r.filesMissing) out(`${fmt(r.filesMissing)} files weren't in the folder.`);
     if (r.filesRefused) out(`${fmt(r.filesRefused)} files weren't taken, because their type isn't allowed under Admin, Settings.`);
     if (r.picturesMissing) out(`${fmt(r.picturesMissing)} profile pictures stay behind: they weren't in the folder, or are too large.${sources[kind].pictures && !o.pictures ? ` Name the folder ${sources[kind].pictures} with --pictures.` : ""}`);
     if (r.failed) out(`${fmt(r.failed)} posts or messages couldn't be converted and are empty.`);
+    if (r.closed.length) out(`\n${fmt(r.closed.length)} forums weren't open to all members, so only the team can see them: ${r.closed.map((x) => x.replace(/\p{Cc}/gu, " ")).join(", ")}. Give others access under Admin, Forums.`);
     if (!o.open) out("\nOnly the team can see the new forums. Look at them, then give the other groups access under Admin, Forums.");
     if (!o.files && sources[kind].folder) out(`Without --files, attachments stay behind. They are in the folder ${sources[kind].folder}.`);
+    if (trial) out("\nThis was only a trial, and nothing was changed. To import the forum, leave out --dry-run.");
   } },
 };
 function group(name = ""): Row {
