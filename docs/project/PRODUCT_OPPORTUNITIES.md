@@ -8,7 +8,7 @@ Value and effort are estimates. S: small and contained. M: several parts of the 
 
 | # | Opportunity | Value | Effort |
 |---|---|---|---|
-| 1 | Trial run of the import, with a report | high | S to M |
+| 1 | Trial run of the import, with a report (built) | high | S to M |
 | 2 | Written support policy and security times | high | S |
 | 3 | Importer for Invision Community 4 | high | M |
 | 4 | API for administration, more webhook events | high | M |
@@ -20,6 +20,8 @@ Value and effort are estimates. S: small and contained. M: several parts of the 
 | 10 | Polls in any post, several per topic | medium | M |
 
 ## 1. Trial run of the import
+
+**Built** on the same day: `--dry-run`. What follows is the reasoning from before.
 
 **Today:** the import runs in one transaction, all or nothing, and each program only once (`src/import/run.ts:50`). There is no way to see beforehand what will be missing.
 **Idea:** the same run, rolled back at the end, with a report: what was counted, what was skipped and why, which names or addresses collide.
@@ -39,8 +41,8 @@ Value and effort are estimates. S: small and contained. M: several parts of the 
 
 ## 4. API for administration and more webhook events
 
-**Today:** about 40 calls for reading, writing and moderating. None creates or changes members, groups or forums, and none handles reports, the calendar, bookmarks or polls (`src/routes/api.ts`). Webhooks know six events (`src/webhooks.ts:14`).
-**Idea:** members, groups, group membership, forums, bans and reports, each behind a scope of its own that only administrators can give; events for removed posts, bans, changed groups and deleted members.
+**Today:** about 40 calls for reading, writing and moderating. None creates or changes members, groups or forums, and none handles reports, the calendar, bookmarks or polls (`src/routes/api.ts`). Webhooks know ten events (`src/webhooks.ts`).
+**Idea:** members, groups, group membership, forums, bans and reports, each behind a scope of its own that only administrators can give; events for bans, changed groups and deleted members.
 **Why:** connecting a shop, a club administration or a game server needs exactly this. It also softens the lack of SCIM.
 **Care:** every new right here is a new way in. Limits of limited administrators (`src/admin-rights.ts`) must apply.
 

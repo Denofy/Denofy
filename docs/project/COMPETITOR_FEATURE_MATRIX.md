@@ -108,12 +108,12 @@ As of 30 December 2026. 69 features. The reasoning, the sources and the prices a
 | Feature | Denofy | XenForo | WoltLab | Invision | Flarum | Discourse | NodeBB | phpBB | Denofy: where, and what limits it |
 |---|---|---|---|---|---|---|---|---|---|
 | REST API | Functional | Advanced | Missing ² | Advanced | Advanced | Best-in-class | Advanced | Missing | `src/routes/api.ts`, OpenAPI; no calls for administration, reports, calendar, polls |
-| Webhooks | Functional | Advanced | Missing ² | Advanced | Missing ¹ | Advanced | Missing ¹ | Missing | `src/webhooks.ts`; six events, signed, repeated |
+| Webhooks | Functional | Advanced | Missing ² | Advanced | Missing ¹ | Advanced | Missing ¹ | Missing | `src/webhooks.ts`; ten events, signed, repeated |
 | Access for AI assistants (MCP) | Functional | Missing ² | Missing ² | Missing ² | Functional | Advanced | Missing ² | Missing | `src/routes/mcp.ts`; nine tools |
 | Technical interface for extensions | Functional | Best-in-class | Best-in-class | Advanced | Advanced | Best-in-class | Advanced | Advanced | `src/extension.ts`, `src/hooks.ts`; no API or MCP calls and no templates from extensions; full access to the server |
 | Theme system | Functional | Best-in-class | Best-in-class | Advanced | Advanced | Advanced | Advanced | Advanced | `src/themes.ts`, `src/style.ts`; colours and CSS, no templates |
 | Choice of extensions and themes | Missing | Best-in-class | Advanced | Functional | Advanced | Best-in-class | Functional | Best-in-class | Catalogue on 30 Dec 2026: three entries, all by the project owner |
-| Import from other software | Functional | Functional | Advanced | Advanced ² | Basic ¹ | Best-in-class | Basic ¹ | Functional | `src/import/`: eight programs; no Invision, NodeBB or Vanilla; one run, no second one for the rest; only small handmade dumps so far |
+| Import from other software | Functional | Functional | Advanced | Advanced ² | Basic ¹ | Best-in-class | Basic ¹ | Functional | `src/import/`: eight programs; trial run; no Invision, NodeBB or Vanilla; no second run for the rest; only handmade data so far |
 
 ## Proof and trust
 
@@ -131,5 +131,5 @@ Denofy's levels: Best-in-class 5, Advanced 20, Functional 25, Basic 5, Missing 1
 
 - **Strong**: writing and reading, moderation with reasons and objections, rights, private messages, privacy, backups. The code can stand beside the established programs here.
 - **Weak where code alone does not help**: choice of extensions, real communities, helpers, releases, outside review.
-- **Weak in the code**: image processing on the server, administration through the API, extension points, a search that understands word forms, SAML/LDAP, imports with a trial run and from Invision.
+- **Weak in the code**: image processing on the server, administration through the API, extension points, a search that understands word forms, SAML/LDAP, imports from Invision.
 - **Missing on purpose or for later** (see ROADMAP.md): chat, federation, reply by email, several servers, paid memberships, advertising. These are gaps in the comparison, not mistakes.

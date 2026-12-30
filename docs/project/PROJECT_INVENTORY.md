@@ -16,13 +16,13 @@ What there is and where. As of 30 December 2026, Denofy 0.10.1. Start here when 
 | Path | Contents |
 | --- | --- |
 | `src/` | 129 files with the logic, 54 more in `src/routes/` with pages and forms |
-| `src/migrations.ts` | The database, 17 steps |
+| `src/migrations.ts` | The database, 18 steps |
 | `src/import/` | Import from phpBB, MyBB, Flarum, Discourse, XenForo, WoltLab, Simple Machines and vBulletin |
 | `public/` | Style sheet, scripts for comfort, fonts |
 | `extensions/`, `themes/` | Five official extensions, two themes |
 | `languages/` | German, French, Spanish. English is in the code |
 | `server/`, `install.sh`, `uninstall.sh` | Installer and updater |
-| `tests/` | 66 test files, `contract.json` with what other programs rely on |
+| `tests/` | 67 test files, `contract.json` with what other programs rely on |
 | `.github/` | Tests on six databases, Node 22, 24 and 26, Deno, types, shell scripts, installer; forms for issues |
 
 Runs on Node from 22.20 without a build step. Two dependencies, `pg` and `mysql2`. PostgreSQL from 14, MySQL from 8.0, MariaDB from 10.6.

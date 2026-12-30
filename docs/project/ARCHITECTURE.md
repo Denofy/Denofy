@@ -4,7 +4,7 @@ How Denofy works inside, and why. The rules for changing it are in [CONTRIBUTING
 
 ## A request
 
-1. `src/http.ts` takes the request, finds the member behind the session or key, and refuses forms from other sites.
+1. `src/http.ts` takes the request. Forms are read completely before anything else, so that rights and topics are looked up when the text has arrived. Then it finds the member behind the session or key, and refuses forms from other sites.
 2. `src/guard.ts` turns away blocked networks and programs, and too many pages in a short time.
 3. The handler in `src/routes/` asks `c.access` (`src/access.ts`) what this person may do. What they may not see answers with 404.
 4. It calls the logic, for example `src/forum.ts` or `src/posting.ts`, which knows nothing about HTTP.
@@ -15,7 +15,7 @@ There is no framework, no build step, and no page that needs JavaScript to work.
 ## The database
 
 - One connection in a thread of its own (`src/db-thread.ts`). The forum **waits** for every answer. A change is never interrupted by another request, and permission checks stay plain code.
-- The price: **a slow query stops everybody.** So no question of a page may take long. The database cancels what takes over 60 seconds. `db.within` sets a shorter limit, `db.slowly` lifts it for rare work such as counting everything again.
+- The price: **a slow query stops everybody.** So no question of a page may take long. The database cancels what takes over 60 seconds. If even that answer doesn't come, `src/db-thread.ts` gives up the connection and takes a new one. `db.within` sets a shorter limit, `db.slowly` lifts it for rare work such as counting everything again.
 - One SQL for PostgreSQL, MySQL and MariaDB, translated in `src/dialect.ts`.
 - `src/migrations.ts` is a list that only grows. MySQL can't take back changes of tables, so there is a backup before every update.
 

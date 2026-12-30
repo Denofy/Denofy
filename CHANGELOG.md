@@ -31,6 +31,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Backups** can also go to another place, encrypted and with the uploaded files. See [Backups and updates](docs/BACKUPS.md#a-copy-in-another-place)
 - **For members:** everybody who follows a topic hears when it is solved. See who reacted. Mention a group, if it allows that. React to private messages, and show who has read them, if you want. A private address keeps the calendar on your phone up to date. New replies also appear for guests. New private messages appear in the open conversation at once. You can turn that off under **Admin → General → Settings → Posts**. Browsers can search the forum from the address bar
 - **Moving here:** from WoltLab Suite, Burning Board, Simple Machines and vBulletin, too, and with private messages, polls, profile pictures and signatures. See [Import](https://docs.denofy.com/reference/import)
+- **Try a move first:** `--dry-run` imports everything, shows the report and takes it back. Large forums no longer end at a time limit, members who share an address stay different people, more passwords of phpBB work, and closed forums of Discourse, Flarum and Simple Machines stay closed with `--open`
 - **Extensions and themes:** you hear about new versions in the catalogue, install themes from there with one click, and the forum helps to find the extension that breaks something. It asks forum.denofy.com for the list only if you turn that on, see [Running Denofy on a server](docs/INSTALL.md#the-catalogue)
 - **French and Spanish.** Nobody who speaks them from home has read through them yet. Please report what sounds wrong
 - **Languages from right to left** can be added
@@ -63,6 +64,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Faster pages:** a topic asks the database about 60 times instead of 270, and the first page about 35 times instead of 140. That helps most when the database is on another machine
 - **Latest** is quick again for members with many unread topics
 - **Slow questions** to the database are stopped there after a minute. Until now, only the forum gave up, and everybody waited until the database was done
+- **An update that fails** makes one backup instead of a new one with every start, and says how to get back
 - **A lost connection to the database** that nobody was told about no longer stops the forum until somebody restarts it. It takes a new one after a minute at most. While the database is away, visitors and monitoring get 503 instead of 400
 - **Editing at the same time:** if somebody else changed a post while you were writing, you are told, and nothing is overwritten
 - **On slow lines,** what counts is the topic as it is when your text has arrived. A reply no longer gets lost because the topic was merged in between
