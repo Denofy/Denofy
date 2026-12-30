@@ -49,4 +49,10 @@ TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres npm test
 
 The script also takes `mysql:8.4` and `mariadb:11.8`, and prints the address to use.
 
+Without Docker, any PostgreSQL, MySQL or MariaDB on your computer will do. Put its address into `TEST_DATABASE_URL`. To run only one file:
+
+```bash
+TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/postgres node --test tests/forum.test.ts
+```
+
 By contributing you agree that your work is released under the [MIT License](LICENSE).
