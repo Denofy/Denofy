@@ -71,20 +71,23 @@ const ALWAYS = new Set(["/health", "/robots.txt", "/style.css", "/manifest.webma
 const DURING_MAINTENANCE = new Set(["/login", "/login/code", "/logout", "/imprint", "/privacy", "/terms"]);
 /** Every way to log in that the login page offers. Making a new account with one of the services isn't among them. */
 const letIn = (path: string) => DURING_MAINTENANCE.has(path) || /^\/login\/(passkey(\/start)?|with\/\d+(\/done)?)$/.test(path);
-const refused = (s: ReturnType<typeof settings>) => [...(s.blockAi === "1" ? AI_AGENTS : []), ...s.blockedAgents.split("\n").filter(Boolean)].map((a) => a.toLowerCase());
+/** Whoever is locked out can still get a new password, object and write to us. */
+const HELP = /^\/(contact|report|objection\/|case\/|static\/|reset\/|forgot)/;
+/** The administration's own list can match browsers by mistake, so it doesn't count where people need to get through. */
+const refused = (s: ReturnType<typeof settings>, open: boolean) => [...(s.blockAi === "1" ? AI_AGENTS : []), ...(open ? [] : s.blockedAgents.split("\n").filter(Boolean))].map((a) => a.toLowerCase());
 
 /** Returns an answer if the request shall not reach the forum. */
 export function guard(c: Ctx): Res | undefined {
   if (ALWAYS.has(c.path) || c.path.startsWith("/asset/") || c.path.startsWith("/ext/")) return undefined;
-  const s = settings();
+  const s = settings(), open = letIn(c.path) || HELP.test(c.path);
   if (!c.user) {
     const agent = String(c.req.headers["user-agent"] ?? "").toLowerCase();
-    if (agent && refused(s).some((a) => agent.includes(a))) return notice(403, "Not allowed", "This forum doesn't allow automated reading by this program. See /robots.txt.", 0);
+    if (agent && refused(s, open).some((a) => agent.includes(a))) return notice(403, "Not allowed", "This forum doesn't allow automated reading by this program. See /robots.txt.", 0);
     if (!/^\/(avatar|file|picture|oauth)\//.test(c.path) && tooFast(c)) return notice(429, "Too many pages", "You're opening pages very fast. Wait a minute and try again. Members who are logged in don't have this limit.", 60);
-    if (isBlocked(c.ip) && !letIn(c.path) && !/^\/(contact|report|objection\/|case\/|static\/|reset\/|forgot)/.test(c.path)) return notice(403, "Not allowed", "This forum isn't available from your connection. Members can log in at /login. If you think this is a mistake, write to us at /contact.", 0);
+    if (isBlocked(c.ip) && !open) return notice(403, "Not allowed", "This forum isn't available from your connection. Members can log in at /login. If you think this is a mistake, write to us at /contact.", 0);
     if (state.overloaded && !letIn(c.path)) return notice(503, "Very busy right now", "Please try again in a minute.", 60);
   }
-  if (s.maintenance === "1" && !letIn(c.path)) {
+  if (s.maintenance === "1" && !open) {
     // Not c.access.isAdmin: an administrator who still has to set up two-factor login must get in, too.
     if (c.user && db.get("SELECT 1 FROM groups WHERE id = ? AND is_admin = 1", c.user.group_id)) return undefined;
     if (c.req.headers.accept?.includes("application/json")) return { status: 503, headers: { "Content-Type": "application/json", "Retry-After": "600" }, body: '{"error":"Maintenance"}' };

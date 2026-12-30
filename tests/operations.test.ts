@@ -75,7 +75,8 @@ test("Maintenance: administrators work on, everybody else waits", async () => {
     assert.equal(r.headers["retry-after"], "600");
     assert.match(r.text, /Moving &lt;house&gt;/);
   }
-  for (const path of ["/health", "/robots.txt", "/login", "/static/style.css"]) assert.equal((await visit(path)).status, 200, path);
+  for (const path of ["/health", "/robots.txt", "/login", "/contact", "/report", "/static/style.css"]) assert.equal((await visit(path)).status, 200, path);
+  for (const path of ["/forgot", "/reset/made-up"]) assert.equal((await visit(path)).status, 404, `${path} is answered by the forum`); // without email and with a wrong link
   assert.match((await admin.get("/")).text, /Maintenance mode is on/);
   const again = new Browser();
   assert.equal((await again.post("/login", { name: "Boss", password: PW }, from())).status, 303);
@@ -96,6 +97,15 @@ test("Crawlers: names, speed and overload", async () => {
   assert.equal((await visit("/", from(ip++, { "user-agent": bot }))).status, 200);
   assert.equal((await visit("/", from(ip++, { "user-agent": "nastybot 3" }))).status, 403);
   assert.equal((await visit("/", from(ip++, { "user-agent": "absolutely normal" }))).status, 200); // too short to be meant
+
+  // A word that fits every browser: people still find the way in and to the team, known programs don't
+  db.run("UPDATE settings SET value = 'Mozilla' WHERE key = 'blockedAgents'"); db.run("UPDATE settings SET value = '1' WHERE key = 'blockAi'");
+  const person = () => from(ip++, { "user-agent": "Mozilla/5.0 Firefox/140.0" });
+  assert.equal((await visit("/", person())).status, 403); assert.equal((await visit("/members", person())).status, 403);
+  for (const path of ["/login", "/contact", "/report"]) { assert.equal((await visit(path, person())).status, 200, path); assert.equal((await visit(path, from(ip++, { "user-agent": bot }))).status, 403, path); }
+  for (const path of ["/forgot", "/reset/made-up", "/imprint", "/privacy", "/terms"]) assert.notEqual((await visit(path, person())).status, 403, path);
+  assert.equal((await new Browser().post("/login", { name: "Boss", password: PW }, person())).status, 303);
+  db.run("UPDATE settings SET value = '' WHERE key = 'blockedAgents'");
 
   for (let i = 0; i < 10; i++) assert.equal((await visit("/login", from("203.0.113.9"))).status, 200);
   const r = await visit("/login", from("203.0.113.9"));
