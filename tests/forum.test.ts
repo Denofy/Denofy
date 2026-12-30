@@ -263,9 +263,11 @@ test("Labels and polls", async () => {
   assert.equal(db.value("SELECT COUNT(*) FROM poll_options WHERE topic_id = ?", t), 2);
   assert.match((await guest.get(`/forum/${open}?label=${label}`)).text, /With poll/);
   assert.doesNotMatch((await guest.get(`/forum/${open}?label=${label}`)).text, /New title/);
-  assert.equal((await anna.post(`/topic/${t}/vote`, { option: "999" })).status, 422);
+  assert.match(decodeURIComponent(String((await anna.post(`/topic/${t}/vote`, { option: "999" })).headers["set-cookie"])), /Choose one answer/);
+  assert.equal(db.value("SELECT COUNT(*) FROM poll_votes"), 0);
   assert.equal((await anna.post(`/topic/${t}/vote`, { option: tea })).status, 303);
-  assert.equal((await anna.post(`/topic/${t}/vote`, { option: coffee })).status, 422);
+  await anna.post(`/topic/${t}/vote`, { option: coffee });
+  assert.equal(db.value("SELECT option_id FROM poll_votes"), Number(tea), "only once");
   assert.equal((await guest.post(`/topic/${t}/vote`, { option: tea })).location.startsWith("/login"), true);
   assert.match((await anna.get(`/topic/${t}`)).text, /Your choice/);
   await admin.post(`/admin/labels/${label}/delete`);
@@ -375,4 +377,17 @@ test("Lists of topics: ways to look at them, columns and the last pages of long 
   assert.doesNotMatch(long, /1,234/, "views are on the page of the topic"); assert.match((await guest.get(`/topic/${t}`)).text, /1,23\d views/);
   assert.deepEqual([...long.matchAll(/\?page=(\d+)" aria-label="Page \1"/g)].map((m) => Number(m[1])), [2, 3, Math.ceil(120 / 20)]);
   db.run("UPDATE topics SET reply_count = 0 WHERE id = ?", t);
+});
+
+test("Pages that no longer exist, groups with the same name, bans that are over", async () => {
+  const r = await guest.get(`/forum/${open}?page=999`);
+  assert.equal(r.status, 303); assert.match(r.location, new RegExp(`^/forum/${open}(\\?page=\\d+)?$`));
+  assert.equal((await guest.get(r.location)).status, 200);
+  const groups = () => db.value("SELECT COUNT(*) FROM groups"), before = groups();
+  assert.equal((await admin.post("/admin/groups", { name: "administrators" })).status, 422);
+  assert.equal(groups(), before);
+  const id = db.value("SELECT id FROM users WHERE username = 'Anna'");
+  const lifted = () => db.value("SELECT COUNT(*) FROM mod_log WHERE action = 'Ban lifted'"), then = lifted();
+  await admin.post(`/member/${id}/unban`);
+  assert.equal(lifted(), then);
 });

@@ -564,8 +564,7 @@ post("/topic/:id/vote", async (c) => {
   const t = topicOr404(c, c.id);
   if (!P.mayVote(c.access, t)) throw forbidden(mayReply(c, t) ? undefined : P.whyNoReply(c.access, t));
   const error = F.vote(t.id, u.id, (await c.form()).ints("option"));
-  if (error) throw new HttpError(422, error);
-  return c.redirect(url("topic", t.id, t.title), "Your vote has been counted.");
+  return c.redirect(url("topic", t.id, t.title), error || "Your vote has been counted.");
 });
 post("/topic/:id/follow", async (c) => {
   const u = c.need();
@@ -692,6 +691,7 @@ get("/topic/:id/remove", (c) => {
 async function setDeleted(c: Ctx, deleted: boolean) {
   const u = c.need();
   const { p, t } = postOr404(c);
+  if (deleted && p.deleted_at && !p.pending) throw new HttpError(409, "This post was already removed.");
   if (deleted ? !mayDelete(c, p, t) && !(p.pending && mayRemove(c, t, p.pending)) : !c.access.can(p.pending ? "approve" : "remove", t.forum_id)) throw forbidden();
   const what = deleted ? "Post deleted" : "Post restored";
   if (deleted) {

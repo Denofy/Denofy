@@ -18,6 +18,7 @@ import { avatar, choice, chosenSymbol, field, forumSign, icon, when, layout, pag
 import { changeSettings, forgetTitles, labels, logAction } from "../forum.ts";
 import { onlyTexts, questionsOf } from "../questions.ts";
 import * as AR from "../admin-rights.ts";
+import * as C from "../community.ts";
 import { isKind, KINDS } from "../areas.ts";
 import { labelTag } from "../views/layout.ts";
 import { areasFor, menu, permissionsAt } from "../admin-menu.ts";
@@ -471,6 +472,7 @@ post("/admin/groups", async (c) => {
   const f = await c.form();
   const name = f.str("name", 40);
   if (!name) return c.html(groupPage(c, "Enter a name."), 422);
+  if (C.nameTaken(name)) return c.html(groupPage(c, "There is a group with this name already."), 422);
   if (f.has("staff")) mustMayGive(c.access, db.get("SELECT * FROM groups WHERE id = ?", MODERATOR)!);
   const from = f.has("staff") ? MODERATOR : MEMBER;
   const id = db.run("INSERT INTO groups (name, is_staff) VALUES (?, ?)", name, f.has("staff") ? 1 : 0).id;

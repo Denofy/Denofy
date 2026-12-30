@@ -55,6 +55,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Bans:** if somebody is banned already, one that ends earlier has to be confirmed
 - **Nobody locks out people by accident:** “Refuse more programs” no longer accepts a word that fits your own browser. Login, a new password, contact and reports stay open in any case, also during maintenance
 - **Settings that are refused** no longer lose what you typed, and a forum whose topics were all merged into others can be deleted
+- **Small things:** a page that no longer exists leads to the last one instead of saying there is nothing. A vote that doesn't count leaves you in the topic. After confirming the address, new members get back to the reply they wrote before signing up. Two groups can't have the same name
 - **Addresses with odd numbers** no longer lead to an error page
 - **Keyboard:** what you reach with Tab no longer hides behind the notice about cookies
 - **Visitors** see the button for a new topic where members can write, and it leads to the login

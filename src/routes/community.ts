@@ -92,7 +92,7 @@ const REMIND: [string, string, number][] = [["", "No reminder", 0], ["3h", "In 3
 get("/post/:id/bookmark", (c) => {
   const u = c.need(), { p, t } = postOr404(c), b = C.bookmarkOf(u.id, p.id);
   return c.html(layout(c, { title: tr("Bookmark"), narrow: true, crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [url("topic", t.id, t.title), t.title]], body: html`<h1>${b ? tr("Your bookmark") : tr("Bookmark this post")}</h1>
-    <form method="post" class="panel form"><blockquote>${p.body.slice(0, 200)}${p.body.length > 200 && "…"}</blockquote>${field({ label: tr("Note"), name: "note", value: b?.note, hint: tr("Only you can see this. You can leave it empty."), attrs: 'maxlength="200"' })}
+    <form method="post" class="panel form"><blockquote>${shorten(plain(p.html), 200)}</blockquote>${field({ label: tr("Note"), name: "note", value: b?.note, hint: tr("Only you can see this. You can leave it empty."), attrs: 'maxlength="200"' })}
       ${b?.remind_at && html`<p>Reminder set for ${fullDate(b.remind_at)}.</p>`}
       ${select(tr("Remind me"), "remind", [...(b?.remind_at ? [["keep", tr("As before")] as [string, string]] : []), ...REMIND.map(([v, l]): [string, string] => [v, tr(l)])], b?.remind_at ? "keep" : "")}
       <div class="row"><button class="btn">Save bookmark</button><a class="btn quiet" href="/post/${p.id}">Cancel</a></div></form>
@@ -189,6 +189,7 @@ post("/admin/groups/:id", async (c) => {
   const g = groupOr404(c), f = await c.form(), name = f.str("name", 40);
   mustMayGive(c.access, g);
   if (!name) throw new HttpError(422, "Enter a name.");
+  if (C.nameTaken(name, g.id)) throw new HttpError(422, "There is a group with this name already.");
   const at = (k: string, max: number) => Math.min(Math.max(0, f.int(k)), max);
   const joining = !g.is_staff && JOINING.some(([v]) => v === f.str("joining")) ? f.str("joining") : "closed";
   const need = [at("posts", 1e6), at("days", 10_000), at("reactions", 100_000)];

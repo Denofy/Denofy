@@ -80,6 +80,7 @@ post("/member/:id/ban", async (c) => {
 });
 post("/member/:id/unban", (c) => {
   const u = target(c, "ban");
+  if (!isBanned(u)) return c.redirect(home(u), tr`${u.username} isn't banned.`);
   M.unban(u, c.user!.id);
   return c.redirect(home(u), "Ban lifted.");
 });

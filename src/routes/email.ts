@@ -7,7 +7,7 @@ import { db } from "../db.ts";
 import { byLogin, checkEmail } from "../auth.ts";
 import { checkMail } from "../rules.ts";
 import { reauth } from "./reauth.ts";
-import { HOUR, Limiter } from "../util.ts";
+import { HOUR, Limiter, url } from "../util.ts";
 import { byMailToken, confirmation, confirmEmail, sendConfirmation, sendReset, unsubscribe } from "../mails.ts";
 import { FRESH } from "../mail.ts";
 import { layout } from "../views/layout.ts";
@@ -53,7 +53,9 @@ post("/confirm/:token", (c) => {
   if (!u) throw notFound(EXPIRED);
   const error = confirmEmail(u);
   if (error) throw new HttpError(409, error);
-  return c.redirect(c.user ? "/" : "/login", "Thanks, your email address is confirmed.");
+  // Whoever wrote a reply before signing up wants to go on there
+  const draft = c.user?.id === u.id && !u.email_verified_at ? db.get("SELECT t.id, t.title FROM drafts d JOIN topics t ON d.key = 'topic-' || t.id WHERE d.user_id = ? ORDER BY d.updated_at DESC LIMIT 1", u.id) : undefined;
+  return c.redirect(draft ? `${url("topic", draft.id, draft.title)}?draft=1#reply` : c.user ? "/" : "/login", "Thanks, your email address is confirmed.");
 });
 post("/account/confirm", (c) => {
   const u = c.need();
