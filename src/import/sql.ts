@@ -17,6 +17,8 @@ export async function* statements(path: string): AsyncGenerator<{ sql?: string; 
   const decoder = new TextDecoder("utf-8");
   let rest = "", at = 0, from = 0, parts = "", quote = "", copying = false, postgres = false, first = true;
   for await (const chunk of input) {
+    // PowerShell writes this with “>”, and may have damaged letters before, so it isn't converted here
+    if (first && !rest && (chunk[0] ^ chunk[1]) === 1 && chunk[0] >= 0xfe) throw new Error("This file is stored as UTF-16, as PowerShell does with “>”. Export the database again without “>”: mysqldump and pg_dump write the file themselves with --result-file=dump.sql or --file=dump.sql.");
     rest += decoder.decode(chunk, { stream: true });
     if (first && rest.length > 200) { postgres = /PostgreSQL database dump/.test(rest.slice(0, 2000)); first = false; }
     for (;;) {
@@ -108,8 +110,8 @@ export class Dump {
     this.db.exec("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF");
     this.wanted = wanted;
   }
-  /** `core` are tables that every forum of this kind has. They show the prefix. */
-  async load(path: string, core: string[], progress: (rows: number) => void = () => {}) {
+  /** `core` are tables that every forum of this kind has. They show the prefix. With several forums in the file, `prefix` says which one. */
+  async load(path: string, core: string[], progress: (rows: number) => void = () => {}, prefix?: string) {
     const inserts = new Map<string, { run: StatementSync; pick: number[]; number: boolean[] }>(), columns = new Map<string, string[]>();
     const names = Object.keys(this.wanted).sort((a, b) => b.length - a.length);
     const target = (table: string, given?: string[]) => {
@@ -125,7 +127,7 @@ export class Dump {
       return t;
     };
     let copy: ReturnType<typeof target>, count = 0;
-    const put = (t: NonNullable<typeof copy>, row: Value[]) => { t.run.run(...t.pick.map((i, n) => { const v = row[i] ?? null; return t.number[n] ? v === "t" || v === "true" ? 1 : v === "f" || v === "false" ? 0 : v : v === null ? null : String(v); })); if (++count % 50_000 === 0) progress(count); };
+    const put = (t: NonNullable<typeof copy>, row: Value[]) => { t.run.run(...t.pick.map((i, n) => { const v = row[i] ?? null; return t.number[n] ? v === "t" || v === "true" ? 1 : v === "f" || v === "false" ? 0 : v : v === null ? null : String(v).replaceAll("\0", ""); })); if (++count % 50_000 === 0) progress(count); };
     this.db.exec("BEGIN");
     for await (const s of statements(path)) {
       if (s.copy !== undefined) { if (copy) put(copy, copyRow(s.copy)); continue; }
@@ -144,7 +146,8 @@ export class Dump {
     this.db.exec("COMMIT");
     const found = [...this.tables.keys()].filter((t) => t.endsWith(core[0])).map((t) => t.slice(0, -core[0].length)).filter((p) => core.every((c) => this.tables.has(p + c)));
     if (!found.length) throw new Error(`This file doesn't contain the expected tables (${core.map((c) => `…${c}`).join(", ")}).`);
-    this.prefix = found.sort((a, b) => a.length - b.length)[0];
+    if (prefix === undefined ? found.length > 1 : !found.includes(prefix)) throw new Error(`${prefix === undefined ? "There are several forums in this file" : `There is no forum with the prefix "${prefix}" in this file`}. Say which one to import: ${found.sort().map((p) => `--prefix "${p}"`).join(" or ")}`);
+    this.prefix = prefix ?? found[0];
     for (const n of names) if (!this.tables.has(this.prefix + n)) { this.db.exec(`CREATE TABLE "${this.prefix}${n}" (${this.wanted[n].split(" ").map(column).join(", ")})`); this.tables.set(this.prefix + n, []); }
   }
   has(table: string) { return !!this.tables.get(this.prefix + table)?.length; }

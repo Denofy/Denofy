@@ -32,21 +32,27 @@ export interface Context {
   file: (id: string, name?: string) => string;
   /** New number of a post. */
   post: (old: string) => number | undefined;
+  /** What a member is called here. */
+  member?: (old: string) => string | undefined;
+  /** What stands between the tags is Markdown already. */
+  markdown?: boolean;
 }
 
 export interface Node { alt?: string; tag: string; value: string; attrs: string; raw: string; children: (Node | string)[] }
 const KNOWN = new Set("b i u s strike del em strong quote code php html icode url link img email list ulist olist li * size color colour font left right center centre justify align indent spoiler ispoiler hide media video youtube attach attachment user table tr td th heading h1 h2 h3 h4 h5 h6 hr sub sup highlight background bgcolor plain noparse".split(" "));
-const RAW = new Set(["code", "php", "html", "icode", "plain", "noparse"]);
+/** These could also be words in brackets, so they only count together with their end. */
+const PAIRS = new Set("member mention iurl ftp tt nobbc me abbr acronym time post thread gallery".split(" "));
+const RAW = new Set(["code", "php", "html", "icode", "plain", "noparse", "nobbc"]);
 const TAG = /\[(\/?)([a-z][a-z0-9]{0,11}|\*)(?:=("[^"\]]{0,300}"[^\]]{0,200}|'[^'\]]{0,300}'[^\]]{0,200}|[^\]]{0,1000})|(\s[^\]]{0,300}))?\]/gi;
 
 function parse(src: string): Node {
-  const root: Node = { tag: "", value: "", attrs: "", raw: "", children: [] }, stack = [root];
+  const root: Node = { tag: "", value: "", attrs: "", raw: "", children: [] }, stack = [root], ends = new Set([...src.matchAll(/\[\/([a-z]{2,8})\]/gi)].map((m) => m[1].toLowerCase()));
   const add = (x: Node | string) => { if (x) stack[stack.length - 1].children.push(x); };
   let last = 0;
   TAG.lastIndex = 0;
   for (let m; (m = TAG.exec(src));) {
     const tag = m[2].toLowerCase();
-    if (!KNOWN.has(tag)) continue;
+    if (!KNOWN.has(tag) && !(PAIRS.has(tag) && ends.has(tag))) continue;
     add(src.slice(last, m.index));
     last = TAG.lastIndex;
     if (m[1]) {
@@ -73,7 +79,7 @@ function parse(src: string): Node {
 }
 
 /** Plain text must not become formatting by accident. Addresses stay as they are. */
-const escape = (s: string) => s.split(/(https?:\/\/[^\s<>"\[\]]+)/).map((x, i) => i % 2 ? x : x
+const plain = (s: string) => s.split(/(https?:\/\/[^\s<>"\[\]]+)/).map((x, i) => i % 2 ? x : x
   .replace(/[\\`*~]/g, "\\$&").replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\_").replace(/\](?=\()/g, "\\]").replace(/^( {0,3})(#{1,4}\s|>)/gm, "$1\\$2")).join("");
 const plainText = (n: Node | string): string => typeof n === "string" ? n : n.children.map(plainText).join("");
 /** Bold and the like can't go over line breaks in Markdown, so every line gets its own marks. */
@@ -81,9 +87,10 @@ const wrap = (s: string, mark: string) => s.split("\n").map((l) => l.replace(/^(
 const block = (s: string) => `\n\n${s.replace(/^\n+|\n+$/g, "")}\n\n`;
 const address = (s: string) => { const t = s.trim().replace(/^["']|["']$/g, ""), u = /^(https?:\/\/|\/(?!\/))/i.test(t) ? t : /^www\./i.test(t) ? `http://${t}` : ""; return u.replace(/[()\s<>"]/g, (c) => encodeURIComponent(c).replace("(", "%28").replace(")", "%29")); };
 const attr = (n: Node, name: string) => new RegExp(`(?:^|[\\s,])${name}\\s*[=:]\\s*["']?([^"',\\s\\]]+)`, "i").exec(`${n.value} ${n.attrs}`)?.[1] ?? "";
-const VIDEO: Record<string, (id: string) => string> = { youtube: (id) => `https://www.youtube.com/watch?v=${id}`, vimeo: (id) => `https://vimeo.com/${id}` };
+const VIDEO: Record<string, (id: string) => string> = { youtube: (id) => `https://www.youtube.com/watch?v=${id}`, vimeo: (id) => `https://vimeo.com/${id}`, twitter: (id) => `https://x.com/i/status/${id}` };
 
 export function show(n: Node | string, x: Context): string {
+  const escape = x.markdown ? (s: string) => s : plain;
   if (typeof n === "string") return escape(n);
   const inner = () => n.children.map((c) => show(c, x)).join("");
   switch (n.tag) {
@@ -96,8 +103,8 @@ export function show(n: Node | string, x: Context): string {
       const code = plainText(n).replace(/^\n+|\s+$/g, "");
       return block(`\`\`\`${n.tag === "code" ? /^[\w+#.-]{1,20}$/.exec(n.value)?.[0] ?? "" : n.tag}\n${code.replace(/^( {0,3})```/gm, "$1 ```")}\n\`\`\``);
     }
-    case "icode": { const t = plainText(n); return t.includes("`") || t.includes("\n") || !t ? escape(t) : `\`${t}\``; }
-    case "plain": case "noparse": return escape(plainText(n));
+    case "icode": case "tt": { const t = plainText(n); return t.includes("`") || t.includes("\n") || !t ? escape(t) : `\`${t}\``; }
+    case "plain": case "noparse": case "nobbc": return escape(plainText(n));
     case "quote": {
       const text = inner().replace(/^\s+|\s+$/g, "");
       // vBulletin: [quote=Name;12], SMF: [quote author=Name link=topic=3.msg12#msg12 date=1]
@@ -106,7 +113,7 @@ export function show(n: Node | string, x: Context): string {
       const head = name ? `**${escape(name)}** ${to ? `[wrote](/post/${to})` : "wrote"}:\n\n` : "";
       return block((head + text).split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n"));
     }
-    case "url": case "link": {
+    case "url": case "link": case "iurl": case "ftp": {
       const text = plainText(n).trim(), to = address(n.value || text);
       if (!to) return inner();
       return !n.value || text === n.value.trim() ? to : n.children.some((c) => typeof c !== "string" && ["img", "attach", "attachment"].includes(c.tag)) ? `${inner()} ${to}` : `[${text.replace(/[\[\]\n]+/g, " ").slice(0, 300) || to}](${to})`;
@@ -122,8 +129,17 @@ export function show(n: Node | string, x: Context): string {
     case "spoiler": case "ispoiler": case "hide": return block(`::: spoiler ${n.value.replace(/[\n:]/g, " ").trim().slice(0, 100)}\n${inner().trim()}\n:::`);
     case "media": case "video": case "youtube": {
       const text = plainText(n).trim(), to = address(text) || (/^[\w-]{5,20}$/.test(text) ? VIDEO[n.tag === "youtube" ? "youtube" : n.value.toLowerCase()]?.(text) ?? "" : "");
-      return to ? block(to) : escape(text);
+      return to ? block(to) : escape(n.tag === "media" && n.value ? `${n.value}: ${text}` : text);
     }
+    case "member": case "mention": return `@${x.member?.(n.value) ?? plainText(n).trim().replace(/^@/, "").replace(/\s+/g, "_")}`;
+    // Only vBulletin has these. Its old addresses lead to the new place, see old-links.ts
+    case "post": case "thread": {
+      const text = plainText(n).trim(), id = n.value || text;
+      return /^\d+$/.test(id) ? `[${n.value && text.replace(/[\[\]\n]+/g, " ") || `#${id}`}](/showthread.php?${n.tag === "post" ? "p" : "t"}=${id})` : inner();
+    }
+    case "me": return `\\* ${escape(n.value)} ${inner()}`;
+    case "abbr": case "acronym": return inner() + (n.value ? escape(` (${n.value})`) : "");
+    case "time": { const t = plainText(n).trim(); return /^\d{1,11}$/.test(t) ? `${new Date(Number(t) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : inner(); }
     case "attach": { const id = /(?:^|\s)id=["']?(\d+)/i.exec(n.attrs)?.[1]; return x.file(id ?? plainText(n).trim()); }
     case "attachment": return x.file(n.value.trim() || plainText(n).trim(), plainText(n).trim());
     case "table": {
@@ -142,14 +158,23 @@ export const tidy = (s: string) => s.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g,
 export const fromBBCode = (src: string, x: Context) => tidy(show(parse(src.replace(/\r\n?/g, "\n")), x));
 export const plainOf = (src: string) => plainText(parse(src)).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 
+/** What Flarum took for BBCode stands in <s> and <e>. Every other bracket belongs to the text, or to Markdown, and waits as another sign. */
+const flarumText = (src: string, x: Context) => !/<s>\[[a-z*]/i.test(src) ? unwrap(src)
+  : fromBBCode(unwrap(src.replace(/(<[se]>\[\/?[a-z*][^<]*)|<[^>]*>|\[/gi, (all) => all === "[" ? "\uE000" : all)), { ...x, markdown: true }).replaceAll("\uE000", "[");
+/** The extension fof/upload: [upl-image-preview uuid=… url=… alt=…] or [upl-file uuid=… size=…]name[/upl-file]. */
+const upload = (_: string, kind: string, attrs: string, inner = "") => {
+  const get = (name: string) => new RegExp(`\\s${name}=("[^"]*"|\\S+)`).exec(attrs)?.[1].replace(/^"|"$/g, "") ?? "", to = address(get("url")), name = (inner || get("alt")).replace(/^\{.*\}$|[\[\]\n]/g, "").trim();
+  return !to ? name : `${kind.startsWith("image") && to.startsWith("https://") ? "!" : ""}[${name || (kind.startsWith("image") ? "" : to)}](${to})`;
+};
 /** Flarum writes mentions with the number of the post or member. */
-export const fromFlarum = (src: string, x: Context) => tidy(unwrap(src).replace(/@"([^"\n]{1,50})"#(p?)(\d+)/g, (_, name, p, id) => { const to = p && x.post(id); return to ? `[${name}](/post/${to})` : `@${name.replaceAll(" ", "_")}`; }));
+export const fromFlarum = (src: string, x: Context) => tidy(flarumText(src, x).replace(/\[upl-([a-z-]{1,30})((?:\s[^\]\n]{0,2000})?)\](?:([^\[\]\n]{0,300})\[\/upl-\1\])?/g, upload).replace(/@"([^"\n]{1,50})"#(p?)(\d+)/g, (_, name, p, id) => { const to = p && x.post(id); return to ? `[${name}](/post/${to})` : `@${name.replaceAll(" ", "_")}`; }));
 
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 /** Discourse names uploads by their SHA-1 in base 62. */
 export function sha1Of(short: string): string { let n = 0n; for (const c of short) n = n * 62n + BigInt(Math.max(0, ALPHABET.indexOf(c))); return n.toString(16).padStart(40, "0"); }
 export const fromDiscourse = (src: string, x: Context & { topicPost: (topic: string, number: string) => number | undefined }) => {
   let s = src.replace(/\r\n?/g, "\n")
+    .replace(/\[date="?(\d{4}-\d\d?-\d\d?)"?([^\]\n]{0,300})\]/g, (_, day, more) => [day, /\stime="?(\d\d?:\d\d)/.exec(more)?.[1], /\stimezone="?([\w/+-]+)/.exec(more)?.[1].replace(/.+/, "($&)")].filter(Boolean).join(" "))
     .replace(/!?\[([^\]\n]{0,300})\]\(upload:\/\/([0-9a-zA-Z]{20,32})(?:\.\w{1,8})?\)/g, (_, name, id) => x.file(sha1Of(id)) || name.split("|")[0])
     .replace(/^\[details(?:="?([^"\]\n]{0,150})"?)?\][ \t]*$/gm, (_, t) => `::: spoiler ${t ?? ""}`).replace(/^\[\/details\][ \t]*$/gm, ":::")
     .replace(/\[spoiler\]([\s\S]{0,5000}?)\[\/spoiler\]/g, (_, t) => `\n::: spoiler\n${t.trim()}\n:::\n`);

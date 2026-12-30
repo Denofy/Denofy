@@ -66,11 +66,12 @@ export class Ctx {
   /** Set by pages whose editor belongs to a forum where this member can't attach files. */
   noFiles = false;
   private outCookies: string[] = [];
-  private sent?: Buffer;
+  private sent?: Buffer | Error;
   private readonly inCookies: Map<string, string>;
 
-  constructor(req: IncomingMessage) {
-    this.req = req;
+  /** `sent`: what came with it, if that was read already. */
+  constructor(req: IncomingMessage, sent?: Buffer | Error) {
+    this.req = req; this.sent = sent;
     this.url = new URL(req.url ?? "/", "http://local");
     this.inCookies = new Map((req.headers.cookie ?? "").split(";").map((c) => {
       const i = c.indexOf("=");
@@ -124,7 +125,8 @@ export class Ctx {
   need(): Row {
     if (this.user) return this.user;
     if (this.api) throw new HttpError(401, "This needs an API key.");
-    const back = this.req.method === "GET" ? this.path + this.url.search : "/";
+    // A form that was sent after the session had ended: back to its page, where the draft waits
+    const from = this.req.headers.referer ?? "", back = this.req.method === "GET" ? this.path + this.url.search : ours(this.req, from) ? new URL(from).pathname + new URL(from).search : "/";
     throw new Redirect(`/login?next=${encodeURIComponent(back)}`);
   }
   /** Signed in and, if required, with a confirmed email address. */
@@ -158,18 +160,11 @@ export class Ctx {
   }
 
   async raw(limit: number): Promise<Buffer> {
-    if (this.sent) return this.sent;
-    const chunks: Buffer[] = [];
-    let size = 0;
-    // What is too large is refused, but the request stays open: see answerEarly()
-    for await (const c of this.req.iterator({ destroyOnReturn: false })) {
-      size += c.length;
-      if (size > limit) throw new HttpError(413, "That is too large.");
-      chunks.push(c as Buffer);
-    }
-    return this.sent = Buffer.concat(chunks);
+    if (this.sent instanceof Error) throw this.sent;
+    const sent = this.sent ?? await bodyOf(this.req, limit);
+    return this.sent = sent;
   }
-  async form(): Promise<Form> { return new Form((await this.raw(400_000)).toString("utf8")); }
+  async form(): Promise<Form> { return new Form((await this.raw(FORM)).toString("utf8")); }
 
   html(body: Raw, status = 200): Res {
     return { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: "<!doctype html>" + throughUs(body.s) };
@@ -183,6 +178,25 @@ export class Ctx {
     if (this.req.headers["x-card"]) return this.json({ to });
     return { status: 303, headers: { Location: to }, body: "" };
   }
+}
+
+const FORM = 400_000;
+async function bodyOf(req: IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  // What is too large is refused, but the request stays open: see answerEarly()
+  for await (const c of req.iterator({ destroyOnReturn: false })) {
+    size += c.length;
+    if (size > limit) throw new HttpError(413, "That is too large.");
+    chunks.push(c as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+/** Forms and calls of the API are read before anything else. On a slow line that takes a while, and the topic could be locked or merged and the member banned meanwhile. Files are larger, their routes ask first. */
+async function early(req: IncomingMessage): Promise<Buffer | Error | undefined> {
+  const type = String(req.headers["content-type"] ?? ""), path = req.url ?? "";
+  if (!type.startsWith("application/x-www-form-urlencoded") && !(type.startsWith("application/json") && /^\/(mcp|api\/v1\/(?!files))/.test(path))) return undefined;
+  try { return await bodyOf(req, FORM); } catch (e) { return e as Error; }
 }
 
 export const oneLine = (s: string, max = 200) => s.replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]+/gu, " ").trim().slice(0, max);
@@ -226,6 +240,7 @@ function add(method: string, pattern: string, fn: Handler, crossSite = false): (
   routes.push(route);
   return () => { const i = routes.indexOf(route); if (i >= 0) routes.splice(i, 1); };
 }
+export const hasRoute = (method: string, pattern: string) => routes.some((r) => r.method === method && r.pattern === pattern);
 export const get = (p: string, fn: Handler) => add("GET", p, fn);
 /** `crossSite` skips the CSRF check. Only for actions that prove themselves with a secret token. */
 export const post = (p: string, fn: Handler, o: { crossSite?: boolean } = {}) => add("POST", p, fn, o.crossSite);
@@ -241,12 +256,14 @@ function sameOrigin(req: IncomingMessage): boolean {
   const site = req.headers["sec-fetch-site"];
   return site ? site === "same-origin" : isOwn(req);
 }
+function ours(req: IncomingMessage, address: string): boolean {
+  if (!URL.canParse(address)) return false;
+  const { origin, host } = new URL(address);
+  return (!!config.baseUrl && origin === new URL(config.baseUrl).origin) || host === req.headers.host;
+}
 /** Whether the origin, which browsers send along, is this forum. */
 export function isOwn(req: IncomingMessage): boolean {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  if (config.baseUrl && origin === new URL(config.baseUrl).origin) return true;
-  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+  return ours(req, req.headers.origin ?? "");
 }
 
 const MIME: Record<string, string> = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
@@ -263,19 +280,22 @@ const SECURITY = {
 /** Browsers then never ask without encryption, not even for the first page. Counts for half a year after every visit. */
 const HTTPS = config.baseUrl.startsWith("https:");
 
-async function dispatch(c: Ctx): Promise<Res> {
-  const method = c.req.method === "HEAD" ? "GET" : c.req.method;
-  const file = STATIC.exec(c.path);
-  if (file && method === "GET") {
+/** Needs no database, so that a page that says what is wrong still has its style. */
+async function asset(req: IncomingMessage): Promise<Res | undefined> {
+  const url = URL.parse(req.url ?? "/", "http://local"), file = url && STATIC.exec(url.pathname);
+  if (file && (req.method === "GET" || req.method === "HEAD")) {
     try {
       const body = await readFile(config.publicDir + file[1]), v = versionOf(body), type = extname(file[1]), code = type === ".css" || type === ".js";
       // Style and scripts have to fit the page. Without the right version in the address, browsers ask every time whether theirs is still good.
-      const keep = !config.production ? "no-cache" : c.q("v") === v ? "public, max-age=31536000, immutable" : code ? "no-cache" : "public, max-age=3600";
+      const keep = !config.production ? "no-cache" : url.searchParams.get("v") === v ? "public, max-age=31536000, immutable" : code ? "no-cache" : "public, max-age=3600";
       const headers = { "Content-Type": MIME[type], "Cache-Control": keep, ETag: `"${v}"` };
-      const known = String(c.req.headers["if-none-match"] ?? "").replaceAll("W/", "").split(/\s*,\s*/);
+      const known = String(req.headers["if-none-match"] ?? "").replaceAll("W/", "").split(/\s*,\s*/);
       return known.includes(headers.ETag) ? { status: 304, headers, body: "" } : { status: 200, headers, body };
-    } catch { throw notFound(); }
+    } catch { /* not found, like every other address that doesn't exist */ }
   }
+}
+async function dispatch(c: Ctx): Promise<Res> {
+  const method = c.req.method === "HEAD" ? "GET" : c.req.method;
   if (c.api && !c.mcp && method === "OPTIONS") return { status: 204, headers: { "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400" }, body: "" };
   const stop = guard(c);
   if (stop) return stop;
@@ -322,8 +342,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   let c: Ctx | undefined;
   let out: Res;
   try {
-    const now = c = new Ctx(req);
-    out = await inLanguage(now.language, () => dispatch(now));
+    const still = await asset(req);
+    if (still) out = still;
+    else {
+      const sent = await early(req), now = c = new Ctx(req, sent);
+      out = await inLanguage(now.language, () => dispatch(now));
+    }
   } catch (e) {
     if (e instanceof Redirect && c) out = c.redirect(e.to);
     else if (e instanceof Unconfirmed && c && asking.page) { const now = c; out = await inLanguage(now.language, () => asking.page!(now)); }
@@ -331,7 +355,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const status = e instanceof HttpError ? e.status : 500;
       const text = e instanceof HttpError ? e.message : "Something went wrong. Try again in a moment.", message = c ? inLanguage(c.language, () => tr(text)) : text;
       if (status === 500 && !(e instanceof HttpError)) logError(`${req.method} ${c?.route || "unknown page"}`, e);
-      if (!c) out = { status: status === 500 ? 400 : status, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: message };
+      // Without a request object, either the address makes no sense or the database doesn't answer
+      if (!c) out = e instanceof TypeError ? { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: message } : { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" }, body: message };
       else if (c.api || req.headers.accept?.includes("application/json")) out = c.json({ error: message }, status);
       else { const now = c; out = inLanguage(now.language, () => c!.html(errorPage(now, status, message), status)); }
     }

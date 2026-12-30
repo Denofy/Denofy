@@ -194,12 +194,20 @@ document.addEventListener("submit", async (e) => {
 });
 
 /* Whatever takes longer than a moment says so on its button. Downloads never leave the page, so it ends by itself, too. */
+/* What is on its way isn't sent a second time by an impatient click or key. */
+const sending = new Set();
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  if (form.method !== "post" || form.target) return;
+  if (sending.has(form)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  setTimeout(() => { if (e.defaultPrevented) return; sending.add(form); setTimeout(() => sending.delete(form), 10_000); });
+}, true);
 document.addEventListener("submit", (e) => {
   const by = e.submitter;
   if (!by?.matches(".btn") || e.target.target || e.target.dataset.keycard !== undefined) return;
   setTimeout(() => { if (e.defaultPrevented || !by.isConnected) return; by.classList.add("working"); setTimeout(() => by.classList.remove("working"), 10_000); }, 300);
 });
-addEventListener("pageshow", () => { for (const b of $$(".working")) b.classList.remove("working"); });
+addEventListener("pageshow", () => { sending.clear(); for (const b of $$(".working")) b.classList.remove("working"); });
 
 /* Close menus on outside click or Escape */
 document.addEventListener("click", (e) => { for (const m of $$("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
@@ -377,7 +385,18 @@ async function drafts(area, status) {
     if (e.defaultPrevented) return;
     clearTimeout(timer); clearTimeout(later); write(now());
   });
-  if (area.value || title?.value) return;
+  // Something is being changed: the text that is there stays, and the one that was never saved is offered
+  if (area.value || title?.value) {
+    let d = read();
+    try { const r = await fetch(`/api/draft?key=${name}`, { headers: { Accept: "application/json" } }), theirs = r.ok ? await r.json() : {}; if (d?.synced && r.ok && !theirs.updated_at) { store.set(key, ""); d = null; } else if (theirs.updated_at > (d?.at ?? 0)) d = theirs; } catch { /* offline: the copy here counts */ }
+    if (!d?.body || d.body === area.value) return;
+    const note = document.createElement("p"), take = document.createElement("button");
+    note.className = "note"; note.setAttribute("role", "status"); take.type = "button"; take.className = "btn quiet small"; take.textContent = tr("Take the unsaved text");
+    take.addEventListener("click", () => { area.value = d.body; if (title && d.title) title.value = d.title; area.dispatchEvent(new Event("filled")); area.dispatchEvent(new Event("input", { bubbles: true })); note.remove(); area.focus(); });
+    note.append(tr("There is a text here that you wrote but didn't save."), " ", take);
+    area.closest("[data-editor]").before(note);
+    return;
+  }
   const show = (d) => { if (touched || area.value) return; area.value = d?.body ?? ""; if (title && !title.value) title.value = d?.title ?? ""; area.dispatchEvent(new Event("filled")); };
   const mine = read();
   try {

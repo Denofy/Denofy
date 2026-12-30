@@ -501,7 +501,7 @@ test("Managing: several members at once, address and deleting, groups, logs, a p
   assert.equal((await anna.post(`/admin/members/${two}/delete`)).status, 403); assert.equal((await boss.post(`/admin/members/${uid("Boss")}/delete`)).status, 403, "not oneself");
   assert.equal((await boss.post(`/admin/members/${two}/delete`)).status, 303); assert.ok(db.get("SELECT deleted_at FROM users WHERE id = ?", two)!.deleted_at); assert.equal((await boss.get(`/admin/members/${two}`)).status, 404);
   assert.match((await boss.get("/admin/groups")).text, /href="\/admin\/groups\/2\/limits"/); assert.equal((await boss.get("/admin/groups/2/limits")).status, 200); assert.equal((await boss.get("/admin/groups/1/limits")).status, 404); assert.equal((await anna.get("/admin/groups/2/limits")).status, 403);
-  assert.match((await boss.get("/admin/log")).text, /Account deleted/); assert.doesNotMatch((await boss.get("/admin/log?q=nothing-like-this")).text, /Account deleted/);
+  assert.match((await boss.get("/admin/log")).text, /Account deleted/); assert.match((await boss.get("/admin/log?q=nothing-like-this")).text, /No entries/);
   for (const part of ["mail", "errors"]) assert.equal((await boss.get(`/admin/log?part=${part}`)).status, 200); assert.equal((await anna.get("/admin/log")).status, 403);
   const ids = ["A", "B", "C"].map((t) => db.run("INSERT INTO nodes (type, title, position) VALUES ('category', ?, 950)", `Place ${t}`).id), order = () => db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").map((n) => n.id as number).filter((id) => ids.includes(id));
   const first = db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").findIndex((n) => n.id === ids[0]);
@@ -559,4 +559,69 @@ test("Limited administrators can't open private topics that they may not read", 
   assert.equal((await lim.post(`/admin/forums/${id}`, { title: "Applications", keep: "1" })).status, 403); assert.equal(left(), 1);
   assert.equal((await boss.post(`/admin/forums/${id}`, { title: "Applications", keep: "1" })).status, 303); assert.equal(left(), 0);
   db.run("DELETE FROM nodes WHERE id = ?", id); await boss.post(`/admin/groups/${people}/rights`, { areas: "1", area: "members" });
+});
+
+/* ---------- What the log says about settings ---------- */
+
+const logSince = (id: number) => db.all("SELECT action, target FROM mod_log WHERE id > ? ORDER BY id", id).map((l) => `${l.action} | ${l.target}`), lastLog = (): number => db.value("SELECT COALESCE(MAX(id), 0) FROM mod_log");
+
+test("Every changed setting is in the log, with the old and the new value", async () => {
+  saveSettings({ approval: "1", binDays: "0", hideReports: "3", spamDb: "0", registration: "1", welcomeText: "Hi", invites: "staff", introForum: "0", tagline: "Old", bannerText: "", newsForum: "0" });
+  let from = lastLog();
+  assert.equal((await anna.post("/admin", { part: "guard", approval: "0" })).status, 403); assert.deepEqual(logSince(from), []);
+  await boss.post("/admin", { part: "guard", approval: "0", hideReports: "3", spamDb: "0" });
+  assert.deepEqual(logSince(from), ["Settings changed | Approve new members' posts: 1 → 0"], "only what changed");
+  from = lastLog(); await boss.post("/admin", { part: "guard", approval: "0" }); assert.deepEqual(logSince(from), []);
+  await boss.post("/admin", { part: "data", binDays: "30" }); assert.deepEqual(logSince(from), ["Settings changed | Delete removed topics and posts for good: 0 → 30"]);
+  from = lastLog(); await boss.post("/admin", { part: "join", registration: "0", invites: "staff", introForum: "0", welcomeText: "Two\nlines" });
+  assert.deepEqual(logSince(from).sort(), ["Settings changed | Greeting for new members", "Settings changed | Registration: 1 → 0"], "long texts only by name");
+  from = lastLog(); await boss.post("/admin", { part: "guard", signupCheck: "", signupQuestion: "Which wood?", signupAnswer: "oak-answer", recaptchaKey: "public-key", recaptchaSecret: "very-secret" });
+  const secret = logSince(from).join("\n"); assert.match(secret, /Question at sign-up: – → Which wood\?/); assert.match(secret, /\| Accepted answers$/m); assert.match(secret, /\| reCAPTCHA: secret key$/m); assert.doesNotMatch(secret, /oak-answer|public-key|very-secret/);
+  from = lastLog(); await boss.post("/admin/home", { tagline: "New", bannerText: "", newsForum: "0" }); await boss.post("/admin/home/footer", { footerText: "Since 1999", footerLinks: "", socialLinks: "" }); await boss.post("/admin/themes", { choice: "on" });
+  assert.deepEqual(logSince(from), ["Settings changed | Heading: Old → New", "Settings changed | A few words about the forum: – → Since 1999", "Settings changed | Choice for members: 0 → 1"]);
+  saveSettings({ registration: "1", signupQuestion: "", signupAnswer: "", recaptchaKey: "", recaptchaSecret: "", tagline: "", footerText: "", themeChoice: "0", binDays: "0" });
+});
+
+test("Labels, warnings, announcements, badges, fields, texts and notes leave an entry, too", async () => {
+  const from = lastLog(), last = (table: string) => db.value(`SELECT MAX(id) FROM ${table}`) as number;
+  await boss.post("/admin/labels", { name: "Oak", color: "1" }); await boss.post(`/admin/labels/${last("labels")}/delete`);
+  await boss.post("/admin/warnings/type", { title: "Noise", points: "2", days: "1" }); await boss.post(`/admin/warnings/type/${last("warning_types")}/delete`);
+  await boss.post("/admin/warnings/rule", { points: "77", days: "0" }); await boss.post("/admin/warnings/rule/77/delete");
+  await boss.post("/admin/announcements", { text: "We move", days: "1" }); await boss.post(`/admin/announcements/${last("announcements")}/delete`);
+  await boss.post("/admin/badges", { title: "Carver", icon: "d-star" }); await boss.post(`/admin/badges/${last("badges")}/delete`); await boss.post("/admin/ranks", { ranks: "5 Guest" });
+  await boss.post("/admin/fields", { title: "Workshop", kind: "text", audience: "all" }); await boss.post(`/admin/fields/${last("profile_fields")}/delete`);
+  assert.equal((await boss.post("/admin/texts", { language: "en", key: "Save", text: "Keep" })).status, 303); await boss.post("/admin/texts", { language: "en", key: "Save", text: "" });
+  await boss.post(`/member/${uid("Ben")}/note`, { text: "Private words" }); await boss.post(`/member/${uid("Ben")}/note/${last("member_notes")}/delete`);
+  assert.deepEqual(logSince(from), ["Label created | Oak", "Label deleted | Oak", "Template for warnings saved | Noise: 2 points", "Template for warnings deleted | Noise", "Automatic ban saved | 77 points: Permanent", "Automatic ban deleted | 77 points: Permanent",
+    "Announcement published | We move", "Announcement deleted | We move", "Badge saved | Carver", "Badge deleted | Carver", "Ranks changed | Guest", "Profile field saved | Workshop", "Profile field deleted | Workshop",
+    "Text of the interface changed | English: Save", "Text of the interface changed | English: Save", "Note for the team saved | Ben", "Note for the team deleted | Ben"]);
+  const now = lastLog(); for (const p of ["labels", "warnings/type", "announcements", "badges", "fields"]) assert.equal((await boss.post(`/admin/${p}/99999/delete`)).status, 404); assert.equal(lastLog(), now);
+  db.run("DELETE FROM ranks");
+});
+
+test("A refused setting shows the form again with what was typed", async () => {
+  const r = await boss.post("/admin", { part: "guard", approval: "10", signupCheck: "recaptcha", signupQuestion: "Which <wood>?", signupAnswer: "", recaptchaKey: "my-key", recaptchaSecret: "typed-secret" });
+  assert.equal(r.status, 422); assert.match(r.text, /role="alert">The question at sign-up needs an accepted answer/); assert.match(r.text, /action="\/admin"[\s\S]*name="part" value="guard"/);
+  assert.match(r.text, /value="Which &lt;wood&gt;\?"/); assert.match(r.text, /value="my-key"/); assert.match(r.text, /value="10" selected/); assert.match(r.text, /<details class="folds" open>/);
+  assert.doesNotMatch(r.text, /typed-secret|Leave empty to keep the saved one/); assert.notEqual(settings().approval, "10"); assert.equal(settings().signupQuestion, "");
+});
+
+test("Nobody shuts out their own browser", async () => {
+  const agent = { "user-agent": "Mozilla/5.0 (Macintosh) Firefox/140.0" };
+  for (const line of ["Mozilla", "firefox/1"]) {
+    const r = await boss.post("/admin", { part: "robots", indexing: "1", blockAi: "1", blockedAgents: `NastyBot\n${line}\nabc` }, agent);
+    assert.equal(r.status, 422); assert.match(r.text, new RegExp(`“${line}” is part of the name that your own browser sends`)); assert.match(r.text, new RegExp(`NastyBot\n${line}\nabc</textarea>`)); assert.equal(settings().blockedAgents, "");
+  }
+  assert.equal((await boss.post("/admin", { part: "robots", indexing: "1", blockAi: "1", blockedAgents: "NastyBot" }, agent)).status, 303); assert.equal(settings().blockedAgents, "NastyBot");
+  saveSettings({ blockedAgents: "" });
+});
+
+test("A forum whose topics were merged into others can be deleted", async () => {
+  const id = db.run("INSERT INTO nodes (type, title) VALUES ('forum', 'Left over')").id, gone = () => !db.get("SELECT 1 FROM nodes WHERE id = ?", id);
+  const from = F.createTopic(id, uid("Anna"), "Went away", "Text"), to = F.createTopic(open, uid("Anna"), "Stays", "Text"), other = F.createTopic(id, uid("Anna"), "Still here", "Text"); F.mergeTopics(topic(from), topic(to));
+  assert.equal((await anna.post(`/admin/forums/${id}/delete`)).status, 403);
+  assert.equal((await boss.post(`/admin/forums/${id}/delete`)).status, 422); assert.ok(!gone(), "a real topic is left"); assert.equal(topic(from).forum_id, id);
+  F.mergeTopics(topic(other), topic(to));
+  assert.equal((await boss.post(`/admin/forums/${id}/delete`)).status, 303); assert.ok(gone());
+  assert.equal(topic(from).forum_id, open); assert.equal((await anna.get(`/topic/${from}`)).location, `/topic/${to}`);
 });

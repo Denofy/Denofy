@@ -6,11 +6,12 @@ import { db, type Row } from "./db.ts";
 import { needsFiles } from "./areas.ts";
 import { attachedProblem, filesRefused, mayReply } from "./posting.ts";
 import { createReply, createTopic, type TopicExtras } from "./forum.ts";
+import { logError } from "./errors.ts";
 import { DAY } from "./util.ts";
 
 /* ---------- Drafts ---------- */
 
-const KEY = /^(new-topic|new-message|(topic|message|change)-\d{1,15})$/;
+const KEY = /^(new-topic|new-message|(topic|message|change|edit|version|later)-\d{1,15})$/;
 const KEEP = 90 * DAY, MAX = 50;
 export const draft = (userId: number, key: string) => db.get("SELECT title, body, updated_at FROM drafts WHERE user_id = ? AND key = ?", userId, key);
 export const drafts = (userId: number) => db.all("SELECT * FROM drafts WHERE user_id = ? ORDER BY updated_at DESC", userId);
@@ -76,5 +77,8 @@ export function publish(s: Row): number {
   });
 }
 export function publishDue(now = Date.now()) {
-  for (const s of db.all("SELECT * FROM scheduled WHERE publish_at <= ? AND error = '' ORDER BY publish_at LIMIT 20", now)) publish(s);
+  for (const s of db.all("SELECT * FROM scheduled WHERE publish_at <= ? AND error = '' ORDER BY publish_at LIMIT 20", now)) {
+    // One that can't be published must not hold up the others
+    try { publish(s); } catch (e) { logError(`Scheduled text ${s.id}`, e); }
+  }
 }

@@ -27,7 +27,7 @@ export function fromWoltlab(src: string, x: Context): string {
       const name = attribute(a, "data-author").replace(/[*_`[\]\\]/g, ""), post = /postID=(\d+)/.exec(attribute(a, "data-link"))?.[1], to = post ? x.post(post) : undefined;
       return `<blockquote>${name ? `<p>${keep(`**${name}** ${to ? `[wrote](/post/${to})` : "wrote"}:`)}</p>` : ""}`;
     }).replace(/<\/woltlab-quote>/g, "</blockquote>")
-    .replace(/<woltlab-spoiler\b([^>]*)>/g, (_, a) => `<p>${keep(`::: spoiler ${attribute(a, "data-label").replace(/[\n:]/g, " ").trim().slice(0, 100)}`)}</p>`).replace(/<\/woltlab-spoiler>/g, () => `<p>${keep(":::")}</p>`));
+    .replace(/<woltlab-spoiler\b([^>]*)>/g, (_, a) => `<p>${keep(`::: spoiler ${attribute(a, "data-label").replace(/[\n:]/g, " ").trim().slice(0, 100)}`)}</p>`).replace(/<\/woltlab-spoiler>/g, () => `<p>${keep(":::")}</p>`), "", Infinity);
   return tidy(text.replace(/(?:\n>[ ]*){2,}(?=\n>)/g, "\n>").replace(/zq(\d+)qz/g, (all, n) => kept[Number(n)] ?? all));
 }
 const oldWoltlab = (h: string | null) => {
@@ -41,8 +41,8 @@ const file = (r: Row, folder: string, id: number, ext = "") => r.newHash ? [`_da
 
 export const woltlab: Source = {
   title: "WoltLab Suite", core: ["wcf_user", "wbb_board", "wbb_thread", "wbb_post"], folder: "the main folder of WoltLab, with attachments, images and _data in it",
-  // wcf1_user, wbb1_post: the number stands for the installation, the first part for the application.
-  rename: (t) => t.replace(/^(wcf|wbb)\d+_/, "$1_"),
+  // wcf1_user, wbb1_post: the number stands for the installation, the first part for the application. In front, the number is the prefix.
+  rename: (t) => t.replace(/^(wcf|wbb)(\d+)_/, "$2$1_"),
   indexes: [["wcf_user_avatar", "avatarID"], ["wcf_file", "fileID"], ["wcf_conversation_to_user", "conversationID"], ["wcf_language_item", "languageItem"]],
   tables: {
     wcf_user: "userID# username email password registrationDate# lastActivityTime# activationCode# emailConfirmed banned# banReason banExpires# userTitle signature avatarID# avatarFileID#", wcf_user_avatar: "avatarID# avatarExtension fileHash", wcf_file: "fileID# filename fileHash fileExtension",
@@ -94,7 +94,7 @@ export const smf: Source = {
   title: "SMF", core: ["members", "boards", "topics", "messages"], folder: "attachments", pictures: "custom_avatar", indexes: [["ban_items", "id_member"], ["attachments", "id_member"], ["pm_recipients", "id_pm"], ["messages", "id_msg"]],
   tables: {
     members: "id_member# member_name real_name passwd email_address date_registered# last_login# is_activated# usertitle signature", ban_items: "id_ban_group# id_member#", ban_groups: "id_ban_group# expire_time# cannot_access# cannot_login# reason",
-    categories: "id_cat# cat_order# name", boards: "id_board# id_cat# id_parent# board_order# name description redirect",
+    categories: "id_cat# cat_order# name", boards: "id_board# id_cat# id_parent# board_order# name description redirect member_groups",
     topics: "id_topic# is_sticky# id_board# id_first_msg# id_member_started# id_poll# num_views# locked# approved# id_redirect_topic#",
     messages: "id_msg# id_topic# poster_time# id_member# subject poster_name modified_time# body approved#", user_likes: "id_member# content_type content_id# like_time#",
     attachments: "id_attach# id_msg# id_member# attachment_type# filename file_hash approved#",
@@ -108,7 +108,8 @@ export const smf: Source = {
   // Categories have numbers of their own, so they get negative ones here.
   *places(d) {
     yield* map(d.each("SELECT * FROM {categories}"), (c) => ({ id: -c.id_cat, parent: 0, kind: "category" as const, title: noTags(c.name), description: "", position: c.cat_order * 100_000 }));
-    yield* map(d.each("SELECT b.*, c.cat_order FROM {boards} b LEFT JOIN {categories} c ON c.id_cat = b.id_cat WHERE COALESCE(b.redirect, '') = ''"), (b) => ({ id: b.id_board, parent: b.id_parent || -b.id_cat, kind: "forum" as const, title: noTags(b.name), description: noTags(b.description), position: (b.cat_order ?? 0) * 100_000 + b.board_order }));
+    // Group 0 are members without a group, -1 are guests.
+    yield* map(d.each("SELECT b.*, c.cat_order FROM {boards} b LEFT JOIN {categories} c ON c.id_cat = b.id_cat WHERE COALESCE(b.redirect, '') = ''"), (b) => ({ id: b.id_board, parent: b.id_parent || -b.id_cat, kind: "forum" as const, title: noTags(b.name), description: noTags(b.description), position: (b.cat_order ?? 0) * 100_000 + b.board_order, closed: b.member_groups !== null && !/(?:^|,)(?:-1|0)(?:,|$)/.test(b.member_groups) }));
   },
   topics: (d) => map(d.each("SELECT t.*, m.subject, m.poster_time, m.poster_name FROM {topics} t JOIN {messages} m ON m.id_msg = t.id_first_msg WHERE COALESCE(t.approved, 1) = 1 AND COALESCE(t.id_redirect_topic, 0) = 0 ORDER BY m.poster_time, t.id_topic"), (t) => ({
     id: t.id_topic, forum: t.id_board, user: t.id_member_started, guest: entities(t.poster_name ?? ""), title: entities(t.subject ?? ""), created: at(t.poster_time), pinned: !!t.is_sticky, locked: !!t.locked, views: t.num_views })),

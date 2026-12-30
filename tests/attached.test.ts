@@ -149,7 +149,7 @@ test("A browser may add a small copy for lists, and it shares the fate of the pi
 test("Pictures wait together with the text of a new member, and moderators see both", async () => {
   saveSettings({ approval: "99" });
   const f = await file("Cleo", "new.png");
-  assert.match((await sendAlbum("Cleo", "My first", [["item", f.key], [`note-${f.key}`, "Judge me"]])).location, /^\/forum\//);
+  assert.match((await sendAlbum("Cleo", "My first", [["item", f.key], [`note-${f.key}`, "Judge me"]])).location, /^\/topic\//);
   const t = titled("My first");
   assert.deepEqual([...await status(guest, f.href), ...await status(b.Anna, f.href, `/album/${t.first_post_id}/${f.key}`), ...await status(b.Cleo, f.href), ...await status(b.Mod, f.href)], [404, 404, 404, 200, 200]);
   const mod = (await b.Mod.get("/mod")).text; assert.match(mod, new RegExp(`/album/${t.first_post_id}/${f.key}`)); assert.match(mod, /Judge me/);

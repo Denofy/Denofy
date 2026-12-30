@@ -8,6 +8,7 @@ process.env.MAIL_DIR = "unused"; // emails stay in the queue
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
+const M = await import("../src/moderation.ts");
 const S = await import("../src/stops.ts");
 const { signups } = await import("../src/auth.ts");
 const { exportUser, deleteUser } = await import("../src/privacy.ts");
@@ -53,6 +54,41 @@ test("A template fills in the form without JavaScript and can be changed", async
   assert.equal(r.status, 303);
   const d = last(); assert.deepEqual([d.kind, d.reason, d.points, Math.round((d.ends_at - Date.now()) / 86400_000)], ["warning", "Please write calmly, Ben.", 1, 10]);
   await b.Mod.post(path, { type: id, filled: id, reason: "x", points: "-5", days: "99999" }); assert.deepEqual([last().points, Math.round((last().ends_at - Date.now()) / 86400_000)], [0, 3650]);
+});
+
+test("A shorter ban has to be meant, and the earlier decision is withdrawn", async () => {
+  const id = uid("Anna"), path = `/member/${id}/ban`, days = () => user("Anna").banned_until && Math.round((user("Anna").banned_until - Date.now()) / 86400_000);
+  await admin.post(path, { days: "0", reason: "Threats" }); const first = last();
+  const r = await b.Mod.post(path, { days: "1", reason: "Rude" });
+  assert.equal(r.status, 422); assert.match(r.text, /banned already, and your ban would end earlier/); assert.match(r.text, /permanently\.[\s\S]*Threats/); assert.equal(last().id, first.id); assert.equal(user("Anna").banned_until, null);
+  const v = { days: "1", reason: "Rude", instead: /name="instead" value="(\d+)"/.exec(r.text)![1] };
+  assert.equal((await b.Ben.post(path, v)).status, 403); assert.equal((await b.Mod.post(path, { ...v, instead: "999" })).status, 422, "it has to be this ban");
+  assert.equal((await b.Mod.post(path, v)).status, 303); assert.equal(days(), 1);
+  assert.ok(db.value("SELECT withdrawn_at FROM decisions WHERE id = ?", first.id)); assert.equal(last().withdrawn_at, null);
+  assert.equal((await b.Mod.post(path, { days: "7", reason: "Again" })).status, 303, "a longer one needs no question"); assert.equal(days(), 7);
+  // Points never make it shorter
+  db.run("DELETE FROM ban_rules"); db.put("ban_rules", ["points"], { points: 2, days: 1 });
+  const type = String(db.value("SELECT MIN(id) FROM warning_types"));
+  await b.Mod.post(`/member/${id}/warn`, { type, filled: type, reason: "x", points: "3", days: "0" }); assert.equal(days(), 7); assert.equal(last().kind, "warning");
+  await b.Mod.post(`/member/${id}/unban`); assert.equal(db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND kind = 'ban' AND withdrawn_at IS NULL", id), 0);
+  // One that is over stays a decision that stood
+  await b.Mod.post(path, { days: "1", reason: "Short" }); const over = last().id; db.run("UPDATE users SET banned_until = 5 WHERE id = ?", id);
+  await b.Mod.post(path, { days: "1", reason: "Next" }); assert.equal(db.value("SELECT withdrawn_at FROM decisions WHERE id = ?", over), null);
+  await b.Mod.post(`/member/${id}/unban`); db.run("DELETE FROM decisions WHERE user_id = ?", id); await b.Anna.post("/login", { name: "Anna", password: PW });
+});
+
+test("The team takes a mistaken warning back", async () => {
+  const id = uid("Anna"), type = String(db.value("SELECT MIN(id) FROM warning_types")), warn = async (points: string) => { await b.Mod.post(`/member/${id}/warn`, { type, filled: type, reason: "Too loud", points, days: "0" }); return db.value("SELECT MAX(id) FROM decisions WHERE kind = 'warning'") as number; };
+  const d = await warn("4"), path = `/member/${id}/warning/${d}/withdraw`; assert.ok(user("Anna").banned_at, "the rule for points applied");
+  assert.match((await b.Mod.get(`/member/${id}`)).text, new RegExp(path));
+  assert.equal((await guest.post(path)).status, 303); assert.equal((await b.Ben.post(path)).status, 403); assert.equal((await b.Mod.post(`/member/${uid("Ben")}/warning/${d}/withdraw`)).status, 404, "the warning of somebody else"); assert.equal(M.activePoints(id), 4);
+  assert.equal((await b.Mod.post(path)).status, 303); assert.equal(M.activePoints(id), 0); assert.equal(user("Anna").banned_at, null, "and the ban that followed");
+  assert.equal(db.value("SELECT target FROM mod_log WHERE action = 'Warning withdrawn'"), "Anna"); assert.equal((await b.Mod.post(path)).status, 404); assert.doesNotMatch((await b.Mod.get(`/member/${id}`)).text, new RegExp(path));
+  await b.Anna.post("/login", { name: "Anna", password: PW }); assert.match((await b.Anna.get("/notifications")).text, /Your warning \(4 points\) was withdrawn/); assert.match((await b.Anna.get(`/decision/${d}`)).text, /This decision was withdrawn/);
+  // An objection that waits is answered with it
+  const next = await warn("1"); await b.Anna.post(`/decision/${next}`, { text: "That wasn't me" }); assert.equal((await b.Mod.post(`/member/${id}/warning/${next}/withdraw`)).status, 303);
+  const x = db.get("SELECT * FROM decisions WHERE id = ?", next)!; assert.ok(x.withdrawn_at && x.answered_at); assert.match(x.answer, /was withdrawn/); assert.doesNotMatch((await b.Mod.get("/mod")).text, /That wasn&#39;t me/);
+  db.run("DELETE FROM ban_rules"); db.run("DELETE FROM decisions WHERE user_id = ?", id);
 });
 
 test("Moderators of the forum stop a member in one topic, with a reason", async () => {

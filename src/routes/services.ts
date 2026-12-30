@@ -2,9 +2,9 @@
 import { tr } from "../i18n.ts";
 import { get, HttpError, notFound, post, safePath } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
-import { logAction } from "../forum.ts";
+import { changeSettings } from "../forum.ts";
 import * as S from "../services.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { settings } from "../settings.ts";
 import { choice, field, layout } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
 
@@ -52,8 +52,7 @@ post("/admin/services", async (c) => {
   }
   const on = (Object.keys(S.SERVICES) as S.ServiceId[]).filter((id) => f.has(`on_${id}`));
   for (const id of on) if (S.SERVICES[id].needs.some((k) => !values[k as Key])) throw new HttpError(422, tr`${S.nameOf(id)} still needs its details before you can turn it on.`);
-  saveSettings({ ...values, services: on.join(","), servicesAsk: f.str("servicesAsk") === "0" ? "0" : "1", adsensePlace: ["top", "both"].includes(f.str("adsensePlace")) ? f.str("adsensePlace") : "bottom" });
-  logAction(me.id, "Settings changed", tr("Analytics and ads"), "/admin/services");
+  changeSettings(me.id, { ...values, services: on.join(","), servicesAsk: f.str("servicesAsk") === "0" ? "0" : "1", adsensePlace: ["top", "both"].includes(f.str("adsensePlace")) ? f.str("adsensePlace") : "bottom" }, "/admin/services");
   return c.redirect("/admin/services", "Settings saved.");
 });
 

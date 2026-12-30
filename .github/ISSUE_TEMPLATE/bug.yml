@@ -1,0 +1,25 @@
+name: Something doesn't work
+description: Report a mistake in Denofy
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Is it a security hole? Then please don't write it here, [report it privately](https://github.com/Denofy/Denofy/security/advisories/new).
+  - type: textarea
+    id: steps
+    attributes: { label: "What did you do?", description: "Step by step, so that we can do the same", placeholder: "1. Open a topic\n2. …" }
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes: { label: "What happened, and what did you expect?", description: "Error messages as text. Administrators find them under Admin > Technology" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version of Denofy, placeholder: "0.10.1" }
+    validations: { required: true }
+  - type: dropdown
+    id: database
+    attributes: { label: Database, options: [PostgreSQL, MySQL, MariaDB, I don't know] }
+  - type: dropdown
+    id: installed
+    attributes: { label: "How is it installed?", options: [With the installer, With Docker, By hand, I only visit a forum] }

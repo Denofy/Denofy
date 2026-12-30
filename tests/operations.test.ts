@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { another } from "./database.ts";
@@ -75,7 +75,8 @@ test("Maintenance: administrators work on, everybody else waits", async () => {
     assert.equal(r.headers["retry-after"], "600");
     assert.match(r.text, /Moving &lt;house&gt;/);
   }
-  for (const path of ["/health", "/robots.txt", "/login", "/static/style.css"]) assert.equal((await visit(path)).status, 200, path);
+  for (const path of ["/health", "/robots.txt", "/login", "/contact", "/report", "/static/style.css"]) assert.equal((await visit(path)).status, 200, path);
+  for (const path of ["/forgot", "/reset/made-up"]) assert.equal((await visit(path)).status, 404, `${path} is answered by the forum`); // without email and with a wrong link
   assert.match((await admin.get("/")).text, /Maintenance mode is on/);
   const again = new Browser();
   assert.equal((await again.post("/login", { name: "Boss", password: PW }, from())).status, 303);
@@ -96,6 +97,15 @@ test("Crawlers: names, speed and overload", async () => {
   assert.equal((await visit("/", from(ip++, { "user-agent": bot }))).status, 200);
   assert.equal((await visit("/", from(ip++, { "user-agent": "nastybot 3" }))).status, 403);
   assert.equal((await visit("/", from(ip++, { "user-agent": "absolutely normal" }))).status, 200); // too short to be meant
+
+  // A word that fits every browser: people still find the way in and to the team, known programs don't
+  db.run("UPDATE settings SET value = 'Mozilla' WHERE key = 'blockedAgents'"); db.run("UPDATE settings SET value = '1' WHERE key = 'blockAi'");
+  const person = () => from(ip++, { "user-agent": "Mozilla/5.0 Firefox/140.0" });
+  assert.equal((await visit("/", person())).status, 403); assert.equal((await visit("/members", person())).status, 403);
+  for (const path of ["/login", "/contact", "/report"]) { assert.equal((await visit(path, person())).status, 200, path); assert.equal((await visit(path, from(ip++, { "user-agent": bot }))).status, 403, path); }
+  for (const path of ["/forgot", "/reset/made-up", "/imprint", "/privacy", "/terms"]) assert.notEqual((await visit(path, person())).status, 403, path);
+  assert.equal((await new Browser().post("/login", { name: "Boss", password: PW }, person())).status, 303);
+  db.run("UPDATE settings SET value = '' WHERE key = 'blockedAgents'");
 
   for (let i = 0; i < 10; i++) assert.equal((await visit("/login", from("203.0.113.9"))).status, 200);
   const r = await visit("/login", from("203.0.113.9"));
@@ -141,7 +151,12 @@ test("Backups: made while running, complete, private, and only once a day", asyn
   assert.equal((await admin.post("/admin/system/backup")).status, 303);
   assert.equal((await anna.post("/admin/system/backup")).status, 403);
   assert.equal(readdirSync(backups).filter((n) => !/^forum-[\w-]+\.jsonl\.gz$/.test(n)).length, 0);
+  const [stuck, fresh] = ["forum-2026-01-01-000000.jsonl.gz.part", "forum-2026-01-02-000000.jsonl.gz.part"].map((n) => join(backups, n));
+  for (const f of [stuck, fresh]) writeFileSync(f, "half");
+  utimesSync(stuck, 1, 1);
   assert.equal(await dailyBackup(Date.now() + 25 * 3600_000), true);
+  assert.ok(!existsSync(stuck), "left over from a server that stopped"); assert.ok(existsSync(fresh), "could still be written");
+  rmSync(fresh);
 });
 
 test("Old backups: a week in full, then one per week, never the last one", () => {
@@ -253,5 +268,24 @@ test("Updates: a copy is made first, and newer databases are refused", async () 
   assert.ok(!(await columnsOf(d)).has("from_the_future"));
   const last = files.list().filter((f) => f.note.startsWith("before-restore")).map((f) => unpacked(f.path)).find((l) => JSON.parse(l[0]).schema === 999);
   assert.ok(last?.some((l) => l.includes("from_the_future")));
+  await d.close();
+});
+
+test("An update that fails: one copy, however often the forum starts, and the message leads back to it", async () => {
+  const url = await another(), d = await connect(url), kind = d.dialect.kind, backups = join(dir, "failing"), start = () => run("make-backup.ts", [], { DATABASE_URL: url, BACKUP_DIR: backups });
+  await runScript(d, `${VERSION_TABLE}; INSERT INTO schema_version (version) VALUES (1)`); await runScript(d, stepOf(0, kind));
+  await runScript(d, "INSERT INTO settings VALUES ('name', 'Old forum'); CREATE TABLE message_reactions (id INTEGER)");
+  for (let i = 0; i < 3; i++) {
+    const r = start(), [copy, ...more] = files.list(backups); assert.notEqual(r.status, 0); assert.equal(more.length, 0, `start ${i + 1}`); assert.equal(copy.note, "before-update-1");
+    assert.match(r.stderr, /Step \d+ of updating the database failed: /); assert.ok(r.stderr.includes(`npm run restore -- ${copy.path}`)); assert.match(r.stderr, kind === "mysql" ? /First restore/ : /Nothing is half done/);
+  }
+  const [copy] = files.list(backups);
+  // Somebody used the forum with the version before: what they wrote needs a copy, too
+  await runScript(d, `INSERT INTO users (username, username_key, email, pass_hash, created_at, last_seen_at) VALUES ('Late', 'late', 'late@x.example', 'x', 1, ${Date.now() + 5000})`);
+  start(); assert.equal(files.list(backups).length, 2);
+  await runScript(d, "DROP TABLE message_reactions");
+  const back = run("restore.ts", [copy.path], { DATABASE_URL: url, BACKUP_DIR: backups }); assert.equal(back.status, 0, back.stderr);
+  const r = start(); assert.equal(r.status, 0, r.stderr); assert.equal((await d.query("SELECT version FROM schema_version")).rows[0].version, migrations.length);
+  assert.equal((await d.query(`SELECT value FROM settings WHERE ${kind === "mysql" ? '"key"' : "key"} = 'name'`)).rows[0].value, "Old forum");
   await d.close();
 });

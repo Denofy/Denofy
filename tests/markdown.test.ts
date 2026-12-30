@@ -86,3 +86,13 @@ test("The search sees no more than a reader who opens nothing", () => {
   for (const s of ["```\n::: spoiler\nzebra\n:::\n```", "- a\n- b\n\n::: spoiler\nx\n:::\nzebra", "    ::: spoiler\nzebra"]) assert.match(withoutSpoilers(s), /zebra/, s);
   assert.equal(readable(withoutSpoilers("- a\n    - b\n\n> c\n\n::: spoiler\nx\n:::\n3. d")), "a b c d");
 });
+
+test("A short text never becomes a very long page, and asks for no more than it needs", () => {
+  const wide = `${"a|".repeat(20)}\n${"-|".repeat(20)}\n`, long = md(wide + "|\n".repeat(9900));
+  assert.ok(long.length < 1_000_000, `${long.length} characters`);
+  assert.match(md("a|b|c\n-|-|-:\n1|2|3\n1|2\n1|"), /<tr><td>1<\/td><td>2<\/td><td class="end">3<\/td><\/tr><tr><td>1<\/td><td>2<\/td><td><\/td><\/tr><tr><td>1<\/td><td colspan="2"><\/td><\/tr>/);
+  const asked: string[] = [], names = Array.from({ length: 3000 }, (_, i) => `@n${i}`).join(" ");
+  const r = renderMarkdown(`@mara @mara ${names} @mara`, (n) => { asked.push(n); return known(n); });
+  assert.equal(asked.length, 100); assert.equal(asked.filter((n) => n === "mara").length, 1);
+  assert.equal(r.html.match(/class="mention"/g)!.length, 3);
+});

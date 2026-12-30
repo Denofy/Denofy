@@ -12,6 +12,8 @@ export interface Driver {
   /** No statement may take longer. 0 = no limit. */
   limit(ms: number): Promise<unknown>;
   close(): Promise<void>;
+  /** Ends the connection at once, without asking the other side, which may be gone. */
+  cut(): void;
   /** Told once when the connection is gone. */
   onLost(fn: () => void): void;
 }
@@ -61,6 +63,7 @@ async function postgres(url: string): Promise<Driver> {
     },
     limit: (ms) => client.query(`SET statement_timeout = ${ms}`),
     close: () => client.end(),
+    cut: () => client.connection.stream.destroy(),
     onLost(fn) { lost = fn; },
   };
 }
@@ -107,6 +110,7 @@ async function mysql(url: string): Promise<Driver> {
     // MySQL only stops reading, MariaDB counts in seconds
     limit: (ms) => conn.query(maria ? `SET SESSION max_statement_time = ${ms / 1000}` : `SET SESSION max_execution_time = ${ms}`),
     close: () => conn.end(),
+    cut: () => conn.destroy(),
     onLost(fn) { lost = fn; },
   };
 }

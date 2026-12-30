@@ -8,7 +8,7 @@ import { counted, language, wordsOf, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
 import { current, TONES } from "../announcements.ts";
 import type { Access } from "../access.ts";
-import type { Ctx } from "../http.ts";
+import { Redirect, type Ctx } from "../http.ts";
 import { arranged, entries, isMenuAddress, type Item } from "../menu.ts";
 import { db, perRow, type Row } from "../db.ts";
 import { esc, html, raw, type Raw, spoken } from "../html.ts";
@@ -61,13 +61,15 @@ export const tally = (n: number): Raw => n ? html`<span class="tally" title="${p
 
 /** `at` is needed where the same page is also the answer to a form with another address. */
 export function pager(c: Ctx, page: number, pages: number, label = "Pages", at = c.path): Raw {
-  if (pages < 2) return html``;
   const href = (n: number) => {
     const p = new URLSearchParams(c.url.searchParams);
     p.delete("quote");
     n === 1 ? p.delete("page") : p.set("page", String(n));
     return at + (p.size ? "?" + p : "");
   };
+  // Something was removed since, or somebody typed a number: the last page, instead of saying that there is nothing
+  if (pages > 0 && page > pages && c.req.method === "GET") throw new Redirect(href(pages));
+  if (pages < 2) return html``;
   const nums = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
   return html`<nav class="pager" aria-label="${label}">
     ${page > 1 && html`<a href="${href(page - 1)}" rel="prev">Previous</a>`}

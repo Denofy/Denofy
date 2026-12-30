@@ -11,13 +11,14 @@ import { isLastAdmin } from "../privacy.ts";
 import { ban, unban } from "../moderation.ts";
 import { disable } from "../twofactor.ts";
 import { config, mailEnabled } from "../config.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { settings } from "../settings.ts";
 import { fits, LEVELS } from "../forum-tree.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, choice, chosenSymbol, field, forumSign, icon, when, layout, pager, problem, select, symbolPicker, userLink, groupSign, signPicker, teamTag } from "../views/layout.ts";
-import { forgetTitles, labels, logAction } from "../forum.ts";
+import { changeSettings, forgetTitles, labels, logAction } from "../forum.ts";
 import { onlyTexts, questionsOf } from "../questions.ts";
 import * as AR from "../admin-rights.ts";
+import * as C from "../community.ts";
 import { isKind, KINDS } from "../areas.ts";
 import { labelTag } from "../views/layout.ts";
 import { areasFor, menu, permissionsAt } from "../admin-menu.ts";
@@ -36,7 +37,7 @@ export { adminPage };
 
 type Values = ReturnType<typeof settings>;
 /** The settings, one page for each part. The first one is at /admin/settings itself. */
-const PARTS: Record<string, [string, (c: Ctx, s: Values) => Raw]> = {
+const PARTS: Record<string, [string, (c: Ctx, s: Values, error: string) => Raw]> = {
   forum: ["The forum", (c, s) => html`${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
       ${languages.size > 1 && select(tr("Language"), "language", [...languages.values()].map((l): [string, string] => [l.code, l.name]), s.language)}
       ${choice(tr("Notice about cookies"), "cookieNotice", [["1", tr("Show it until it is closed")], ["0", tr("Don't show it")]], s.cookieNotice)}
@@ -53,13 +54,13 @@ const PARTS: Record<string, [string, (c: Ctx, s: Values) => Raw]> = {
       ${select(tr("Time between two changes of a name"), "nameWait", [["0", tr("None")], ...[7, 30, 90, 180, 365].map((n): [number, string] => [n, plural(n, "day", "days")])], s.nameWait)}
       ${select(tr("Show an earlier name on the profile"), "nameShow", [["0", tr("Never, only the team sees it")], ...[30, 90, 180, 365].map((n): [number, string] => [n, tr`For ${plural(n, "day", "days")}`]), ["36500", tr("Always")]], s.nameShow)}
       <p class="hint">Earlier names stay reserved for the member in any case, and the log says who changed what.</p>`],
-  guard: ["Protection", (c, s) => html`${select(tr("Approve new members' posts"), "approval", [["0", tr("Off: everything appears right away")], ["1", tr("First post is reviewed")], ["3", tr("First 3 posts are reviewed")], ["10", tr("First 10 posts are reviewed")]], s.approval)}
+  guard: ["Protection", (c, s, error) => html`${select(tr("Approve new members' posts"), "approval", [["0", tr("Off: everything appears right away")], ["1", tr("First post is reviewed")], ["3", tr("First 3 posts are reviewed")], ["10", tr("First 10 posts are reviewed")]], s.approval)}
       ${select(tr("Links from new members"), "holdLinks", [["0", tr("Appear right away")], ["1", tr("Reviewed until the first post is up")], ["3", tr("Reviewed during the first 3 posts")], ["10", tr("Reviewed during the first 10 posts")]], s.holdLinks)}
       ${select(tr("Hide a post until a moderator decides"), "hideReports", [["0", tr("Never automatically")], ["2", tr("After 2 reports by regular members")], ["3", tr("After 3 reports by regular members")], ["5", tr("After 5 reports by regular members")]], s.hideReports)}
       ${choice(tr("Ask stopforumspam.com at sign-up"), "spamDb", [["0", tr("No, nothing leaves this server")], ["hold", tr("Yes, and review the posts of hits")], ["refuse", tr("Yes, and refuse hits")]], s.spamDb)}
       <p class="hint">If you turn this on, the IP address and a hash of the email address are sent there with every sign-up. Say so in your privacy policy.</p>
       ${choice(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
-      <details class="folds"><summary>${tr("Check at sign-up")}<small>${s.signupQuestion || (s.signupCheck === "calc" ? tr("The browser does a small calculation") : tr("Off"))}</small></summary>${field({ label: tr("Question at sign-up"), name: "signupQuestion", value: s.signupQuestion, hint: tr("Something people in your field know, but programs don't. Leave empty for none."), attrs: 'maxlength="150"' })}
+      <details class="folds"${!!error && raw(" open")}><summary>${tr("Check at sign-up")}<small>${s.signupQuestion || (s.signupCheck === "calc" ? tr("The browser does a small calculation") : tr("Off"))}</small></summary>${field({ label: tr("Question at sign-up"), name: "signupQuestion", value: s.signupQuestion, hint: tr("Something people in your field know, but programs don't. Leave empty for none."), attrs: 'maxlength="150"' })}
       ${field({ label: tr("Accepted answers"), name: "signupAnswer", value: s.signupAnswer, hint: tr("Separate several with commas. Upper and lower case don't matter."), attrs: 'maxlength="200"' })}
       ${choice(tr("Instead of the question"), "signupCheck", [["", tr("Nothing, everyone answers it")], ["calc", tr("The browser does a small calculation")], ["recaptcha", tr("reCAPTCHA by Google")], ["turnstile", tr("Turnstile by Cloudflare")]], s.signupCheck)}
       <p class="hint">The calculation takes about a second and asks nobody else. It slows programs down, but doesn't stop all of them. Without a question above, whoever can't do it may still sign up, but a moderator has to approve a first post. reCAPTCHA and Turnstile always need a question, for everyone without JavaScript. With reCAPTCHA or Turnstile, browsers load a part of the sign-up page from Google or Cloudflare and data of your visitors goes there. Say so in your privacy policy.</p>
@@ -86,8 +87,8 @@ const PARTS: Record<string, [string, (c: Ctx, s: Values) => Raw]> = {
 };
 const partAt = (key: string) => key === "forum" ? "/admin/settings" : `/admin/settings/${key}`;
 const settingsPage = (c: Ctx, now: string, body: Raw): Raw => adminPage(c, "Settings", html`${tabs(tr("Parts of the settings"), [...trPairs(Object.entries(PARTS).map(([k, [l]]): [string, string] => [k, l])), ["mail", tr("Email")] as [string, string]].map(([k, l]) => [partAt(k), l]), partAt(now))}${body}`);
-const settingsPart = (c: Ctx, key: string) => c.html(settingsPage(c, key, html`<form method="post" action="/admin"><input type="hidden" name="part" value="${key}"><section class="panel form"><h2>${tr(PARTS[key][0])}</h2>
-      ${PARTS[key][1](c, settings())}</section>${saveBar(tr("Save settings"))}</form>`));
+const settingsPart = (c: Ctx, key: string, error = "", v: Partial<Values> = {}) => c.html(settingsPage(c, key, html`${problem(error)}<form method="post" action="/admin"><input type="hidden" name="part" value="${key}"><section class="panel form"><h2>${tr(PARTS[key][0])}</h2>
+      ${PARTS[key][1](c, { ...settings(), ...v }, error)}</section>${saveBar(tr("Save settings"))}</form>`), error ? 422 : 200);
 get("/admin/settings", (c) => { c.needAdmin(); return settingsPart(c, "forum"); });
 get("/admin/settings/mail", (c) => {
   c.needAdmin();
@@ -104,15 +105,10 @@ get("/admin/settings/:part", (c) => {
 const days = (n: number, least: number) => String(n > 0 ? Math.min(Math.max(least, n), 3650) : 0);
 post("/admin", async (c) => {
   const me = c.needAdmin();
-  const f = await c.form();
-  if (f.str("staff2fa") === "1" && !me.totp_at) throw new HttpError(422, "Set up two-factor login for your own account first, or you would lock yourself out.");
-  if (f.str("signupQuestion") && !f.str("signupAnswer").replaceAll(",", "").trim()) throw new HttpError(422, "The question at sign-up needs an accepted answer.");
-  const check = ["calc", "recaptcha", "turnstile"].includes(f.str("signupCheck")) ? f.str("signupCheck") : "", captcha = { recaptchaKey: f.str("recaptchaKey", 100), recaptchaSecret: f.str("recaptchaKey") ? f.secret("recaptchaSecret").trim().slice(0, 100) || settings().recaptchaSecret : "",
-    turnstileKey: f.str("turnstileKey", 100), turnstileSecret: f.str("turnstileKey") ? f.secret("turnstileSecret").trim().slice(0, 100) || settings().turnstileSecret : "" };
-  if (check && check !== "calc" && !f.str("signupQuestion")) throw new HttpError(422, "Also set a question at sign-up. Without one, nobody without JavaScript could sign up.");
-  if (check === "recaptcha" && !(captcha.recaptchaKey && captcha.recaptchaSecret)) throw new HttpError(422, "Enter both keys from Google for reCAPTCHA.");
-  if (check === "turnstile" && !(captcha.turnstileKey && captcha.turnstileSecret)) throw new HttpError(422, "Enter both keys from Cloudflare for Turnstile.");
-  saveSettings({
+  const f = await c.form(), s = settings(), part = Object.hasOwn(PARTS, f.str("part")) ? f.str("part") : "forum", agent = String(c.req.headers["user-agent"] ?? "").toLowerCase();
+  const check = ["calc", "recaptcha", "turnstile"].includes(f.str("signupCheck")) ? f.str("signupCheck") : "", captcha = { recaptchaKey: f.str("recaptchaKey", 100), recaptchaSecret: f.str("recaptchaKey") ? f.secret("recaptchaSecret").trim().slice(0, 100) || s.recaptchaSecret : "",
+    turnstileKey: f.str("turnstileKey", 100), turnstileSecret: f.str("turnstileKey") ? f.secret("turnstileSecret").trim().slice(0, 100) || s.turnstileSecret : "" };
+  const values: Partial<Values> = {
     ...(f.has("signupCheck") ? { signupCheck: check, ...captcha } : {}),
     ...(f.has("name") ? { name: f.str("name", 40) || "Denofy" } : {}),
     ...(f.has("registration") ? { registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1" } : {}),
@@ -136,8 +132,18 @@ post("/admin", async (c) => {
     ...(f.has("unusedDays") ? { unusedDays: days(f.int("unusedDays"), 180), unconfirmedDays: days(f.int("unconfirmedDays"), 7), logDays: days(f.int("logDays"), 30) } : {}),
     ...(f.has("binDays") ? { binDays: String(Math.min(Math.max(0, f.int("binDays")), 3650)) } : {}),
     ...(f.has("approval") ? { approval: String(Math.min(Math.max(0, f.int("approval")), 100)) } : {}),
-  });
-  return c.redirect(partAt(Object.hasOwn(PARTS, f.str("part")) ? f.str("part") : "forum"), "Settings saved.");
+  };
+  const own = values.blockedAgents?.split("\n").find((l) => l && agent.includes(l.toLowerCase()));
+  const wrong = f.str("staff2fa") === "1" && !me.totp_at ? "Set up two-factor login for your own account first, or you would lock yourself out."
+    : f.str("signupQuestion") && !f.str("signupAnswer").replaceAll(",", "").trim() ? "The question at sign-up needs an accepted answer."
+    : check && check !== "calc" && !f.str("signupQuestion") ? "Also set a question at sign-up. Without one, nobody without JavaScript could sign up."
+    : check === "recaptcha" && !(captcha.recaptchaKey && captcha.recaptchaSecret) ? "Enter both keys from Google for reCAPTCHA."
+    : check === "turnstile" && !(captcha.turnstileKey && captcha.turnstileSecret) ? "Enter both keys from Cloudflare for Turnstile."
+    : own ? tr`“${own}” is part of the name that your own browser sends. You would shut out people, too.` : "";
+  // Secrets aren't sent back, so the hint beside them has to speak of the saved ones
+  if (wrong) return settingsPart(c, part, wrong, { ...values, ...(f.has("blockedAgents") ? { blockedAgents: f.text("blockedAgents").slice(0, 2000) } : {}), recaptchaSecret: s.recaptchaSecret, turnstileSecret: s.turnstileSecret });
+  changeSettings(me.id, values, partAt(part));
+  return c.redirect(partAt(part), "Settings saved.");
 });
 
 /* ---------- Forums ---------- */
@@ -273,11 +279,15 @@ post("/admin/forums/:id", (c) => saveNode(c, nodeOr404(c)));
 post("/admin/forums/:id/delete", (c) => {
   c.needAdmin();
   const n = nodeOr404(c);
-  if (childrenOf(c, n.id).length || db.get("SELECT 1 FROM topics WHERE forum_id = ? LIMIT 1", n.id)) {
+  if (childrenOf(c, n.id).length || db.get("SELECT 1 FROM topics WHERE forum_id = ? AND merged_into IS NULL LIMIT 1", n.id)) {
     return c.html(nodeForm(c, n, "There are still forums or topics in here (deleted ones count too). Move them first."), 422);
   }
-  db.run("DELETE FROM nodes WHERE id = ?", n.id);
-  db.run("DELETE FROM watches WHERE kind = 'forum' AND ref = ?", n.id);
+  db.tx(() => {
+    // What is left of merged topics only leads to where their posts are now, and goes there, too
+    for (const t of db.all("SELECT t.id, x.forum_id FROM topics t JOIN topics x ON x.id = t.merged_into WHERE t.forum_id = ?", n.id)) db.run("UPDATE topics SET forum_id = ? WHERE id = ?", t.forum_id, t.id);
+    db.run("DELETE FROM nodes WHERE id = ?", n.id);
+    db.run("DELETE FROM watches WHERE kind = 'forum' AND ref = ?", n.id);
+  });
   logAction(c.user!.id, "Forum deleted", n.title);
   return c.redirect("/admin/forums", tr`“${n.title}” deleted.`);
 });
@@ -462,6 +472,7 @@ post("/admin/groups", async (c) => {
   const f = await c.form();
   const name = f.str("name", 40);
   if (!name) return c.html(groupPage(c, "Enter a name."), 422);
+  if (C.nameTaken(name)) return c.html(groupPage(c, "There is a group with this name already."), 422);
   if (f.has("staff")) mustMayGive(c.access, db.get("SELECT * FROM groups WHERE id = ?", MODERATOR)!);
   const from = f.has("staff") ? MODERATOR : MEMBER;
   const id = db.run("INSERT INTO groups (name, is_staff) VALUES (?, ?)", name, f.has("staff") ? 1 : 0).id;
@@ -522,16 +533,19 @@ const labelPage = (c: Ctx, error = "") => adminPage(c, tr("Labels"), html`${prob
     <td><form method="post" action="/admin/labels/${l.id}/delete" data-confirm="Delete label “${l.name}”? The topics are kept."><button class="act bad">Delete</button></form></td></tr>`)}</tbody></table></div>`}`);
 get("/admin/labels", (c) => { c.needAdmin(); return c.html(labelPage(c)); });
 post("/admin/labels", async (c) => {
-  c.needAdmin();
+  const me = c.needAdmin();
   const f = await c.form();
   const name = f.str("name", 24);
   if (!name) return c.html(labelPage(c, "Enter a name."), 422);
   db.run("INSERT INTO labels (name, color) VALUES (?, ?)", name, Math.min(Math.max(0, f.int("color")), 5));
+  logAction(me.id, "Label created", name, "/admin/labels");
   return c.redirect("/admin/labels", tr`Label “${name}” created.`);
 });
 post("/admin/labels/:id/delete", (c) => {
-  c.needAdmin();
-  db.run("DELETE FROM labels WHERE id = ?", c.id);
-  db.run("DELETE FROM watches WHERE kind = 'label' AND ref = ?", c.id);
+  const me = c.needAdmin(), l = db.get("SELECT * FROM labels WHERE id = ?", c.id);
+  if (!l) throw notFound();
+  db.run("DELETE FROM labels WHERE id = ?", l.id);
+  db.run("DELETE FROM watches WHERE kind = 'label' AND ref = ?", l.id);
+  logAction(me.id, "Label deleted", l.name, "/admin/labels");
   return c.redirect("/admin/labels", "Label deleted.");
 });

@@ -4,11 +4,13 @@ import { tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
-import { fullDate, plural, shortDate, url } from "../util.ts";
+import { DAY, fullDate, plural, shortDate, url } from "../util.ts";
 import { field, layout, problem, select, when } from "../views/layout.ts";
 import { adder, adminPage } from "../views/admin.ts";
 import { modAt } from "../views/cases.ts";
 import * as M from "../moderation.ts";
+import { isBanned } from "../auth.ts";
+import { logAction } from "../forum.ts";
 
 /** The member a team member wants to act on. */
 export function target(c: Ctx, right: Team): Row {
@@ -63,18 +65,30 @@ post("/member/:id/warn", async (c) => {
   // A warning doesn't say what happens to the post
   return report ? c.redirect(`/mod#report-${report}`, `${said} ${tr("The report about the post still waits for your decision.")}`) : c.redirect(home(u), said);
 });
+/** Somebody else may have decided meanwhile. An earlier end has to be meant. */
+const shorterPage = (c: Ctx, u: Row, days: number, reason: string) => layout(c, { title: tr`Ban ${u.username}`, narrow: true, body: html`<h1>Ban ${u.username}</h1>${problem("This member is banned already, and your ban would end earlier.")}
+  <section class="panel form"><h2>The ban until now</h2><p>Banned ${u.banned_until ? tr`until ${shortDate(u.banned_until)}` : tr("permanently")}.${u.ban_reason && tr` Reason: ${u.ban_reason}`}</p></section>
+  <form method="post" action="/member/${u.id}/ban" class="panel form"><h2>Your ban</h2><p>${plural(days, "day", "days")}. ${tr`Reason: ${reason}`}</p><input type="hidden" name="days" value="${days}"><input type="hidden" name="reason" value="${reason}"><input type="hidden" name="instead" value="${u.ban_id ?? 0}">
+    <div class="row"><button class="btn danger">Replace it with the shorter ban</button><a class="btn quiet" href="${home(u)}">Leave it as it is</a></div></form>` });
 post("/member/:id/ban", async (c) => {
-  const u = target(c, "ban");
-  const f = await c.form();
-  const reason = f.str("reason");
+  c.needTeam("ban");
+  const f = await c.form(), u = target(c, "ban"), reason = f.str("reason"), days = within(f.int("days"), 0, 3650);
   if (!reason) throw new HttpError(422, "Give a reason for the ban.");
-  M.ban(u, c.user!.id, Math.min(Math.max(0, f.int("days")), 3650), reason);
+  if (days && isBanned(u) && (u.banned_until ?? Infinity) > Date.now() + days * DAY && f.str("instead") !== String(u.ban_id ?? 0)) return c.html(shorterPage(c, u, days, reason), 422);
+  M.ban(u, c.user!.id, days, reason);
   return c.redirect(home(u), tr`${u.username} is banned.`);
 });
 post("/member/:id/unban", (c) => {
   const u = target(c, "ban");
+  if (!isBanned(u)) return c.redirect(home(u), tr`${u.username} isn't banned.`);
   M.unban(u, c.user!.id);
   return c.redirect(home(u), "Ban lifted.");
+});
+post("/member/:id/warning/:decision/withdraw", (c) => {
+  const u = target(c, "warn"), d = db.get("SELECT * FROM decisions WHERE id = ? AND user_id = ? AND kind = 'warning' AND withdrawn_at IS NULL", Number(c.params.decision) || 0, u.id);
+  if (!d) throw notFound("This warning doesn't exist or was already withdrawn.");
+  M.withdrawWarning(d, c.user!.id);
+  return c.redirect(home(u), "Warning withdrawn.");
 });
 post("/member/:id/spam", (c) => {
   const u = target(c, "spam");
@@ -171,28 +185,34 @@ const rulesPage = (c: Ctx, error = "", v?: Row) => adminPage(c, tr("Warnings"), 
 const within = (n: number, min: number, max: number) => Math.min(Math.max(min, n), max);
 get("/admin/warnings", (c) => { c.needAdmin(); return c.html(rulesPage(c)); });
 post("/admin/warnings/type", async (c) => {
-  c.needAdmin();
+  const me = c.needAdmin();
   const f = await c.form();
   const old = db.get("SELECT * FROM warning_types WHERE id = ?", f.int("id")), given = f.str("title", 80), v: Row = { id: old?.id, title: old && given === tr(old.title) ? old.title : given, text: f.text("text").slice(0, 1000), points: within(f.int("points"), 0, 100), days: within(f.int("days"), 0, 3650) };
   if (f.int("id") && !old) throw notFound();
   if (!given) return c.html(rulesPage(c, "Enter what happened.", v), 422);
   if (old) db.run("UPDATE warning_types SET title = ?, points = ?, days = ?, text = ? WHERE id = ?", v.title, v.points, v.days, v.text, old.id);
   else db.run("INSERT INTO warning_types (title, points, days, text) VALUES (?, ?, ?, ?)", v.title, v.points, v.days, v.text);
+  logAction(me.id, "Template for warnings saved", `${v.title}: ${plural(v.points, "point", "points")}`, "/admin/warnings");
   return c.redirect("/admin/warnings", old ? tr`“${given}” saved.` : "Reason added.");
 });
 post("/admin/warnings/type/:id/delete", (c) => {
-  c.needAdmin();
-  db.run("DELETE FROM warning_types WHERE id = ?", c.id);
+  const me = c.needAdmin(), t = db.get("SELECT * FROM warning_types WHERE id = ?", c.id);
+  if (!t) throw notFound();
+  db.run("DELETE FROM warning_types WHERE id = ?", t.id);
+  logAction(me.id, "Template for warnings deleted", t.title, "/admin/warnings");
   return c.redirect("/admin/warnings", "Reason deleted. Warnings already given stay.");
 });
+const ruleName = (r: { points: number; days: number } | Row) => `${plural(r.points, "point", "points")}: ${r.days ? plural(r.days, "day", "days") : tr("Permanent")}`;
 post("/admin/warnings/rule", async (c) => {
-  c.needAdmin();
-  const f = await c.form();
-  db.put("ban_rules", ["points"], { points: within(f.int("points"), 1, 1000), days: within(f.int("days"), 0, 3650) });
+  const me = c.needAdmin(), f = await c.form(), points = within(f.int("points"), 1, 1000), days = within(f.int("days"), 0, 3650);
+  db.put("ban_rules", ["points"], { points, days });
+  logAction(me.id, "Automatic ban saved", ruleName({ points, days }), "/admin/warnings");
   return c.redirect("/admin/warnings", "Rule saved.");
 });
 post("/admin/warnings/rule/:id/delete", (c) => {
-  c.needAdmin();
-  db.run("DELETE FROM ban_rules WHERE points = ?", c.id);
+  const me = c.needAdmin(), r = db.get("SELECT * FROM ban_rules WHERE points = ?", c.id);
+  if (!r) throw notFound();
+  db.run("DELETE FROM ban_rules WHERE points = ?", r.points);
+  logAction(me.id, "Automatic ban deleted", ruleName(r), "/admin/warnings");
   return c.redirect("/admin/warnings", "Rule deleted.");
 });

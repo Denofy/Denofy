@@ -106,7 +106,7 @@ const flarum: Source = {
   title: "Flarum", core: ["users", "discussions", "posts"], folder: "", pictures: "public/assets/avatars", indexes: [["discussion_tag", "discussion_id"], ["dialog_user", "dialog_id"], ["recipients", "discussion_id"]],
   tables: {
     users: "id# username email is_email_confirmed# password bio avatar_url joined_at last_seen_at suspended_until suspend_reason",
-    tags: "id# name slug description parent_id# position#", discussion_tag: "discussion_id# tag_id#",
+    tags: "id# name slug description parent_id# position# is_restricted#", discussion_tag: "discussion_id# tag_id#",
     discussions: "id# title created_at user_id# is_sticky# is_locked# hidden_at view_count# best_answer_post_id# is_private# is_approved#",
     polls: "id# question discussion_id# post_id# public_poll# end_date allow_multiple_votes# max_votes# settings", poll_options: "id# answer poll_id#", poll_votes: "poll_id# option_id# user_id#",
     dialogs: "id# name", dialog_messages: "id# dialog_id# user_id# content created_at hidden_at type", dialog_user: "dialog_id# user_id# joined_at left_at", recipients: "discussion_id# user_id# removed_at",
@@ -117,15 +117,15 @@ const flarum: Source = {
     banned: time(u.suspended_until) > Date.now(), bannedUntil: time(u.suspended_until), reason: u.suspend_reason ?? "", bio: u.bio ?? "", picture: /^[\w.-]+$/.test(u.avatar_url ?? "") ? [u.avatar_url] : undefined })),
   *places(d) {
     yield { id: 0, parent: 0, kind: "forum", title: "General", description: "Topics without a tag", position: 1e6 };
-    yield* map(d.each("SELECT * FROM {tags}"), (t): Place => ({ id: t.id, parent: t.parent_id ?? 0, kind: t.position === null ? "label" : "forum", title: t.name, description: t.description ?? "", position: t.position ?? 0, slug: t.slug }));
+    yield* map(d.each("SELECT * FROM {tags}"), (t): Place => ({ id: t.id, parent: t.parent_id ?? 0, kind: t.position === null && !t.is_restricted ? "label" : "forum", title: t.name, description: t.description ?? "", position: t.position ?? 0, slug: t.slug, closed: !!t.is_restricted }));
   },
   *topics(d) {
     const tags = d.all("SELECT * FROM {tags}"), byId = new Map(tags.map((t) => [t.id, t]));
     for (const t of d.each("SELECT * FROM {discussions} WHERE hidden_at IS NULL AND COALESCE(is_private, 0) = 0 AND COALESCE(is_approved, 1) = 1 ORDER BY created_at, id")) {
       const mine = d.all("SELECT tag_id FROM {discussion_tag} WHERE discussion_id = ?", t.id).map((x) => byId.get(x.tag_id)).filter((x): x is Row => !!x);
-      // A child tag says more than the tag above it.
-      const place = mine.find((x) => x.position !== null && x.parent_id) ?? mine.find((x) => x.position !== null);
-      yield { id: t.id, forum: place?.id ?? 0, labels: mine.filter((x) => x.position === null).map((x) => x.id), user: t.user_id ?? 0, title: t.title, created: time(t.created_at), pinned: !!t.is_sticky, locked: !!t.is_locked, views: t.view_count ?? 0, solution: t.best_answer_post_id ?? 0 };
+      // Only those who may see all of its tags see a topic, so a restricted one comes first. A child tag says more than the tag above it.
+      const weight = (x: Row) => (x.is_restricted ? 2 : 0) + (x.parent_id ? 1 : 0), place = mine.filter((x) => x.position !== null || x.is_restricted).sort((a, b) => weight(b) - weight(a))[0];
+      yield { id: t.id, forum: place?.id ?? 0, labels: mine.filter((x) => x.position === null && !x.is_restricted).map((x) => x.id), user: t.user_id ?? 0, title: t.title, created: time(t.created_at), pinned: !!t.is_sticky, locked: !!t.is_locked, views: t.view_count ?? 0, solution: t.best_answer_post_id ?? 0 };
     }
   },
   posts: (d) => map(d.each("SELECT * FROM {posts} WHERE type = 'comment' AND hidden_at IS NULL AND COALESCE(is_private, 0) = 0 AND COALESCE(is_approved, 1) = 1 ORDER BY created_at, id"), (p) => ({ id: p.id, topic: p.discussion_id, user: p.user_id ?? 0, created: time(p.created_at), edited: time(p.edited_at), text: (x) => fromFlarum(p.content ?? "", x) })),
@@ -160,7 +160,7 @@ const discourse: Source = {
   tables: {
     users: "id# username created_at last_seen_at active# staged# suspended_till title password_hash salt password_algorithm uploaded_avatar_id#", user_passwords: "user_id# password_hash password_salt password_algorithm",
     user_emails: "user_id# email primary#", user_profiles: "user_id# bio_raw location",
-    categories: "id# name slug description parent_category_id# position# topic_id#",
+    categories: "id# name slug description parent_category_id# position# topic_id# read_restricted#",
     topics: "id# title created_at user_id# category_id# archetype pinned_at closed# archived# deleted_at visible# views#",
     posts: "id# topic_id# user_id# raw created_at last_version_at version# post_type# deleted_at hidden# post_number#",
     polls: "id# post_id# name type# status# results# visibility# max# close_at title", poll_options: "id# poll_id# html", poll_votes: "poll_id# poll_option_id# user_id#", topic_allowed_users: "topic_id# user_id#",
@@ -173,7 +173,7 @@ const discourse: Source = {
     return { id: u.id, name: u.username, email: u.email ?? "", pass: /^[0-9a-f]{64}$/.test(h) && salt && Number(rounds) > 0 && Number(rounds) <= 2_000_000 ? wrapOld("pbkdf2", h, salt, rounds!) : "", created: time(u.created_at), seen: time(u.last_seen_at), verified: !!u.active,
       banned: time(u.suspended_till) > Date.now(), bannedUntil: time(u.suspended_till), location: u.location ?? "", bio: u.bio_raw ?? "", title: u.title ?? "", picture: u.avatar ? [u.avatar.replace(/^\//, ""), u.avatar.replace(/^\/?uploads\//, "")] : undefined };
   }),
-  places: (d) => map(d.each("SELECT * FROM {categories}"), (c) => ({ id: c.id, parent: c.parent_category_id ?? 0, kind: "forum", title: c.name, description: entities((c.description ?? "").replace(/<[^>]*>/g, "")), position: c.position ?? 0, slug: c.slug })),
+  places: (d) => map(d.each("SELECT * FROM {categories}"), (c) => ({ id: c.id, parent: c.parent_category_id ?? 0, kind: "forum", title: c.name, description: entities((c.description ?? "").replace(/<[^>]*>/g, "")), position: c.position ?? 0, slug: c.slug, closed: !!c.read_restricted })),
   topics: (d) => map(d.each(`SELECT t.*, COALESCE(s.answer_post_id, CAST(f.value AS INTEGER), 0) solution FROM {topics} t LEFT JOIN {discourse_solved_solved_topics} s ON s.topic_id = t.id LEFT JOIN {topic_custom_fields} f ON f.topic_id = t.id AND f.name = 'accepted_answer_post_id'
       WHERE t.archetype <> 'private_message' AND t.deleted_at IS NULL AND COALESCE(t.visible, 1) = 1 AND t.id NOT IN (SELECT topic_id FROM {categories} WHERE topic_id IS NOT NULL) GROUP BY t.id ORDER BY t.created_at, t.id`), (t) => ({
     id: t.id, forum: t.category_id ?? 0, user: t.user_id, title: t.title, created: time(t.created_at), pinned: !!t.pinned_at, locked: !!(t.closed || t.archived), views: t.views ?? 0, solution: t.solution })),

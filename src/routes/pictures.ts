@@ -2,9 +2,9 @@
 import { tr } from "../i18n.ts";
 import { get, HttpError, notFound, post, type Ctx, type Res } from "../http.ts";
 import { esc, html, raw } from "../html.ts";
-import { logAction } from "../forum.ts";
+import { changeSettings } from "../forum.ts";
 import * as P from "../pictures.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { settings } from "../settings.ts";
 import { size as fileSize } from "../files.ts";
 import { fmt, Limiter, MIN, plural } from "../util.ts";
 import { select } from "../views/layout.ts";
@@ -56,8 +56,7 @@ get("/admin/pictures", (c: Ctx) => {
 });
 post("/admin/pictures", async (c) => {
   const u = c.needAdmin(), f = await c.form(), size = f.int("size");
-  saveSettings({ outsidePictures: f.has("on") ? "1" : "0", pictureCache: String(SIZES.includes(size) ? size : 500) });
-  logAction(u.id, "Settings changed", tr("Pictures from other sites"), "/admin/pictures");
+  changeSettings(u.id, { outsidePictures: f.has("on") ? "1" : "0", pictureCache: String(SIZES.includes(size) ? size : 500) }, "/admin/pictures");
   P.cleanUp();
   return c.redirect("/admin/pictures", "Settings saved.");
 });

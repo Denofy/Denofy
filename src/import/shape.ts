@@ -8,8 +8,8 @@ export interface User { id: number; name: string; email: string; pass: string; c
   signature?: (x: Context) => string;
   /** Possible places of the profile picture, below the folder with the pictures or the one with the uploads. */
   picture?: string[] }
-/** `position` only has to sort. A `label` isn't a place but a mark on topics. */
-export interface Place { id: number; parent: number; kind: "category" | "forum" | "label"; title: string; description: string; position: number; slug?: string }
+/** `position` only has to sort. A `label` isn't a place but a mark on topics. `closed`: not everybody could read it. */
+export interface Place { id: number; parent: number; kind: "category" | "forum" | "label"; title: string; description: string; position: number; slug?: string; closed?: boolean }
 export interface Topic { id: number; forum: number; labels?: number[]; user: number; guest?: string; title: string; created: number; pinned: boolean; locked: boolean; views: number; solution?: number }
 export interface Post { id: number; topic: number; user: number; guest?: string; created: number; edited: number; text: (x: Context & { topicPost: (t: string, n: string) => number | undefined }) => string; number?: number }
 /** `paths` are possible places below the folder with the uploads. */

@@ -9,7 +9,7 @@ import { config } from "../config.ts";
 import { guestKey } from "../guard.ts";
 import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
-import { Limiter, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
+import { Limiter, MIN, fmt, fullDate, plural, sha256, shortDate, url } from "../util.ts";
 import { avatar, editor, field, goneTag, feedLink, forumSign, hang, hue, icon, labelTag, forumsAt, layout, looks, mark, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as A from "../areas.ts";
@@ -158,6 +158,8 @@ get("/forum/:id", (c) => {
   const sorted = (v: boolean) => here({ sort: v ? "votes" : "", order: "" });
   const list = only?.on ? filteredTopics(c, where, values, only.order || (votes ? "t.pinned DESC, t.vote_count DESC, t.last_post_id DESC" : "t.pinned DESC, t.last_post_id DESC")) : F.topicList(c.access, where, n.kind ? X.orderOf(n.kind, filter.sort) || A.orderSql(fields, filter.sort) : votes ? "t.pinned DESC, t.vote_count DESC, t.last_post_id DESC" : "t.pinned DESC, t.last_post_id DESC", config.topicsPerPage, (c.page - 1) * config.topicsPerPage, picked.values);
   const kids = [...c.access.nodes.values()].filter((k) => k.parent_id === n.id && c.access.can("view", k.id));
+  // Whoever has just written something looks for it here
+  if (c.user && c.page === 1 && !narrowed && !label && !choose && !c.access.seesRemoved(n.id)) list.unshift(...F.topicList(c.access, `t.forum_id = ${n.id} AND t.user_id = ${Number(c.user.id)} AND t.pending = 1`, "t.id DESC", 10));
   const open = guest().seesAll(n.id);
   return c.html(layout(c, { title: n.title, crumbs: crumbs(c, n, false),
     meta: { canonical: url("forum", n.id, n.title), description: shorten(n.description) || tr`Topics in ${n.title}`, hide: !open || !!label || votes || narrowed, ...(open ? { feed: { href: `/forum/${n.id}/feed`, title: tr`New topics in ${n.title}` } } : {}) }, body: widgets(c, "forums", html`
@@ -183,10 +185,12 @@ const inputTime = (t: number) => new Date(t).toISOString().slice(0, 16);
 export const topicForm = (c: Ctx, v: Draft, error = "") => {
   const options = c.access.forums("topic").map((id): [number, string] => [id, crumbs(c, c.access.nodes.get(id)).map((x) => x[1]).join(" / ")]);
   if (!options.length) throw forbidden("You currently can't start topics in any forum.");
-  const forum = c.access.nodes.get(v.forum) ?? c.access.nodes.get((options.find(([id]) => !c.access.nodes.get(id)!.kind) ?? options[0])[0])!, w = A.words(forum.kind);
+  // Only a forum from the list: the name and the questions of others are nobody's business
+  const chosen = options.some(([id]) => id === v.forum) ? c.access.nodes.get(v.forum) : undefined;
+  const forum = chosen ?? c.access.nodes.get((options.find(([id]) => !c.access.nodes.get(id)!.kind) ?? options[0])[0])!, w = A.words(forum.kind);
   const questions = v.scheduled && oneScheduled(c.user!.id, v.scheduled)?.forum_id === forum.id ? [] : P.questionsOf(forum);
   c.noFiles = !c.access.fine("attach", forum.id);
-  return layout(c, { title: w.fresh, crumbs: crumbs(c, c.access.nodes.get(v.forum)), body: html`<h1>${v.scheduled ? tr("Scheduled topic") : w.fresh}</h1>${problem(error)}
+  return layout(c, { title: w.fresh, crumbs: crumbs(c, chosen), body: html`<h1>${v.scheduled ? tr("Scheduled topic") : w.fresh}</h1>${problem(error)}
     <form method="post" action="/new-topic" class="panel form" data-topic-form>${v.scheduled && html`<input type="hidden" name="scheduled" value="${v.scheduled}">`}${select(tr("Forum"), "forum", options, forum.id)}
       ${!!forum.private_topics && html`<p class="note">${icon("lock")} Topics here are private: only you and the team see what you write.</p>`}${forum.hint && html`<p class="note pre">${forum.hint}</p>`}
       ${field({ label: forum.kind === "data" ? tr("Name") : tr("Title"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120" autocomplete="off"' })}<div class="similar" role="status" hidden></div>
@@ -230,6 +234,8 @@ post("/new-topic", async (c) => {
     || (v.at !== undefined && !inTime(v.at) ? NOT_THEN : "");
   if (Number.isNaN(v.at)) v.at = undefined;
   if (error) return c.html(topicForm(c, { ...all, at: v.at }, error), 422);
+  const before = v.at === undefined && F.sentAlready(u.id, body, { forumId: v.forum, title: v.title });
+  if (before) return c.redirect(url("topic", before.topic_id, v.title));
   throttle(c);
   if (v.at && !c.access.can("schedule", v.forum)) throw forbidden("You can only schedule topics in forums you moderate.");
   if (v.scheduled) db.run("DELETE FROM scheduled WHERE id = ? AND user_id = ?", v.scheduled, u.id);
@@ -240,8 +246,7 @@ post("/new-topic", async (c) => {
   }
   const pending = F.needsApproval(c.access, v.forum, P.allText({ ...all, options }, body));
   const id = F.createTopic(v.forum, u.id, v.title, body, { labelIds: v.labels, poll, pending, summary: more.summary, values: more.values, attached: all.attached });
-  if (pending) return c.redirect(url("forum", v.forum, c.access.nodes.get(v.forum)!.title), WAITING);
-  return c.redirect(url("topic", id, v.title));
+  return c.redirect(url("topic", id, v.title), pending ? WAITING : undefined);
 });
 
 export const WAITING = "Thanks! Your text will appear once a moderator has approved it.";
@@ -309,7 +314,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
     mayDelete(c, p, t) && (mine ? act("delete", tr("Delete"), tr("Delete this post?")) : html`<a class="act" href="/post/${p.id}/remove">Remove</a>`),
     c.access.team("warn") && !p.is_staff && !mine && html`<a class="act" href="/member/${p.user_id}/warn?post=${p.id}">Warn</a>`,
     c.access.can("stop", t.forum_id) && !p.is_staff && !mine && html`<a class="act" href="/topic/${t.id}/stops?member=${p.user_id}">Stop replies here</a>`,
-    (p.deleted_at || t.deleted_at) && c.access.can("remove", t.forum_id) && ofPost(p.id).length > 0 && act("files/delete", tr("Delete files"), tr("Delete the files in this post for good? This can't be undone.")),
+    (p.deleted_at || t.deleted_at) && c.access.can("erase", t.forum_id) && ofPost(p.id).length > 0 && act("files/delete", tr("Delete files"), tr("Delete the files in this post for good? This can't be undone.")),
     c.user && !mine && !p.deleted_at && html`<a class="act" href="/post/${p.id}/report">Report</a>`,
     !c.user && html`<a class="act" href="/report?post=${p.id}" rel="nofollow">Report</a>`,
   ].filter(Boolean);
@@ -532,6 +537,8 @@ post("/topic/:id/reply", async (c) => {
   if (filled !== undefined) return c.html(topicPage(c, t, filled, "", 1e6, given));
   const error = (at && !inTime(at) ? NOT_THEN : "") || P.replyProblem(c.access, t, body) || (given && !P.mayRate(c.access, t) ? "You can't rate this download, or have done it already." : "");
   if (error) return c.html(topicPage(c, t, body, error, 1e6, given), 422);
+  const before = !at && F.sentAlready(u.id, body, { topicId: t.id });
+  if (before) return c.redirect(postUrl(c, before, t));
   throttle(c);
   if (at) {
     scheduleReply(u.id, t, body, at);
@@ -557,8 +564,7 @@ post("/topic/:id/vote", async (c) => {
   const t = topicOr404(c, c.id);
   if (!P.mayVote(c.access, t)) throw forbidden(mayReply(c, t) ? undefined : P.whyNoReply(c.access, t));
   const error = F.vote(t.id, u.id, (await c.form()).ints("option"));
-  if (error) throw new HttpError(422, error);
-  return c.redirect(url("topic", t.id, t.title), "Your vote has been counted.");
+  return c.redirect(url("topic", t.id, t.title), error || "Your vote has been counted.");
 });
 post("/topic/:id/follow", async (c) => {
   const u = c.need();
@@ -606,10 +612,10 @@ post("/topic/:id/moderate", async (c) => {
 get("/post/:id", (c) => { const { p, t } = postOr404(c); return c.redirect(postUrl(c, p, t)); });
 
 const editPage = (c: Ctx, p: Row, t: Row, v: { title: string; body: string; attached?: X.Attached } & Extras, error = "", labels = F.labelsOf(t.id).map((l) => l.id as number)) => { c.noFiles = !c.access.fine("attach", t.forum_id); return layout(c, { title: tr("Edit post"), crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [url("topic", t.id, t.title), t.title]], body: html`
-  <h1>Edit post</h1>${problem(error)}<form method="post" class="panel form">
+  <h1>Edit post</h1>${problem(error)}<form method="post" class="panel form"><input type="hidden" name="was" value="${sha256(p.body)}">
     ${p.id === t.first_post_id && mayChange(c, p, t) && field({ label: tr("Title"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120"' })}${p.id === t.first_post_id && mayChange(c, p, t) && html`${extraFields(c.access.nodes.get(t.forum_id)!, v)}${labelSelect(labels)}`}
     ${v.attached?.stars ? starsField(v.attached.stars) : v.attached && attachedFields(c, v.attached.version ? "downloads" : "gallery", v.attached)}
-    ${preparedField(c)}${editor(v.body, "", undefined, "body", true, !(p.id === t.first_post_id && c.access.nodes.get(t.forum_id)?.kind === "gallery"))}<div class="row"><button class="btn">Save changes</button><a class="btn quiet" href="/post/${p.id}">Cancel</a></div></form>` }); };
+    ${preparedField(c)}${editor(v.body, `edit-${p.id}`, undefined, "body", true, !(p.id === t.first_post_id && c.access.nodes.get(t.forum_id)?.kind === "gallery"))}<div class="row"><button class="btn">Save changes</button><a class="btn quiet" href="/post/${p.id}">Cancel</a></div></form>` }); };
 /** Pictures, version or stars that can be changed together with the text. Those who only improve a wiki post don't get them. */
 function changeable(c: Ctx, p: Row, t: Row): X.Attached | undefined {
   if (!mayChange(c, p, t)) return undefined;
@@ -633,6 +639,8 @@ post("/post/:id/edit", async (c) => {
   const first = p.id === t.first_post_id && mayChange(c, p, t);
   const labels = f.ints("label"), more = first ? readExtras(c.access.nodes.get(t.forum_id), f) : { error: "" }, old = changeable(c, p, t);
   const attached = old?.stars ? { stars: readStars(f) } : old && f.has("attached") ? readAttached(old.version ? "downloads" : "gallery", f) : undefined;
+  // In a wiki post, or when somebody from the team helps, two may write at the same time
+  if (f.has("was") && f.str("was") !== sha256(p.body) && v.body !== p.body) return c.html(editPage(c, p, t, { ...v, ...more, attached: attached ?? old }, "Somebody else changed this post while you were writing. Your text is still here. Look at the post in another tab and take over what is new there, then save again.", labels), 409);
   const filled = withPrepared(c, f, v.body);
   if (filled !== undefined) return c.html(editPage(c, p, t, { ...v, ...more, body: filled, attached: attached ?? old }, "", labels));
   const error = P.editProblem(c.access, p, t, first ? v.title : undefined, v.body, labels, { ...more, attached }) || more.error;
@@ -644,6 +652,7 @@ post("/post/:id/edit", async (c) => {
   });
   if (first && f.has("labels")) F.setLabels(t.id, labels);
   if (p.user_id !== u.id && !p.wiki) F.logAction(u.id, "Post edited", t.title, `/post/${p.id}`, t.forum_id);
+  dropDraft(u.id, `edit-${p.id}`); c.arrived(`edit-${p.id}`);
   return c.redirect(postUrl(c, p, t), "Changes saved.");
 });
 get("/post/:id/history", (c) => {
@@ -682,6 +691,7 @@ get("/topic/:id/remove", (c) => {
 async function setDeleted(c: Ctx, deleted: boolean) {
   const u = c.need();
   const { p, t } = postOr404(c);
+  if (deleted && p.deleted_at && !p.pending) throw new HttpError(409, "This post was already removed.");
   if (deleted ? !mayDelete(c, p, t) && !(p.pending && mayRemove(c, t, p.pending)) : !c.access.can(p.pending ? "approve" : "remove", t.forum_id)) throw forbidden();
   const what = deleted ? "Post deleted" : "Post restored";
   if (deleted) {

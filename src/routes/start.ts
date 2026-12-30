@@ -2,7 +2,7 @@
 import { GUEST, defaultRights } from "../access.ts";
 import { mailEnabled } from "../config.ts";
 import { db } from "../db.ts";
-import { logAction } from "../forum.ts";
+import { changeSettings, logAction } from "../forum.ts";
 import { get, post, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { languages, tr } from "../i18n.ts";
@@ -85,10 +85,9 @@ get("/admin/start", (c) => {
   return c.html(PAGES[step](c));
 });
 post("/admin/start/name", async (c) => {
-  c.needAdmin();
-  const f = await c.form(), name = f.str("name", 40), line = f.str("tagline", 120);
+  const me = c.needAdmin(), f = await c.form(), name = f.str("name", 40), line = f.str("tagline", 120);
   if (!name) return c.html(namePage(c, "Enter a name."), 422);
-  saveSettings({ name, ...(line === tr(settings().tagline) ? {} : { tagline: line }), ...(languages.has(f.str("language")) ? { language: f.str("language") } : {}) });
+  changeSettings(me.id, { name, ...(line === tr(settings().tagline) ? {} : { tagline: line }), ...(languages.has(f.str("language")) ? { language: f.str("language") } : {}) }, "/admin/start");
   return c.redirect("/admin/start?step=mail", "Saved.");
 });
 post("/admin/start/mail", async (c) => {
@@ -117,9 +116,9 @@ post("/admin/start/forums", async (c) => {
   return c.redirect("/admin/start?step=people", tr`${plural(wanted.length, "forum", "forums")} created.`);
 });
 post("/admin/start/people", async (c) => {
-  c.needAdmin();
-  const f = await c.form();
-  saveSettings({ registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1", invites: ["members", "regular"].includes(f.str("invites")) ? f.str("invites") : "staff", approval: String(Math.min(Math.max(0, f.int("approval")), 100)), ...(settings().guide === "open" ? { guide: "done" } : {}) });
+  const me = c.needAdmin(), f = await c.form();
+  changeSettings(me.id, { registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1", invites: ["members", "regular"].includes(f.str("invites")) ? f.str("invites") : "staff", approval: String(Math.min(Math.max(0, f.int("approval")), 100)) }, "/admin/start?step=people");
+  if (settings().guide === "open") saveSettings({ guide: "done" });
   return c.redirect("/admin/start?step=done", "Saved.");
 });
 post("/admin/start/end", (c) => { c.needAdmin(); saveSettings({ guide: "done" }); return c.redirect("/admin", "You'll find the first steps in the menu whenever you want them."); });

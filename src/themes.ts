@@ -52,7 +52,9 @@ const unescaped = (css: string) => css.replace(/\\(?:([0-9a-f]{1,6})\s?|([\s\S])
 export function loadsForeign(css: string): boolean {
   const plain = unescaped(css.replace(/"(?:\\[\s\S]|[^"\\\n\r\f])*"?|'(?:\\[\s\S]|[^'\\\n\r\f])*'?|url\(\s*(?!["'\s)])(?:\\[\s\S]|[^)\\])*\)|\/\*[\s\S]*?\*\//gi, (x) => x.startsWith("/*") && !/(?:url|src|image|image-set)\s*\(|@import/i.test(unescaped(x)) ? "" : x))
     .replace(/[\u0000-\u001f]/g, "").replaceAll("http://www.w3.org/", "");
-  return /[\\/]{2}|https?:|@import/i.test(plain);
+  // Some addresses of the forum itself lead elsewhere, such as /picture?url=…, so only places with files are fine
+  return /[\\/]{2}|https?:|@import|\b(?:url|src)\((?!["'\s]*(?:data:|#|\/(?:static|asset|file|ext)\/))|[\\/](?:\.|%2e){2}/i.test(plain)
+    || (/image-set\(/i.test(plain) && /["'\\/](?:picture|download|login)[?/]/i.test(plain));
 }
 
 /** Checks everything, because the text ends up in style sheets and pages. Throws with a message for the administrator. */

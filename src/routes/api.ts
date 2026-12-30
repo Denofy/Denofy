@@ -246,8 +246,9 @@ call({ method: "POST", path: "/topics/:id/versions", scope: "write", about: "Pub
   } });
 call({ method: "POST", path: "/files", scope: "write", about: "Upload a file. Send its content as the body, not as JSON. It is deleted after a week if nothing uses it", query: { name: ["string", "Name of the file with its ending"] }, gives: "key, name, url, and text to put into a post",
   fn: async (c) => {
-    const u = c.needConfirmed(), data = await c.raw(c.access.fileMb * files.MB);
+    const u = c.needConfirmed();
     if (files.uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
+    const data = await c.raw(c.access.fileMb * files.MB);
     files.uploads.hit(String(u.id));
     const r = files.store(c.access, c.q("name"), data);
     if (typeof r === "string") throw new HttpError(422, r);

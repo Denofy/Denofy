@@ -34,6 +34,10 @@ after(() => { server.close(); server.closeAllConnections(); });
 test("Themes can't hide that they load something from elsewhere", async () => {
   const { loadsForeign } = await import("../src/themes.ts"), rule = "body{background:url(http://evil.example/x)}";
   for (const css of [rule, `a{content:"/*\n}${rule}/*"*/`, `a{content:'/*\n}${rule}/*'*/`, `a{b:url(x\\)/*)}${rule}/**/`, `a{b:u\\72l(/*)}${rule}/**/`, "@im\\port 'x';", 'a{b:image-set("//evil.example/x" 1x)}']) assert.ok(loadsForeign(css), css);
+  // Some addresses of the forum lead to other sites
+  const away = "/picture?url=https%3A%2F%2Fevil.example%2Fx";
+  for (const css of [`a{b:url("${away}")}`, `a{b:url(${away})}`, "a{b:url(download/3)}", `a{b:u\\72l( '\\2fpicture?url=x')}`, `a{b:url(/static/../picture?url=x)}`, `a{b:url("/static/)/%2E./picture?url=x")}`, `a{b:image-set("${away}" 1x)}`, `a{--x:"picture?url=x";b:image-set(var(--x) 1x)}`, `a{b:src("${away}")}`]) assert.ok(loadsForeign(css), css);
+  for (const css of ["a{b:url(/ext/fun/x.png)}", "a{b:url( '/file/abc.png' )}", "a{b:url(#x)}", 'a{b:url("/asset/logo")}', 'a[href^="/download/"]{color:red}']) assert.ok(!loadsForeign(css), css);
   for (const css of ["", "/* MIT, https://example.org (thanks) */ a{b:url(/static/x.svg)}", 'a{content:"/* hello"} b{color:red}', "a{b:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E\")}"]) assert.ok(!loadsForeign(css), css);
 });
 

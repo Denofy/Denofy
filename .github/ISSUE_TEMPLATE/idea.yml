@@ -1,0 +1,14 @@
+name: Idea
+description: Something Denofy should be able to do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The [roadmap](https://github.com/Denofy/Denofy/blob/main/ROADMAP.md) says what is planned, what isn't, and why.
+  - type: textarea
+    id: need
+    attributes: { label: "What do you want to do, and what is in the way?", description: "The need matters more than the solution" }
+    validations: { required: true }
+  - type: textarea
+    id: solution
+    attributes: { label: "How could it work?" }

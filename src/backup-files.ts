@@ -47,7 +47,12 @@ export function outdated(files: BackupFile[], now = Date.now()): BackupFile[] {
     return false;
   });
 }
-export function tidy(now = Date.now()) { for (const f of outdated(list(), now)) rmSync(f.path, { force: true }); }
+export function tidy(now = Date.now()) {
+  for (const f of outdated(list(), now)) rmSync(f.path, { force: true });
+  if (!existsSync(config.backupDir)) return;
+  // Left over when the server stopped in the middle of a backup
+  for (const name of readdirSync(config.backupDir)) if (/^forum-.*\.part$/.test(name)) { const path = join(config.backupDir, name); if (statSync(path).mtimeMs < now - DAY) rmSync(path, { force: true }); }
+}
 
 /* ---------- Writing ---------- */
 

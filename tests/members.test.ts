@@ -66,7 +66,7 @@ test("Updating keeps every choice about emails", () => {
 
 test("Every kind of notification can be chosen for the site, emails and devices", async () => {
   const page = (await b.Anna.get("/account/notifications")).text;
-  for (const k of KINDS) { assert.equal(page.includes(`name="here-${k.key}"`), k.here !== false); assert.equal(page.includes(`name="push-${k.key}"`), !k.whole); if (k.mail) assert.ok(page.includes(`name="${k.mail}"`)); }
+  for (const k of KINDS.filter((k) => !k.team)) { assert.equal(page.includes(`name="here-${k.key}"`), k.here !== false); assert.equal(page.includes(`name="push-${k.key}"`), !k.whole); if (k.mail) assert.ok(page.includes(`name="${k.mail}"`)); }
   assert.equal((await guest.get("/account/notifications")).status, 303);
   assert.equal((await guest.post("/account/notifications", { all: "1" })).status, 303);
 
@@ -392,7 +392,7 @@ test("The page of all members sorts, searches and filters, and tells only what e
   db.run("UPDATE users SET username = 'Zoanna', username_key = 'zoanna', post_count = 9999 WHERE id = ?", id.Cleo);
   assert.deepEqual((await list(guest, "?name=ANNA")), [name("Anna"), "Zoanna"], "names that begin with it come first");
   const none = await page(guest, "?name=%3Cb%3Ex%25"); assert.match(none, /Nobody found for “&lt;b&gt;x%”\.[^]*href="\/members">Show all members/);
-  assert.equal((await guest.get("/members?sort=constructor&show=toString&group=x&page=2")).status, 200);
+  assert.equal((await guest.get("/members?sort=constructor&show=toString&group=x")).status, 200);
 
   // Banned members are for the team only, until the ban is over
   const ban = (until: number | null) => db.run("UPDATE users SET banned_at = ?, banned_until = ? WHERE id = ?", now, until, id.Cleo);

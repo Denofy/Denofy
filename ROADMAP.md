@@ -115,6 +115,7 @@ These promises apply to every release and settle arguments about new features.
 ## 0.9 Hardening
 
 - [x] Measured with 200,000 posts on PostgreSQL and MySQL, with [published results](https://docs.denofy.com/reference/performance)
+- [x] Measured with one million posts on PostgreSQL, see [the audit](docs/project/AUDIT.md#speed-and-reliability)
 - [ ] Measured again with one million posts, with MariaDB, and with many visitors at once. The earlier numbers for a million came from SQLite, which Denofy no longer uses
 - [x] Search filters: author, date, label, solved, sort order
 - [x] Statistics for administrators, without tracking people
@@ -203,10 +204,14 @@ What the comparison of December 2026 showed to be missing. All of it comes with 
 - [x] Import from more forum software, starting with what is common in German-speaking countries, and from the new versions of those we already read
 - [x] Import private messages, polls, profile pictures and signatures
 - [x] More than one level of forums inside forums, so that a forum that moves keeps its structure
+- [x] Try an import first: everything is done, reported and taken back
+- [ ] Import groups and own fields of members, too
+- [ ] Merge two accounts of the same person
 
 **Extensions and themes**
 - [x] Administrators hear when an extension or theme they use has a new version in the catalogue
 - [x] Install themes from the catalogue with one click. Themes can't run code
+- [ ] More places for extensions: the finished page, kinds of notifications, writing as a chosen member
 - [ ] Install extensions with one click, too. They can do everything the server can, so this needs a decision about signatures first
 - [x] Find the extension that breaks something, by switching them off step by step
 

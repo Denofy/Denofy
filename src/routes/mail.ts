@@ -3,7 +3,7 @@ import { isIPv6 } from "node:net";
 import { domainToASCII } from "node:url";
 import { config, mailEnabled, mailToFolder, serverMail } from "../config.ts";
 import { db, type Row } from "../db.ts";
-import { logAction } from "../forum.ts";
+import { changeSettings, logAction } from "../forum.ts";
 import * as R from "../returned.ts";
 import { logError } from "../errors.ts";
 import { get, HttpError, notFound, post, type Ctx, type Form } from "../http.ts";
@@ -109,8 +109,7 @@ post("/admin/mail", async (c) => {
     const error = await tryMail(me, mailServer(v));
     if (error) return c.html(page(c, v, `${error} ${tr("Nothing was saved.")}`), 422);
   }
-  saveSettings(v);
-  logAction(me.id, "Mail server changed", v.smtpHost, "/admin/mail");
+  changeSettings(me.id, v, "/admin/mail", "Mail server changed");
   return c.redirect(c.q("from") === "start" ? "/admin/mail?from=start" : "/admin/mail", f.str("act") === "save" ? "Saved." : tr`Saved. Look for the test email to ${me.email}, in the spam folder, too.`);
 });
 post("/admin/mail/test", async (c) => {
@@ -186,8 +185,7 @@ get("/admin/mail/design/preview", (c) => {
 });
 post("/admin/mail/design", async (c) => {
   const me = c.needAdmin(), f: Form = await c.form(), look = lookOf((n) => f.str(n), f.text("mailFooter"));
-  saveSettings(look);
-  logAction(me.id, "Style changed", tr("Email design"), "/admin/mail/design");
+  changeSettings(me.id, { ...look }, "/admin/mail/design", "Email design changed");
   if (f.str("act") !== "test" || !mailEnabled) return c.redirect("/admin/mail/design", "Saved.");
   const error = await tryMail(me);
   return c.redirect("/admin/mail/design", error ? `${tr("Saved.")} ${error}` : tr`Saved. Test email sent to ${me.email}.`);

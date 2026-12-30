@@ -88,7 +88,7 @@ export function attachedProblem(a: Access, forumId: number, kind: string, x: X.A
 }
 
 /** What the rules say about a text. Regular members only have to follow the strict ones. */
-const refused = (a: Access, text: string) => a.team("fast") ? "" : checkText(text) === "refuse" ? REFUSED : refusal(text, a.user!);
+const refused = (a: Access, text: string, forum?: number, topic?: number) => a.team("fast") ? "" : checkText(text) === "refuse" ? REFUSED : refusal(text, a.user!, { forum, topic });
 /** Files of one's own that are new in a text. Without a forum it is about messages. */
 export const filesRefused = (a: Access, text: string, forumId = 0, before = ""): string => !a.user || a.fine("attach", forumId) ? ""
   : [...text.matchAll(/\/file\/([\w-]{22})\./g)].some(([, key]) => !before.includes(key) && files.byKey(key)?.user_id === a.user!.id) ? "You can't attach files here. Remove them from the text." : "";
@@ -103,24 +103,24 @@ export interface NewTopic { forum?: number; title: string; body: string; labels:
 const textProblem = (kind: string | undefined, s: string) => kind === "gallery" && !s ? "" : F.checkBody(s);
 const kindOf = (a: Access, forumId = 0): string => a.nodes.get(forumId)?.kind ?? "";
 export const topicProblem = (a: Access, v: NewTopic, full: string, questions: Question[]): string =>
-  F.checkTitle(v.title) || longSummary(v.summary) || textProblem(kindOf(a, v.forum), v.body) || textProblem(kindOf(a, v.forum), full) || F.checkPictures(full) || refused(a, allText(v, full)) || (v.poll ? (a.fine("poll", v.forum) ? F.checkPoll(v.poll) : NO_POLL) : "") || filesRefused(a, allText(v, full), v.forum) || tooMany(v.labels) || (needsFiles(kindOf(a, v.forum)) ? attachedProblem(a, v.forum!, kindOf(a, v.forum), v.attached ?? {}) : "")
+  F.checkTitle(v.title) || longSummary(v.summary) || textProblem(kindOf(a, v.forum), v.body) || textProblem(kindOf(a, v.forum), full) || F.checkPictures(full) || refused(a, allText(v, full), v.forum) || (v.poll ? (a.fine("poll", v.forum) ? F.checkPoll(v.poll) : NO_POLL) : "") || filesRefused(a, allText(v, full), v.forum) || tooMany(v.labels) || (needsFiles(kindOf(a, v.forum)) ? attachedProblem(a, v.forum!, kindOf(a, v.forum), v.attached ?? {}) : "")
   || answersProblem(questions, v.answers);
 export const allText = (v: NewTopic, full: string) => `${v.title} ${full} ${v.question} ${v.options.join(" ")} ${extraText(v.summary, v.values)} ${X.attachedText(v.attached ?? {})}`;
 
 export function replyProblem(a: Access, t: Row, body: string): string {
   const wait = slowFor(a, t);
-  return F.checkBody(body) || F.checkPictures(body) || refused(a, body) || filesRefused(a, body, t.forum_id) || (wait ? tr`This topic is in slow mode. You can write again in ${duration(wait)}.` : "");
+  return F.checkBody(body) || F.checkPictures(body) || refused(a, body, t.forum_id, t.id) || filesRefused(a, body, t.forum_id) || (wait ? tr`This topic is in slow mode. You can write again in ${duration(wait)}.` : "");
 }
 const sameVersion = (t: Row, name: string) => X.versionsOf(t.id).some((v) => v.name.toLowerCase() === name.toLowerCase()) ? "This version already exists. Give the new one another name." : "";
 /** For a new version of a download. */
 export const versionProblem = (a: Access, t: Row, notes: string, x: X.Attached): string => F.checkBody(notes) || F.checkPictures(notes) || attachedProblem(a, t.forum_id, "downloads", x)
   || sameVersion(t, x.version!.name)
-  || refused(a, `${notes} ${X.attachedText(x)}`) || filesRefused(a, notes, t.forum_id);
+  || refused(a, `${notes} ${X.attachedText(x)}`, t.forum_id, t.id) || filesRefused(a, notes, t.forum_id);
 export function editProblem(a: Access, p: Row, t: Row, title: string | undefined, text: string, labels: number[], x: { summary?: string; values?: Values; attached?: X.Attached } = {}): string {
   const kind = kindOf(a, t.forum_id), first = p.id === t.first_post_id, old = X.attachedOf(p.id), now = x.attached;
   const more = `${extraText(x.summary, x.values)}\n${X.attachedText(now ?? old)}`, all = `${text} ${more}`, before = p.id === t.first_post_id ? `${p.body} ${storedText(t.id)} ${X.attachedText(old)}` : `${p.body} ${X.attachedText(old)}`;
   const added = F.outsideLinks(all).some((l) => !before.includes(l));
-  return (title !== undefined && F.checkTitle(title)) || longSummary(x.summary) || textProblem(first ? kind : "", text) || F.checkPictures(text, p.body) || (now?.items ? attachedProblem(a, t.forum_id, now.version ? "downloads" : first && kind === "gallery" && (old.items!.length || now.items.length) ? kind : "", now, old.items!.map((i) => i.key), old.items!.filter((i) => !describes(i.note)).map((i) => i.key)) : "") || (now?.version && now.version.name.toLowerCase() !== old.version?.name.toLowerCase() ? sameVersion(t, now.version.name) : "") || tooMany(labels) || refused(a, `${title ?? ""} ${all}`) || filesRefused(a, all, t.forum_id, before)
+  return (title !== undefined && F.checkTitle(title)) || longSummary(x.summary) || textProblem(first ? kind : "", text) || F.checkPictures(text, p.body) || (now?.items ? attachedProblem(a, t.forum_id, now.version ? "downloads" : first && kind === "gallery" && (old.items!.length || now.items.length) ? kind : "", now, old.items!.map((i) => i.key), old.items!.filter((i) => !describes(i.note)).map((i) => i.key)) : "") || (now?.version && now.version.name.toLowerCase() !== old.version?.name.toLowerCase() ? sameVersion(t, now.version.name) : "") || tooMany(labels) || refused(a, `${title ?? ""} ${all}`, t.forum_id, t.id) || filesRefused(a, all, t.forum_id, before)
     || (!a.can("free", t.forum_id) && trustOf(a.user!) < REGULAR && checkText(all) === "hold" && checkText(before) !== "hold" ? "A moderator has to look at this text first. Write it as a new post instead." : "")
     || (added && F.linksHeld(a, t.forum_id, all) ? "New members can't add links to a post afterwards. Write a new post instead, a moderator will review it." : "");
 }

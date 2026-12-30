@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, pbkdf2Sync } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -15,8 +15,8 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { importForum } = await import("../src/import/run.ts");
 const { statements, rows } = await import("../src/import/sql.ts");
-const { fromBBCode, fromDiscourse, unwrap, oldPhpbb } = await import("../src/import/text.ts");
-const { bcrypt, phpass, verifyOld, wrapOld } = await import("../src/old-passwords.ts");
+const { fromBBCode, fromDiscourse, fromFlarum, unwrap, oldPhpbb } = await import("../src/import/text.ts");
+const { bcrypt, hasArgon2, phpass, readable, verifyOld, wrapOld } = await import("../src/old-passwords.ts");
 const { deleteUser } = await import("../src/privacy.ts");
 
 const PW = "a-long-test-password", guest = new Browser(), admin = new Browser();
@@ -38,6 +38,13 @@ test("Old passwords are checked the way the other software did", async () => {
   const md5 = (s: string) => createHash("md5").update(s).digest("hex");
   assert.ok(await verifyOld("geheim", wrapOld("mybb", md5(md5("abc") + md5("geheim")), "abc"))); assert.ok(!await verifyOld("Geheim", wrapOld("mybb", md5(md5("abc") + md5("geheim")), "abc")));
   assert.ok(await verifyOld("x", wrapOld("pbkdf2", pbkdf2Sync("x", "salt", 1000, 32, "sha256").toString("hex"), "salt", "1000")));
+  // phpBB 3.3 hashes old hashes once more. The second one is from htpasswd
+  const both = "$H\\2y$9IQRaTwmf$05\\wLzbnj6MvXa/CqJmZSw40u$stFPb76y9.JgcBMD3SmPGxAepKe4mAC";
+  assert.ok(readable(both)); assert.ok(await verifyOld("test12345", wrapOld("phpbb", both))); assert.ok(!await verifyOld("test12346", wrapOld("phpbb", both)));
+  // From the tests of the original Argon2. Not every version of Node can check it
+  const argon = "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc";
+  assert.equal(readable(argon), hasArgon2); assert.equal(await verifyOld("password", wrapOld("hash", argon)), hasArgon2); assert.ok(!await verifyOld("passwore", wrapOld("hash", argon)));
+  assert.ok(!readable(argon.replace("65536", "999999")), "too much memory");
   assert.equal(await verifyOld("", wrapOld("hash", "")), false); assert.equal(await verifyOld("x", "old$nonsense$"), false);
 });
 
@@ -53,6 +60,8 @@ test("SQL dumps are read exactly, wherever a piece of the file ends", async () =
   let n = 0;
   for await (const s of statements(dump("big.sql.gz", `INSERT INTO t VALUES ${many};`))) for (const r of rows(s.sql!, s.sql!.indexOf("("), false)) { assert.equal(r[1], `ä'${"x".repeat(n % 60)};`); n++; }
   assert.equal(n, 4000);
+  const powershell = join(dir, "utf16.sql"); writeFileSync(powershell, Buffer.from("\ufeffINSERT INTO a VALUES (1);", "utf16le"));
+  await assert.rejects(statements(powershell).next(), /UTF-16/);
 });
 
 test("BBCode becomes Markdown, and plain text stays plain", () => {
@@ -75,6 +84,17 @@ test("BBCode becomes Markdown, and plain text stays plain", () => {
   assert.equal(f("[b]open and [/i]wrong"), "**open and [/i]wrong**");
   assert.equal(unwrap('<r><B><s>[b]</s>x &amp; y<e>[/b]</e></B><br/>\n<E>:)</E></r>'), "[b]x & y[/b]\n:)");
   assert.equal(oldPhpbb('[b:1a]x[/b:1a] <!-- s:) --><img src="{SMILIES_PATH}/a.gif" alt=":)" /><!-- s:) --> <!-- m --><a class="postlink" href="http://x.example/?a&amp;b">x</a><!-- m --> [list:1a][*:1a]y[/*:m:1a][/list:u:1a]', "1a"), "[b]x[/b] :) http://x.example/?a&b [list][*]y[/list]");
+  // SMF, vBulletin and XenForo
+  const m = (s: string) => fromBBCode(s, { ...none, member: (id) => id === "2" ? "Bob_2" : undefined });
+  assert.equal(m("[member=2]Bob[/member] [MENTION=5]Eva M[/MENTION] [iurl=https://x.example/a]this[/iurl] [tt]mono[/tt] [nobbc][b]raw[/b][/nobbc]"), "@Bob_2 @Eva_M [this](https://x.example/a) `mono` [b]raw[/b]");
+  assert.equal(m("[ftp=ftp://x.example]f[/ftp] [abbr=World]W[/abbr] [time]1400000000[/time] [GALLERY=media, 1]pic[/GALLERY]"), "f W (World) 2014-05-13 16:53 UTC pic"); assert.equal(m("[me=Bob]waves[/me]"), "\\* Bob waves");
+  assert.equal(m("[post=12]look[/post] [thread]7[/thread]"), "[look](/showthread.php?p=12) [#7](/showthread.php?t=7)");
+  assert.equal(m("[MEDIA=twitter]1234567890[/MEDIA]"), "https://x.com/i/status/1234567890"); assert.equal(m("[MEDIA=other]12345[/MEDIA]"), "other: 12345");
+  assert.equal(m("the [time] is [me] and [post]"), "the [time] is [me] and [post]", "words in brackets stay");
+  // Flarum: BBCode only where it was meant, and Markdown stays Markdown
+  assert.equal(fromFlarum('<r><B><s>[b]</s>bold<e>[/b]</e></B> <STRONG><s>**</s>too<e>**</e></STRONG> [i]no[/i] <URL url="https://x.example"><s>[url=https://x.example]</s>x<e>[/url]</e></URL> <URL url="https://y.example"><s>[</s>y<e>](https://y.example)</e></URL> <C><s>`</s>[b]<e>`</e></C></r>', none), "**bold** **too** [i]no[/i] [x](https://x.example) [y](https://y.example) `[b]`");
+  assert.equal(fromFlarum('<r><UPL-IMAGE-PREVIEW url="https://f.example/a.png"><s>[upl-image-preview uuid=ab url=https://f.example/a.png alt={TEXT?}]</s></UPL-IMAGE-PREVIEW> <UPL-FILE uuid="c"><s>[upl-file uuid=c size=1kB]</s>plan.pdf<e>[/upl-file]</e></UPL-FILE></r>', none), "![](https://f.example/a.png) plan.pdf");
+  assert.equal(fromDiscourse('On [date=2024-05-01 time=15:00:00 timezone="Europe/Berlin"] or [date=2024-05-02]', { ...none, topicPost: () => undefined }), "On 2024-05-01 15:00 (Europe/Berlin) or 2024-05-02");
   const t = Date.now(); f("[b]".repeat(20_000)); f("[quote=".repeat(20_000)); f("*".repeat(100_000)); assert.ok(Date.now() - t < 3000);
   assert.equal(fromDiscourse('[quote="Al, post:1, topic:5"]\na\n[/quote]\nb\n[details="More"]\nc\n[/details]', { ...none, topicPost: () => 3 }), "> **Al** [wrote](/post/3):\n>\n> a\n\nb\n::: spoiler More\nc\n:::");
 });
@@ -230,6 +250,66 @@ test("A broken dump changes nothing", async () => {
   await assert.rejects(importForum({ kind: "toString", file: "x" }), /Can't import/); assert.equal(count(), n);
 });
 
+test("Two old members with one address stay two, and dates that are missing come from around", async () => {
+  db.run("DELETE FROM old_ids WHERE source = 'mybb'");
+  const r = await importForum({ kind: "mybb", open: true, file: dump("family.sql", `
+INSERT INTO mybb_users (uid, username, password, salt, email, regdate, lastactive, usergroup) VALUES (1,'Mum','','','family@x.example',1200000000,0,2),(2,'Kid','${createHash("md5").update(createHash("md5").update("salt").digest("hex") + createHash("md5").update("kid-password").digest("hex")).digest("hex")}','salt','Family@x.example',1200000000,0,2),(3,'Boss 2','','','boss@x.example',1200000000,0,2),(4,'Boss 3','','','boss@x.example',0,1200000000,2);
+INSERT INTO mybb_forums (fid, name, type, pid, disporder) VALUES (1,'Family','f',0,1);
+INSERT INTO mybb_threads (tid, fid, subject, uid, username, dateline, visible) VALUES (1,1,'Kid thread \0with a sign nobody sees',2,'Kid',0,1),(2,1,'${"long ".repeat(40)}',2,'Kid',1200000000,1);
+INSERT INTO mybb_posts (pid, tid, uid, username, dateline, message, visible) VALUES (1,1,2,'Kid',0,'by the \0kid',1),(2,2,2,'Kid',1200000000,'x',1);
+INSERT INTO mybb_privatemessages (pmid, uid, toid, fromid, recipients, folder, subject, message, dateline) VALUES (1,2,2,9,'a:1:{s:2:"to";a:1:{i:0;s:1:"2";}}',1,'For Kid','private',1200000000),(2,4,4,9,'a:1:{s:2:"to";a:1:{i:0;s:1:"4";}}',1,'For Boss 3','private',1200000000);`) });
+  assert.deepEqual([r.members, r.matched, r.sameEmail, r.noEmail, r.cut], [3, 1, ["Kid", "Boss_3"], 0, 1]);
+  assert.equal(user("Mum").email, "family@x.example"); assert.match(user("Kid").email, /^no-address-/); assert.equal(user("Kid").email_verified_at, null);
+  const t = topic("Kid thread with a sign nobody sees"); assert.equal(t.user_id, user("Kid").id); assert.equal(body(t.id), "by the kid"); assert.deepEqual([t.created_at, t.last_post_at], [1200000000_000, 1200000000_000]); assert.equal(user("Boss_3").created_at, 1200000000_000);
+  const owners = (title: string) => db.all("SELECT m.user_id id FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id WHERE c.title = ?", title).map((x) => x.id);
+  assert.deepEqual(owners("For Kid"), [user("Kid").id]); assert.deepEqual(owners("For Boss 3"), [user("Boss_3").id], "also if the first one had an account here before");
+  assert.equal((await new Browser().post("/login", { name: "Kid", password: "kid-password" })).status, 303);
+});
+
+test("Several forums in one file, forums that were closed, and folders that are left", async () => {
+  const smf = (p: string, name: string, groups: string) => `INSERT INTO ${p}members (id_member, member_name, email_address, date_registered, is_activated) VALUES (1,'${name}','${name}@x.example',1200000000,1);
+INSERT INTO ${p}boards (id_board, id_cat, id_parent, board_order, name, member_groups) VALUES (1,1,0,1,'${name} open','-1,0,2'),(2,1,0,2,'${name} staff','${groups}'),(3,1,2,3,'${name} below','0');
+INSERT INTO ${p}topics (id_topic, id_board, id_first_msg, id_member_started, approved) VALUES (1,1,1,1,1);
+INSERT INTO ${p}messages (id_msg, id_topic, poster_time, id_member, subject, body, approved) VALUES (1,1,1200000000,1,'${name} topic','x',1);`;
+  const file = dump("two.sql", smf("smf_", "First", "") + smf("smf2_", "Second", "2,3")), data = process.env.DATA_DIR!, left = join(data, "importing-killed");
+  mkdirSync(left); writeFileSync(join(left, "old.db"), "passwords");
+  await assert.rejects(importForum({ kind: "smf", file }), /several forums .*--prefix "smf2_" or --prefix "smf_"/); assert.ok(!existsSync(left), "what a killed import left is gone");
+  await assert.rejects(importForum({ kind: "smf", file, prefix: "x_" }), /no forum with the prefix "x_"/);
+  let mode = 0;
+  const r = await importForum({ kind: "smf", file, prefix: "smf2_", open: true, log: () => { for (const f of readdirSync(data)) if (f.startsWith("importing-")) mode = statSync(join(data, f)).mode & 0o777; } });
+  assert.equal(mode, 0o700); assert.ok(!readdirSync(data).some((f) => f.startsWith("importing-")));
+  assert.deepEqual([r.members, r.closed], [1, ["Second staff", "Second below"]]); assert.equal(db.get("SELECT 1 FROM users WHERE username = 'First'"), undefined);
+  const n = (title: string) => db.value("SELECT id FROM nodes WHERE title = ?", title);
+  assert.equal((await guest.get(`/forum/${n("Second open")}`)).status, 200); for (const x of ["Second staff", "Second below"]) assert.equal((await guest.get(`/forum/${n(x)}`)).status, 404, x);
+  // In Flarum a topic can have several tags, and one that is closed is enough
+  db.run("DELETE FROM old_ids WHERE source = 'flarum'");
+  const f = await importForum({ kind: "flarum", open: true, file: dump("closed.sql", `INSERT INTO users (id, username, email, joined_at) VALUES (1,'fay','fay@x.example','2020-01-02 03:04:05');
+INSERT INTO tags (id, name, slug, parent_id, position, is_restricted) VALUES (1,'Fopen','fopen',NULL,0,0),(2,'Fteam','fteam',NULL,1,1),(3,'Fsecret','fsecret',NULL,NULL,1);
+INSERT INTO discussion_tag (discussion_id, tag_id) VALUES (1,1),(2,1),(2,2),(3,1),(3,3);
+INSERT INTO discussions (id, title, created_at, user_id, is_private, is_approved) VALUES (1,'For all','0000-00-00 00:00:00',1,0,1),(2,'For the team','2020-01-02 03:04:05',1,0,1),(3,'Quite secret','2020-01-02 03:04:05',1,0,1);
+INSERT INTO posts (id, discussion_id, number, created_at, user_id, type, content, is_private, is_approved) VALUES (1,1,1,'0000-00-00 00:00:00',1,'comment','<t>x</t>',0,1),(2,2,1,'2020-01-02 03:04:05',1,'comment','<t>x</t>',0,1),(3,3,1,'2020-01-02 03:04:05',1,'comment','<t>x</t>',0,1);`) });
+  assert.deepEqual(f.closed, ["Fsecret", "Fteam"]); assert.equal(topic("For all").created_at, Date.UTC(2020, 0, 2, 3, 4, 5));
+  for (const [title, status] of [["For all", 200], ["For the team", 404], ["Quite secret", 404]] as const) assert.equal((await guest.get(`/topic/${topic(title).id}`)).status, status, title);
+  // Two installations of WoltLab differ only in a number
+  const wl = (k: number) => `INSERT INTO wcf${k}_user (userID, username) VALUES (1,'W${k}'); INSERT INTO wbb${k}_board (boardID, title) VALUES (1,'x'); INSERT INTO wbb${k}_thread (threadID, topic) VALUES (1,'x'); INSERT INTO wbb${k}_post (postID, message) VALUES (1,'x');`;
+  await assert.rejects(importForum({ kind: "woltlab", file: dump("wl2.sql", wl(1) + wl(2)) }), /--prefix "1" or --prefix "2"/);
+});
+
+test("A trial and an import that fails leave nothing behind", async () => {
+  const count = () => ["users", "nodes", "topics", "posts", "files", "old_ids", "avatars", "conversations"].map((t) => db.value(`SELECT COUNT(*) FROM ${t}`)), stored = () => readdirSync(join(dir, "files"), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
+  const uploads = join(dir, "trial"); mkdirSync(uploads); writeFileSync(join(uploads, "a.attach"), PNG);
+  db.run("DELETE FROM old_ids WHERE source = 'mybb'");
+  const file = dump("trial.sql", `INSERT INTO mybb_users (uid, username, email, regdate, usergroup) VALUES (1,'Trial','trial@x.example',1200000000,2);
+INSERT INTO mybb_forums (fid, name, type, pid, disporder) VALUES (1,'Trial','f',0,1);
+INSERT INTO mybb_threads (tid, fid, subject, uid, dateline, visible) VALUES (1,1,'Trial topic',1,1200000000,1);
+INSERT INTO mybb_posts (pid, tid, uid, dateline, message, visible) VALUES (1,1,1,1200000000,'x',1);
+INSERT INTO mybb_attachments (aid, pid, uid, filename, attachname, visible) VALUES (1,1,1,'a.png','a.attach',1);`);
+  const before = count(), n = stored(), r = await importForum({ kind: "mybb", file, folder: uploads, dryRun: true });
+  assert.deepEqual([r.members, r.topics, r.posts, r.files], [1, 1, 1, 1]); assert.deepEqual(count(), before); assert.equal(stored(), n);
+  await assert.rejects(importForum({ kind: "mybb", file, folder: uploads, log: (s) => { if (/ posts, /.test(s)) { assert.equal(stored(), n + 1); throw new Error("Stop"); } } }), /Stop/);
+  assert.deepEqual(count(), before); assert.equal(stored(), n);
+});
+
 test("The command line manages members and settings", async () => {
   const env = { ...process.env, DATABASE_URL: await another(), BACKUP_DIR: join(dir, "backups"), FORUM_OWN: join(dir, "own") };
   const cli = (args: string[], input = "") => { try { return execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "src/cli.ts", ...args], { env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }); } catch (e: any) { return `FAILED ${e.stderr}`; } };
@@ -246,6 +326,8 @@ test("The command line manages members and settings", async () => {
   assert.match(cli(["theme", "minecraft-blocks"]), /uses minecraft-blocks now/); assert.match(cli(["theme"]), /minecraft-blocks .*in use/);
   assert.match(cli(["theme:new", "my-copy"]), /Created .*my-copy/); assert.ok(existsSync(join(env.FORUM_OWN, "themes/my-copy/theme.css"))); assert.match(cli(["theme:new", "other", "nothing"]), /FAILED There is no theme/);
   assert.match(cli(["nonsense"]), /FAILED There is no command/); assert.match(cli(["toString"]), /FAILED There is no command/); assert.match(cli([]), /member:password/);
+  assert.match(cli(["import", "phpbb", join(dir, "phpbb.sql.gz"), "--yes", "--dry-run"]), /Posts +4\n[\s\S]*nothing was changed/); assert.match(cli(["status"]), /Members\s+1\n/);
+  assert.match(cli(["import", "smf", join(dir, "two.sql"), "--yes", "--dry-run", "--open"]), /^FAILED There are several forums in this file[^\n]*\n$/);
   assert.match(cli(["import", "phpbb", join(dir, "phpbb.sql.gz")]), /FAILED .*--yes/); assert.match(cli(["import", "phpbb", join(dir, "phpbb.sql.gz"), "--yes"]), /Only the team can see/);
 });
 

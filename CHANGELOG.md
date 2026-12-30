@@ -13,6 +13,8 @@ Less work for the team, more safety for the operator, an easier move from other 
 - Run `denofy rebuild posts` and `denofy rebuild search` once. Only then do posts that are already there get the repaired links and spoilers
 - If a legal page contains uploaded pictures, save it once more, so that they appear
 - If you take in feeds whose entries have no number of their own, an entry can become a topic a second time, when its title now reads differently
+- If an import was ever stopped by force, look in the system's folder for temporary files for `denofy-import-…` and delete it. It holds the old database with addresses and passwords
+- Deleting the files of a removed post for good now needs the right “Delete for good what is in the bin”, as in the bin itself. Give it to moderators who should keep doing that
 - Existing names stay as they are. `denofy members:alike` lists those that look alike or mix alphabets. Administrators can change them under **Admin → Members**
 
 **New**
@@ -30,6 +32,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Backups** can also go to another place, encrypted and with the uploaded files. See [Backups and updates](docs/BACKUPS.md#a-copy-in-another-place)
 - **For members:** everybody who follows a topic hears when it is solved. See who reacted. Mention a group, if it allows that. React to private messages, and show who has read them, if you want. A private address keeps the calendar on your phone up to date. New replies also appear for guests. New private messages appear in the open conversation at once. You can turn that off under **Admin → General → Settings → Posts**. Browsers can search the forum from the address bar
 - **Moving here:** from WoltLab Suite, Burning Board, Simple Machines and vBulletin, too, and with private messages, polls, profile pictures and signatures. See [Import](https://docs.denofy.com/reference/import)
+- **Try a move first:** `--dry-run` imports everything, shows the report and takes it back. Large forums no longer end at a time limit, members who share an address stay different people, more passwords of phpBB work, and closed forums of Discourse, Flarum and Simple Machines stay closed with `--open`
 - **Extensions and themes:** you hear about new versions in the catalogue, install themes from there with one click, and the forum helps to find the extension that breaks something. It asks forum.denofy.com for the list only if you turn that on, see [Running Denofy on a server](docs/INSTALL.md#the-catalogue)
 - **French and Spanish.** Nobody who speaks them from home has read through them yet. Please report what sounds wrong
 - **Languages from right to left** can be added
@@ -43,6 +46,18 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Reading:** after merging and moving topics, posts you haven't read are shown as new. All conversations can be reached, page by page
 - **Moderation:** no case is left out of the queue any more, and removing a spammer also takes replies in hidden topics
 - **Administration:** forums can be five levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
+- **Posts that wait for approval:** everybody who may approve them is told, here and by email, once a day at most until they look. It can be turned off under **Settings → Notifications**. The authors get to their waiting topic, find it in the list of the forum, and hear when it is approved
+- **Nothing you write gets lost:** changing a post keeps a draft like writing one does, and offers the text again if you couldn't save it. After a login that had ended, you get back to the page you were writing on
+- **Sent once:** a button or key pressed twice no longer makes two topics or replies
+- **Wide tables** on phones can be moved sideways instead of breaking every word
+- **Extensions that are off** can be cleared away under **Admin → Extensions**: their tables, settings, and what members have chosen. The export of personal data says which extensions couldn't be asked because they are off
+- **The log** says who changed which setting, with the old and the new value. Passwords, keys and long texts are only named. Labels, warning templates, badges, announcements and more leave an entry, too. Moderators only see what is part of their work
+- **The bin** can show only what one member wrote, with a link from their profile, so that everything comes back at once after a mistake. The log can be narrowed down to one kind of action, and to a day
+- **Warnings** given by mistake can be withdrawn: their points no longer count, a ban that followed ends, and the member is told
+- **Bans:** if somebody is banned already, one that ends earlier has to be confirmed
+- **Nobody locks out people by accident:** “Refuse more programs” no longer accepts a word that fits your own browser. Login, a new password, contact and reports stay open in any case, also during maintenance
+- **Settings that are refused** no longer lose what you typed, and a forum whose topics were all merged into others can be deleted
+- **Small things:** a page that no longer exists leads to the last one instead of saying there is nothing. A vote that doesn't count leaves you in the topic. After confirming the address, new members get back to the reply they wrote before signing up. Two groups can't have the same name
 - **Addresses with odd numbers** no longer lead to an error page
 - **Keyboard:** what you reach with Tab no longer hides behind the notice about cookies
 - **Visitors** see the button for a new topic where members can write, and it leads to the login
@@ -50,14 +65,32 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Faster pages:** a topic asks the database about 60 times instead of 270, and the first page about 35 times instead of 140. That helps most when the database is on another machine
 - **Latest** is quick again for members with many unread topics
 - **Slow questions** to the database are stopped there after a minute. Until now, only the forum gave up, and everybody waited until the database was done
+- **An update that fails** makes one backup instead of a new one with every start, and says how to get back
+- **A lost connection to the database** that nobody was told about no longer stops the forum until somebody restarts it. It takes a new one after a minute at most. While the database is away, visitors and monitoring get 503 instead of 400
+- **Editing at the same time:** if somebody else changed a post while you were writing, you are told, and nothing is overwritten
+- **On slow lines,** what counts is the topic as it is when your text has arrived. A reply no longer gets lost because the topic was merged in between
+- **In large forums,** topics open faster the first time, feeds are quick, and deleting from the bin for good no longer holds up everybody. The update adds three indexes, which can take a moment with millions of posts
 - **Search:** at most 20 searches a minute for each member, and for each network of visitors. A search that takes longer than five seconds is stopped, with a hint what to do
 - **Badges** for topics started and solved are given faster in large forums with PostgreSQL
 - **Licences** of the font and the symbols now come with the installer and the Docker image
 
 - **For people who write extensions and themes:** five more examples to start from, commands that look for mistakes, run tests and pack everything into one file, more events and places, lists of topics that show nobody too much, settings for every member and for chosen groups, and a way to take part in the export and deletion of personal data. `npm run dev` shows changes of themes at once. See [Writing extensions](docs/EXTENSIONS.md)
 
+**For developers**
+
+- Webhooks tell when topics and posts are removed or come back, so that copies elsewhere can follow. A receiver that doesn't answer no longer holds up the others
+- Extensions can name the oldest Denofy they work with, `since`. The options `pages` and `place` of widgets now do what the documentation says
+- A text filter of an extension that is `async` or returns nothing no longer replaces posts with “undefined”. The text stays as it was, and the mistake is noted under **Admin → Technology → System**
+- If the folder of an extension is deleted while it is on, others can still be switched off
+- Extensions can put members into groups and take them out, with `group`. `check` also gets to know the forum and the topic, so that a rule can count in one forum only
+- An extension whose address is taken already finds a note about it under **Admin → Technology → System**. Until now, its page just never appeared
+
 **Security**
 
+- A table in a post can no longer make the page far longer than the text, and a text with thousands of different names no longer holds up the forum. Only the first 100 different names in a text are looked up
+- Themes, and the CSS of administrators who only look after the design, may load files from `data:`, `/static/`, `/asset/`, `/file/` and `/ext/` only. Other addresses of the forum can lead to other sites
+- The form for a new topic no longer shows members the name, hint and questions of a forum that is hidden from them
+- Nobody can push others out of their login by starting very many, and uploads over the limit are refused before they are read
 - Nobody can take a name any more that looks like that of somebody else, for example with a Cyrillic о instead of a Latin o, or a capital I instead of a small l. Reserved names are compared in the same way. Names can't mix Latin, Cyrillic, Greek and other alphabets whose letters look alike, and can't contain invisible letters
 - Only full administrators can load something from other sites with **Style → Own CSS**. Such CSS could tell those sites what others have in their fields. If you gave somebody the area “Looks and pages”, have a look at what is there now
 - Themes can't hide any more that they load something from another site

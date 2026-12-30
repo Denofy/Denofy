@@ -33,8 +33,9 @@ const content = (html: string) => html.replace(/(href|src)="\/(?!\/)/g, `$1="${e
 /** Those of albums. Files of versions are to download, and not for everybody. */
 const pictures = (postId: number) => (versionOf(postId) ? [] : itemsOf(postId)).filter(isImage).map((f) => `<figure><img src="${href(f)}" alt="${esc(f.note)}">${f.note ? `<figcaption>${esc(f.note)}</figcaption>` : ""}</figure>`).join("");
 
-const POSTS = "SELECT p.id, p.html, p.created_at, p.edited_at, u.username, t.id topic_id, t.title, t.last_post_at, CASE WHEN p.id = t.first_post_id THEN t.summary ELSE '' END summary FROM posts p JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL";
-const NEWEST = " ORDER BY p.id DESC LIMIT 30";
+const POSTS = "SELECT p.id, p.html, p.created_at, p.edited_at, u.username, t.id topic_id, t.title, t.last_post_at, CASE WHEN p.id = t.first_post_id THEN t.summary ELSE '' END summary", SEEN = "JOIN users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL";
+/** From the topics on: the other way round, the database reads the first post of every topic there is. */
+const TOPICS = `${POSTS} FROM topics t JOIN posts p ON p.id = t.first_post_id ${SEEN}`, NEWEST = " ORDER BY t.id DESC LIMIT 30";
 
 function feed(c: Ctx, title: string, page: string, posts: Row[], entryTitle: (p: Row) => string): Res {
   const updated = Math.max(0, ...posts.map((p) => p.edited_at ?? p.created_at));
@@ -49,16 +50,16 @@ ${p.summary ? `<summary>${xml(p.summary)}</summary>` : ""}<content type="html">$
 }
 
 get("/feed", (c) => feed(c, tr`New topics in ${settings().name}`, "/",
-  db.all(`${POSTS} AND p.id = t.first_post_id AND ${guest().topics}${NEWEST}`), (p) => p.title));
+  db.all(`${TOPICS} AND ${guest().topics}${NEWEST}`), (p) => p.title));
 get("/forum/:id/feed", (c) => {
   const a = guest(), n = a.nodes.get(c.id);
   if (!n || !a.seesAll(c.id)) throw notFound("There is no public feed for this forum.");
-  return feed(c, tr`${n.title}: new topics in ${settings().name}`, url("forum", n.id, n.title), db.all(`${POSTS} AND p.id = t.first_post_id AND t.forum_id = ?${NEWEST}`, n.id), (p) => p.title);
+  return feed(c, tr`${n.title}: new topics in ${settings().name}`, url("forum", n.id, n.title), db.all(`${TOPICS} AND t.forum_id = ?${NEWEST}`, n.id), (p) => p.title);
 });
 get("/topic/:id/feed", (c) => {
   const t = db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL", c.id);
   if (!t || !guest().sees(t)) throw notFound("There is no public feed for this topic.");
-  return feed(c, `${t.title} – ${settings().name}`, url("topic", t.id, t.title), db.all(`${POSTS} AND t.id = ?${NEWEST}`, t.id), (p) => `${p.username} in ${p.title}`);
+  return feed(c, `${t.title} – ${settings().name}`, url("topic", t.id, t.title), db.all(`${POSTS} FROM posts p JOIN topics t ON t.id = p.topic_id ${SEEN} AND p.topic_id = ? ORDER BY p.id DESC LIMIT 30`, t.id), (p) => `${p.username} in ${p.title}`);
 });
 
 /* ---------- Search engines ---------- */

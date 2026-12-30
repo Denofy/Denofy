@@ -2,6 +2,7 @@
  * Checks passwords that other forum software has stored, so that members can go on using theirs after a move.
  * After the first login they are replaced by our own, stronger form. Nothing here ever creates a new password.
  */
+import * as crypto from "node:crypto";
 import { createHash, pbkdf2, timingSafeEqual } from "node:crypto";
 
 const md5 = (s: string | Buffer) => createHash("md5").update(s).digest();
@@ -12,13 +13,26 @@ const BASE = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 /** `kind` says how to check, `parts` are the stored values. */
 export const wrapOld = (kind: string, ...parts: string[]) => `old$${kind}$${parts.map((p) => Buffer.from(p).toString("base64url")).join("$")}`;
 export const isOld = (stored: string) => stored.startsWith("old$");
+/** Since Node 24.7, but not in every build of it: some only find out when they are asked. */
+type Argon2 = (kind: string, o: { message: Buffer; nonce: Buffer; parallelism: number; tagLength: number; memory: number; passes: number }, done: (e: Error | null, key: Buffer) => void) => void;
+const argon2 = (crypto as unknown as { argon2?: Argon2 }).argon2;
+export const hasArgon2 = !!argon2 && await new Promise<boolean>((ok) => { try { argon2("argon2id", { message: Buffer.alloc(1), nonce: Buffer.alloc(8), parallelism: 1, tagLength: 4, memory: 8, passes: 1 }, (e) => ok(!e)); } catch { ok(false); } });
+/** $argon2id$v=19$m=65536,t=4,p=2$salt$hash. More than 256 MB or 16 rounds would be a burden for the forum. */
+function argonParts(hash: string) {
+  const m = /^\$(argon2id?)\$v=19\$m=(\d{1,6}),t=(\d{1,2}),p=(\d{1,2})\$([A-Za-z0-9+/]{11,86})\$([A-Za-z0-9+/]{22,86})$/.exec(hash), [memory, passes, parallelism] = (m?.slice(2, 5) ?? []).map(Number);
+  return m && memory <= 262_144 && passes > 0 && passes <= 16 && parallelism > 0 && memory >= 8 * parallelism ? { kind: m[1], memory, passes, parallelism, nonce: Buffer.from(m[5], "base64"), key: Buffer.from(m[6], "base64") } : undefined;
+}
+/** phpBB hashes old hashes once more, whether or not somebody logs in: $H\2y$, the settings of both (9abcdefgh and 10\salt), and the hash. */
+const COMBINED = /^\$H\\(2[ay])\$([5-9A-I][./0-9A-Za-z]{8})\$(\d\d)\\([./0-9A-Za-z]{22})\$([./0-9A-Za-z]{31})$/;
+const outer = (hash: string) => hash.replace(COMBINED, "$$$1$$$3$$$4$5");
 /** Whether we can check this at all. If not, members choose a new password by email. */
-export const readable = (hash: string) => /^\$[PH]\$[./0-9A-Za-z]{31}$/.test(hash) || /^\$2[abxy]\$(0[4-9]|1[0-4])\$[./0-9A-Za-z]{53}$/.test(hash);
+export const readable = (hash: string): boolean => (hasArgon2 && !!argonParts(hash)) || (COMBINED.test(hash) && readable(outer(hash))) || /^\$[PH]\$[./0-9A-Za-z]{31}$/.test(hash) || /^\$2[abxy]\$(0[4-9]|1[0-4])\$[./0-9A-Za-z]{53}$/.test(hash);
 
 export async function verifyOld(password: string, stored: string): Promise<boolean> {
   const [, kind, ...rest] = stored.split("$"), p = rest.map((x) => Buffer.from(x, "base64url").toString());
   // phpBB turned special characters into HTML before it made the hash.
-  if (kind === "phpbb") return await check(password, p[0]) || (/[&<>"]/.test(password) && check(password.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), p[0]));
+  // Passwords from phpBB 2 were MD5 before. phpBB only tries that for combined ones.
+  if (kind === "phpbb") return await check(password, p[0]) || (COMBINED.test(p[0]) && await check(md5(password).toString("hex"), p[0])) || (/[&<>"]/.test(password) && check(password.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), p[0]));
   if (kind === "hash") return check(password, p[0]);
   if (kind === "mybb") return same(md5(md5(p[1]).toString("hex") + md5(password).toString("hex")), Buffer.from(p[0], "hex"));
   if (kind === "vb") return same(md5(md5(password).toString("hex") + p[1]), Buffer.from(p[0], "hex"));
@@ -29,22 +43,31 @@ export async function verifyOld(password: string, stored: string): Promise<boole
   if (kind === "pbkdf2") return new Promise((ok, fail) => pbkdf2(password, p[1], Number(p[2]), 32, "sha256", (e, k) => (e ? fail(e) : ok(same(k, Buffer.from(p[0], "hex"))))));
   return false;
 }
-const check = async (password: string, hash: string): Promise<boolean> => readable(hash) && (hash.startsWith("$2") ? bcrypt(password, hash) : phpass(password, hash));
+async function check(password: string, hash: string): Promise<boolean> {
+  if (!readable(hash)) return false;
+  const c = COMBINED.exec(hash), a = argonParts(hash);
+  // The second hash is made of the first one without its settings
+  if (c) return bcrypt((await rounds(password, `$H$${c[2]}`)).slice(12), outer(hash));
+  if (a) return new Promise((ok, fail) => argon2!(a.kind, { message: Buffer.from(password), nonce: a.nonce, parallelism: a.parallelism, tagLength: a.key.length, memory: a.memory, passes: a.passes }, (e, k) => (e ? fail(e) : ok(same(k, a.key)))));
+  return hash.startsWith("$2") ? bcrypt(password, hash) : phpass(password, hash);
+}
 
 /** These checks take up to seconds. Everybody else gets their turn in between. */
 const others = () => new Promise<void>((ok) => setImmediate(ok));
 
-export async function phpass(password: string, stored: string): Promise<boolean> {
-  const rounds = ITOA.indexOf(stored[3]), pw = Buffer.from(password);
-  if (rounds < 7 || rounds > 20) return false;
+export const phpass = async (password: string, stored: string): Promise<boolean> => same(Buffer.from(await rounds(password, stored)), Buffer.from(stored));
+/** Makes the hash of phpass with cost and salt of the stored one. */
+async function rounds(password: string, stored: string): Promise<string> {
+  const cost = ITOA.indexOf(stored[3]), pw = Buffer.from(password);
+  if (cost < 7 || cost > 20) return "";
   let h = md5(Buffer.concat([Buffer.from(stored.slice(4, 12)), pw]));
-  for (let i = 2 ** rounds; i > 0; i--) { if (i % 4096 === 0) await others(); h = md5(Buffer.concat([h, pw])); }
+  for (let i = 2 ** cost; i > 0; i--) { if (i % 4096 === 0) await others(); h = md5(Buffer.concat([h, pw])); }
   let out = "";
   for (let i = 0; i < 16; i += 3) {
     const v = h[i] | (h[i + 1] ?? 0) << 8 | (h[i + 2] ?? 0) << 16;
     for (let k = 0; k < (i === 15 ? 2 : 4); k++) out += ITOA[v >> 6 * k & 63];
   }
-  return same(Buffer.from(out), Buffer.from(stored.slice(12)));
+  return stored.slice(0, 12) + out;
 }
 
 /* ---------- bcrypt ---------- */

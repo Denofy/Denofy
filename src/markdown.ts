@@ -16,7 +16,7 @@ export interface Lookups {
   /** Title and description of a page, if they are already known. */
   card?: (url: string) => { title: string; description: string; site: string } | undefined;
   /** Title of a topic in this forum. */
-  own?: (url: string) => string;
+  own?: (url: string) => string | undefined;
 }
 /** `bare`: addresses of pictures without a description. Those within quotes don't count, others wrote them. */
 export interface Rendered { html: string; mentions: number[]; /** Groups that were mentioned. */ groups: number[]; files: string[]; links: string[]; bare: string[] }
@@ -223,7 +223,8 @@ function blocks(lines: string[], st: State, depth: number): string {
     if (isTable(lines, i)) {
       flush();
       const side = cells(lines[i + 1]).map((x) => x.endsWith(":") ? x.startsWith(":") ? ' class="mid"' : ' class="end"' : "");
-      const row = (l: string, tag: string) => { const x = cells(l); return `<tr>${side.map((s, n) => `<${tag}${s}>${inline(x[n] ?? "", st)}</${tag}>`).join("")}</tr>`; };
+      // One cell for all that are missing, or a few signs would become a very long page
+      const row = (l: string, tag: string) => { const x = cells(l).slice(0, side.length), rest = side.length - x.length; return `<tr>${x.map((text, n) => `<${tag}${side[n]}>${inline(text, st)}</${tag}>`).join("")}${rest ? `<td${rest > 1 ? ` colspan="${rest}"` : ""}></td>` : ""}</tr>`; };
       out += `<div class="scroll"><table><thead>${row(line, "th")}</thead><tbody>`;
       for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes("|"); i++) out += row(lines[i], "td");
       i--;
@@ -283,8 +284,19 @@ export const textOf = (html: string): string => html
   .replace(/<img [^>]*?alt="([^"]*)"[^>]*>/g, " $1 ").replace(/<\/?(?:a|code|del|em|span|strong)\b[^>]*>/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
   .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"' })[e] ?? "'");
 
+/** So many different names and links are looked up per text. Each one is a question to the database. Never limit files this way: those a text doesn't name are deleted. */
+const MOST = 100;
+/** Asks only once for the same thing, and not for more than MOST. */
+function few<T>(ask: (key: string) => T | undefined): (key: string) => T | undefined {
+  const known = new Map<string, T | undefined>();
+  return (key) => {
+    if (!known.has(key) && known.size < MOST) known.set(key, ask(key));
+    return known.get(key);
+  };
+}
+
 export function renderMarkdown(src: string, lookup: MentionLookup, x: Lookups = {}): Rendered {
-  const st: State = { lookup, mentions: new Set(), groups: new Set(), x, files: new Set(), links: new Set(), bare: new Set(), quotes: 0 };
+  const st: State = { lookup: few(lookup), mentions: new Set(), groups: new Set(), x: { ...x, card: x.card && few(x.card), own: x.own && few(x.own) }, files: new Set(), links: new Set(), bare: new Set(), quotes: 0 };
   const out = blocks(linesOf(src), st, 0);
   return { html: out, mentions: [...st.mentions], groups: [...st.groups], files: [...st.files], links: [...st.links], bare: [...st.bare] };
 }

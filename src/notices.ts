@@ -12,6 +12,8 @@ export interface NoticeKind {
   here?: false;
   /** Only on or off. Emails and devices then follow another kind. */
   whole?: true;
+  /** Only for those who may approve posts somewhere. */
+  team?: true;
 }
 export const KINDS: NoticeKind[] = [
   { key: "mention", label: "Someone mentions me", mail: "mentions" },
@@ -25,6 +27,7 @@ export const KINDS: NoticeKind[] = [
   { key: "reminder", label: "Reminders for bookmarks and for events I take part in", mail: "reminders" },
   { key: "badge", label: "Badges I receive", mail: "badges" },
   { key: "group", label: "Everything else, such as news about my groups and invitations", mail: "groups" },
+  { key: "waiting", label: "Posts that wait for my approval", mail: "waiting", team: true },
   { key: "decision", label: "Decisions by the moderators about me", here: false },
 ];
 /** Every column with a choice about emails, for turning them all off. */

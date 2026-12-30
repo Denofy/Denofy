@@ -4,6 +4,7 @@ import { forbidden, get, notFound, post, Redirect, type Ctx, type Form } from ".
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { needsFiles } from "../areas.ts";
+import { dropDraft } from "../drafts.ts";
 import * as X from "../attached.ts";
 import * as files from "../files.ts";
 import * as F from "../forum.ts";
@@ -182,7 +183,7 @@ function versionPage(c: Ctx, t: Row, v: { body: string; attached: X.Attached }, 
   c.noFiles = !c.access.fine("attach", t.forum_id);
   const last = X.versionsOf(t.id)[0]?.name;
   return layout(c, { title: tr("New version"), crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [url("topic", t.id, t.title), t.title]], body: html`<h1>${tr`New version of ${t.title}`}</h1>${last && html`<p>${tr`The current one is ${last}.`} Everyone who follows this download will hear about the new one.</p>`}${problem(error)}
-    <form method="post" class="panel form">${attachedFields(c, "downloads", v.attached)}${editor(v.body, "", tr("What's new"))}<button class="btn">Publish version</button></form>` });
+    <form method="post" class="panel form">${attachedFields(c, "downloads", v.attached)}${editor(v.body, `version-${t.id}`, tr("What's new"))}<button class="btn">Publish version</button></form>` });
 }
 const releaseOr404 = (c: Ctx): Row => { c.need(); const t = topicOr404(c, c.id); if (!P.mayRelease(c.access, t)) throw forbidden(); return t; };
 get("/topic/:id/version", (c) => c.html(versionPage(c, releaseOr404(c), { body: "", attached: { version: { name: "", link: "" } } })));
@@ -191,5 +192,6 @@ post("/topic/:id/version", async (c) => {
   if (error) return c.html(versionPage(c, t, { body, attached }, error), 422);
   throttle(c);
   const pending = F.needsApproval(c.access, t.forum_id, `${body} ${X.attachedText(attached)}`), id = F.createReply(t, c.user!.id, body, pending, attached);
+  dropDraft(c.user!.id, `version-${t.id}`); c.arrived(`version-${t.id}`);
   return pending ? c.redirect(url("topic", t.id, t.title), WAITING) : c.redirect(postUrl(c, { id }, t), "The new version is published.");
 });

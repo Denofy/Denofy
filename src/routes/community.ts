@@ -16,7 +16,7 @@ import { checkText, REFUSED } from "../rules.ts";
 import { BADGE_COLORS, BADGE_SHAPES, BADGE_SIGNS, SYMBOLS, badgeSign, emblem, isBadgeSign } from "../icons.ts";
 import { asset } from "../style.ts";
 import { ownSign, saveSign } from "./own-sign.ts";
-import { saveSettings, settings } from "../settings.ts";
+import { settings } from "../settings.ts";
 import { levelsOn, MAX_XP, XP } from "../levels.ts";
 import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { symbol } from "../icons.ts";
@@ -92,7 +92,7 @@ const REMIND: [string, string, number][] = [["", "No reminder", 0], ["3h", "In 3
 get("/post/:id/bookmark", (c) => {
   const u = c.need(), { p, t } = postOr404(c), b = C.bookmarkOf(u.id, p.id);
   return c.html(layout(c, { title: tr("Bookmark"), narrow: true, crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [url("topic", t.id, t.title), t.title]], body: html`<h1>${b ? tr("Your bookmark") : tr("Bookmark this post")}</h1>
-    <form method="post" class="panel form"><blockquote>${p.body.slice(0, 200)}${p.body.length > 200 && "…"}</blockquote>${field({ label: tr("Note"), name: "note", value: b?.note, hint: tr("Only you can see this. You can leave it empty."), attrs: 'maxlength="200"' })}
+    <form method="post" class="panel form"><blockquote>${shorten(plain(p.html), 200)}</blockquote>${field({ label: tr("Note"), name: "note", value: b?.note, hint: tr("Only you can see this. You can leave it empty."), attrs: 'maxlength="200"' })}
       ${b?.remind_at && html`<p>Reminder set for ${fullDate(b.remind_at)}.</p>`}
       ${select(tr("Remind me"), "remind", [...(b?.remind_at ? [["keep", tr("As before")] as [string, string]] : []), ...REMIND.map(([v, l]): [string, string] => [v, tr(l)])], b?.remind_at ? "keep" : "")}
       <div class="row"><button class="btn">Save bookmark</button><a class="btn quiet" href="/post/${p.id}">Cancel</a></div></form>
@@ -189,6 +189,7 @@ post("/admin/groups/:id", async (c) => {
   const g = groupOr404(c), f = await c.form(), name = f.str("name", 40);
   mustMayGive(c.access, g);
   if (!name) throw new HttpError(422, "Enter a name.");
+  if (C.nameTaken(name, g.id)) throw new HttpError(422, "There is a group with this name already.");
   const at = (k: string, max: number) => Math.min(Math.max(0, f.int(k)), max);
   const joining = !g.is_staff && JOINING.some(([v]) => v === f.str("joining")) ? f.str("joining") : "closed";
   const need = [at("posts", 1e6), at("days", 10_000), at("reactions", 100_000)];
@@ -303,31 +304,32 @@ get("/admin/badges", (c) => {
       <p class="hint">XP for each. Changes count for everything written so far, too, so levels can rise or fall.</p><button class="btn">Save levels</button></form>`));
 });
 post("/admin/badges", async (c) => {
-  c.needAdmin();
+  const me = c.needAdmin();
   const f = await c.form(), title = f.str("title", 40), old = db.get("SELECT * FROM badges WHERE id = ?", f.int("id")), wish = f.str("icon", 16), icon = isBadgeSign(wish) || wish === old?.icon ? wish : old?.icon ?? "d-star", rule = Object.hasOwn(C.RULES, f.str("rule")) ? f.str("rule") : "";
   if (!title) throw new HttpError(422, "A badge needs a name.");
   const shape = Object.hasOwn(BADGE_SHAPES, f.str("shape")) ? f.str("shape") : old?.shape ?? "round", color = f.has("color") ? Math.min(Math.max(0, f.int("color")), BADGE_COLORS.length - 1) : old?.color ?? 0;
   const v = [title, f.str("description", 150), icon, shape, color, rule, rule ? Math.min(Math.max(1, f.int("amount")), 1e6) : 0] as const;
   if (f.int("id")) db.run("UPDATE badges SET title = ?, description = ?, icon = ?, shape = ?, color = ?, rule = ?, amount = ? WHERE id = ?", ...v, f.int("id"));
   else db.run("INSERT INTO badges (title, description, icon, shape, color, rule, amount) VALUES (?, ?, ?, ?, ?, ?, ?)", ...v);
+  F.logAction(me.id, "Badge saved", title, "/admin/badges");
   return c.redirect("/admin/badges", tr`Badge “${title}” saved.`);
 });
 const badgeOr404 = (c: Ctx) => { c.needAdmin(); const b = db.get("SELECT * FROM badges WHERE id = ?", c.id); if (!b) throw notFound(); return b; };
 post("/admin/badges/:id/sign", async (c) => await saveSign(c, `badge-${badgeOr404(c).id}`) ? c.json({ ok: true }) : c.json({ error: tr("This type of file doesn't work here.") }, 422));
 post("/admin/badges/:id/sign/remove", (c) => { const b = badgeOr404(c); db.run("DELETE FROM assets WHERE name = ?", `badge-${b.id}`); return c.redirect(`/admin/badges?edit=${b.id}`, "Removed."); });
-post("/admin/badges/:id/delete", (c) => { c.needAdmin(); db.run("DELETE FROM badges WHERE id = ?", c.id); db.run("DELETE FROM assets WHERE name = ?", `badge-${c.id}`); return c.redirect("/admin/badges", "Badge deleted."); });
+post("/admin/badges/:id/delete", (c) => { const b = badgeOr404(c); db.run("DELETE FROM badges WHERE id = ?", b.id); db.run("DELETE FROM assets WHERE name = ?", `badge-${b.id}`); F.logAction(c.user!.id, "Badge deleted", b.title, "/admin/badges"); return c.redirect("/admin/badges", "Badge deleted."); });
 post("/admin/ranks", async (c) => {
-  c.needAdmin();
+  const me = c.needAdmin();
   const rows = (await c.form()).text("ranks").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 50).map((l) => /^(\d{1,7})[\s:,-]+(.{1,40})$/.exec(l) ?? l);
   const wrong = rows.find((r) => typeof r === "string");
   if (wrong) throw new HttpError(422, tr`“${String(wrong).slice(0, 60)}” should be a number of posts and a title of up to 40 characters.`);
   db.tx(() => { db.run("DELETE FROM ranks"); for (const r of rows as RegExpExecArray[]) db.put("ranks", ["posts"], { posts: Number(r[1]), title: r[2].trim() }); });
+  F.logAction(me.id, "Ranks changed", (rows as RegExpExecArray[]).map((r) => r[2].trim()).join(", ").slice(0, 100), "/admin/badges");
   return c.redirect("/admin/badges", "Ranks saved.");
 });
 post("/admin/levels", async (c) => {
-  c.needAdmin();
-  const f = await c.form();
-  saveSettings({ levels: f.has("levels") ? "1" : "0", ...Object.fromEntries(Object.keys(XP).map((k) => [k, String(Math.min(Math.max(0, f.int(k)), MAX_XP))])) });
+  const me = c.needAdmin(), f = await c.form();
+  F.changeSettings(me.id, { levels: f.has("levels") ? "1" : "0", ...Object.fromEntries(Object.keys(XP).map((k) => [k, String(Math.min(Math.max(0, f.int(k)), MAX_XP))])) }, "/admin/badges");
   return c.redirect("/admin/badges", "Levels saved.");
 });
 post("/member/:id/badge", async (c) => {
@@ -361,7 +363,7 @@ get("/admin/fields", (c) => {
       <td><form method="post" action="/admin/fields/${f.id}/delete" data-confirm="Delete “${f.title}” and everything members wrote there?"><button class="act bad">Delete<span class="sr"> ${f.title}</span></button></form></td></tr>`)}</tbody></table></div>`}`));
 });
 post("/admin/fields", async (c) => {
-  c.needAdmin();
+  const me = c.needAdmin();
   const f = await c.form(), title = f.str("title", 40), kind = f.str("kind"), audience = f.str("audience");
   const choices = kind === "choice" ? [...new Set(f.text("choices").split("\n").map((x) => x.trim().slice(0, 80)).filter(Boolean))].slice(0, 50) : [];
   if (!title || !KINDS.some(([k]) => k === kind) || !AUDIENCE.some(([k]) => k === audience)) throw new HttpError(422, "Enter a name and choose a kind.");
@@ -369,9 +371,16 @@ post("/admin/fields", async (c) => {
   const v = [title, f.str("hint", 150), kind, choices.join("\n"), audience, f.has("in_posts") && kind !== "long" ? 1 : 0, f.int("position")] as const;
   if (f.int("id")) db.run("UPDATE profile_fields SET title = ?, hint = ?, kind = ?, choices = ?, audience = ?, in_posts = ?, position = ? WHERE id = ?", ...v, f.int("id"));
   else db.run("INSERT INTO profile_fields (title, hint, kind, choices, audience, in_posts, position) VALUES (?, ?, ?, ?, ?, ?, ?)", ...v);
+  F.logAction(me.id, "Profile field saved", title, "/admin/fields");
   return c.redirect("/admin/fields", tr`“${title}” saved.`);
 });
-post("/admin/fields/:id/delete", (c) => { c.needAdmin(); db.run("DELETE FROM profile_fields WHERE id = ?", c.id); return c.redirect("/admin/fields", "Field deleted."); });
+post("/admin/fields/:id/delete", (c) => {
+  const me = c.needAdmin(), f = db.get("SELECT * FROM profile_fields WHERE id = ?", c.id);
+  if (!f) throw notFound();
+  db.run("DELETE FROM profile_fields WHERE id = ?", f.id);
+  F.logAction(me.id, "Profile field deleted", f.title, "/admin/fields");
+  return c.redirect("/admin/fields", "Field deleted.");
+});
 export const fieldValue = (f: Row) => {
   // The kind may have been changed since, so a link is checked again before it becomes one.
   if (f.kind !== "link" || C.checkValue(f, f.value)) return html`<span class="pre">${f.value}</span>`;

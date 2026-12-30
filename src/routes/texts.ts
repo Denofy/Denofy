@@ -4,6 +4,7 @@ import { FULL } from "../admin-menu.ts";
 import { html } from "../html.ts";
 import { languages, tr } from "../i18n.ts";
 import * as O from "../own-texts.ts";
+import { logAction } from "../forum.ts";
 import { settings } from "../settings.ts";
 import { field, pager, problem, select } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
@@ -25,11 +26,11 @@ function page(c: Ctx, code: string, q: string, only: boolean, error = "", wrong?
 const code = (s: string) => languages.has(s) ? s : settings().language;
 get("/admin/texts", (c) => { c.needAdmin([FULL]); return c.html(page(c, code(c.q("language")), c.q("q").trim().slice(0, 100), c.q("only") === "1")); });
 post("/admin/texts", async (c) => {
-  c.needAdmin([FULL]);
-  const f = await c.form(), l = code(f.str("language")), key = f.text("key"), text = f.text("text").trim(), q = f.str("q", 100), only = f.has("only");
+  const me = c.needAdmin([FULL]), f = await c.form(), l = code(f.str("language")), key = f.text("key"), text = f.text("text").trim(), q = f.str("q", 100), only = f.has("only");
   if (!O.keys().includes(key)) throw new HttpError(422, "This text doesn't exist.");
   const error = O.change(l, key, text);
   if (error) return c.html(page(c, l, q, only, error, { key, text }), 422);
+  logAction(me.id, "Text of the interface changed", `${languages.get(l)!.name}: ${key.slice(0, 100)}`, `/admin/texts?${new URLSearchParams({ language: l, q: key.slice(0, 100) })}`);
   return c.redirect(`/admin/texts?${new URLSearchParams({ language: l, q, ...(only ? { only: "1" } : {}), page: String(f.int("page") || 1) })}`, text ? "Saved." : "The original is back.");
 });
 O.load();

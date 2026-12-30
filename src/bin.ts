@@ -19,12 +19,14 @@ const mine = (a: Access) => ` AND t.forum_id IN ${idList(a.forums("remove"))} AN
 /** Somebody still waits for an answer about it. */
 const OBJECTED = (kind: Kind) => `EXISTS (SELECT 1 FROM decisions d WHERE d.objected_at IS NOT NULL AND d.answered_at IS NULL AND ${kind === "post" ? "d.post_id = p.id" : "d.post_id IN (SELECT id FROM posts WHERE topic_id = t.id)"})`;
 
-export const count = (a: Access, kind: Kind): number => db.value(`SELECT COUNT(*) FROM ${FROM[kind]} WHERE ${WHERE[kind]}${mine(a)}`);
-export const list = (a: Access, kind: Kind, limit: number, offset: number): Row[] => db.all(
+const by = (kind: Kind, author: number) => author ? ` AND ${kind === "topic" ? "t" : "p"}.user_id = ${Math.trunc(author)}` : "";
+/** `author`: only what this member wrote, 0 = everybody. */
+export const count = (a: Access, kind: Kind, author = 0): number => db.value(`SELECT COUNT(*) FROM ${FROM[kind]} WHERE ${WHERE[kind]}${mine(a)}${by(kind, author)}`);
+export const list = (a: Access, kind: Kind, limit: number, offset: number, author = 0): Row[] => db.all(
   `SELECT ${kind === "topic" ? "t" : "p"}.id, t.id topic_id, t.title, t.forum_id, t.reply_count, p.body, u.id author_id, u.username author, x.deleted_at, x.deleted_by, b.username by_name, n.title forum, ${OBJECTED(kind)} objected,
      (SELECT d.reason FROM decisions d WHERE d.kind = '${kind}' AND d.${kind}_id = x.id ORDER BY d.id DESC LIMIT 1) reason
    FROM ${FROM[kind]} JOIN ${kind}s x ON x.id = ${kind === "topic" ? "t" : "p"}.id JOIN users u ON u.id = ${kind === "topic" ? "t" : "p"}.user_id JOIN nodes n ON n.id = t.forum_id LEFT JOIN users b ON b.id = x.deleted_by
-   WHERE ${WHERE[kind]}${mine(a)} ORDER BY x.deleted_at DESC, x.id DESC LIMIT ? OFFSET ?`, limit, offset);
+   WHERE ${WHERE[kind]}${mine(a)}${by(kind, author)} ORDER BY x.deleted_at DESC, x.id DESC LIMIT ? OFFSET ?`, limit, offset);
 /** One entry, if this member may do something with it. */
 export const find = (a: Access, kind: Kind, id: number): Row | undefined => db.get(
   `SELECT ${kind === "topic" ? "t" : "p"}.*, t.title, t.forum_id, ${OBJECTED(kind)} objected FROM ${FROM[kind]} WHERE ${kind === "topic" ? "t" : "p"}.id = ? AND ${WHERE[kind]}${mine(a)}`, id);

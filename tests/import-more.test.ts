@@ -140,6 +140,8 @@ test("WoltLab Suite, with numbers in the names of the tables", async () => {
   const none = { file: (id: string) => `![f${id}](/file/${id}.png)`, post: (id: string) => id === "7" ? 70 : undefined };
   assert.equal(fromWoltlab('<p>Hi <strong>you</strong> <img src="x/smilies/a.png" class="smiley" alt=":)"></p><woltlab-quote data-author="Al*an" data-link="https://x.example/thread/1-x/?postID=7#post7"><p>said</p></woltlab-quote><p>[attach=5,\'left\'][/attach]</p>', none), "Hi **you** :)\n\n> **Alan** [wrote](/post/70):\n>\n> said\n\n![f5](/file/5.png)");
   assert.match(fromWoltlab(`<woltlab-spoiler data-label="End"><p>x</p></woltlab-spoiler><p><woltlab-metacode data-name="attach" data-attributes="${Buffer.from("[9]").toString("base64")}"></woltlab-metacode></p>`, none), /^::: spoiler End\n+x\n+:::\n+!\[f9\]/);
+  assert.equal(fromWoltlab("<p>before</p><table><thead><tr><th>What</th><th>How much</th></tr></thead><tbody><tr><td>Price</td><td>5 €</td></tr></tbody></table><p>after</p>", none), "before\n\n| What | How much |\n| --- | --- |\n| Price | 5 € |\n\nafter");
+  assert.match(fromWoltlab(`<p>${"word ".repeat(30_000)}the end</p>`, none), /^(word ){30000}the end$/, "long posts are complete");
   assert.equal(fromWoltlab("[b]old[/b] text", none), "**old** text"); assert.doesNotMatch(fromWoltlab("<p>zq0qz <script>x</script></p>", none), /undefined|script/);
   const h = "ab" + "0".repeat(38), n = "cdef" + "0".repeat(60); put("wl", `images/avatars/ab/3-${h}.png`); put("wl", `attachments/ab/1-${h}.bin`); put("wl", `_data/public/files/cd/ef/8-${n}.png`);
   const r = await importForum({ kind: "woltlab", open: true, folder: join(dir, "wl"), file: dump("wl.sql", `

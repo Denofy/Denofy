@@ -71,6 +71,8 @@ export const holdsBack = (g: Row): boolean => g.joining === "closed" && !!(db.ge
 
 export const groupsOf = (userId: number) => db.all("SELECT g.*, x.auto FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ? ORDER BY g.name", userId);
 /** `auto`: 1 by the rules of the group, 2 because a login service says so, see oidc.ts. */
+/** Two with the same name can't be told apart where rights are given. */
+export const nameTaken = (name: string, not = 0) => db.all("SELECT name FROM groups WHERE id <> ?", not).some((g) => g.name.toLowerCase() === name.toLowerCase());
 export function joinGroup(userId: number, groupId: number, auto = 0) {
   db.tx(() => {
     // Team groups are given by administrators only, as a member's main group.
