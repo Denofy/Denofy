@@ -639,4 +639,9 @@ export const migrations: Migration[] = [
   ALTER TABLE users ADD COLUMN mail_waiting INTEGER NOT NULL DEFAULT 1;
   UPDATE users SET mail_waiting = mail_groups;
   `,
+  /* 18: deleting for good looks for these by post and topic */ `
+  CREATE INDEX notifications_post ON notifications(post_id);
+  CREATE INDEX topic_reads_topic ON topic_reads(topic_id);
+  CREATE INDEX topic_reads_position ON topic_reads(position_id);
+  `,
 ];

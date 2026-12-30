@@ -9,7 +9,7 @@ import { config } from "../config.ts";
 import { guestKey } from "../guard.ts";
 import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
-import { Limiter, MIN, fmt, fullDate, plural, shortDate, url } from "../util.ts";
+import { Limiter, MIN, fmt, fullDate, plural, sha256, shortDate, url } from "../util.ts";
 import { avatar, editor, field, goneTag, feedLink, forumSign, hang, hue, icon, labelTag, forumsAt, layout, looks, mark, pager, problem, select, topicRows, userLink, when, type Crumb, teamTag } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as A from "../areas.ts";
@@ -613,7 +613,7 @@ post("/topic/:id/moderate", async (c) => {
 get("/post/:id", (c) => { const { p, t } = postOr404(c); return c.redirect(postUrl(c, p, t)); });
 
 const editPage = (c: Ctx, p: Row, t: Row, v: { title: string; body: string; attached?: X.Attached } & Extras, error = "", labels = F.labelsOf(t.id).map((l) => l.id as number)) => { c.noFiles = !c.access.fine("attach", t.forum_id); return layout(c, { title: tr("Edit post"), crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [url("topic", t.id, t.title), t.title]], body: html`
-  <h1>Edit post</h1>${problem(error)}<form method="post" class="panel form">
+  <h1>Edit post</h1>${problem(error)}<form method="post" class="panel form"><input type="hidden" name="was" value="${sha256(p.body)}">
     ${p.id === t.first_post_id && mayChange(c, p, t) && field({ label: tr("Title"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120"' })}${p.id === t.first_post_id && mayChange(c, p, t) && html`${extraFields(c.access.nodes.get(t.forum_id)!, v)}${labelSelect(labels)}`}
     ${v.attached?.stars ? starsField(v.attached.stars) : v.attached && attachedFields(c, v.attached.version ? "downloads" : "gallery", v.attached)}
     ${preparedField(c)}${editor(v.body, `edit-${p.id}`, undefined, "body", true, !(p.id === t.first_post_id && c.access.nodes.get(t.forum_id)?.kind === "gallery"))}<div class="row"><button class="btn">Save changes</button><a class="btn quiet" href="/post/${p.id}">Cancel</a></div></form>` }); };
@@ -640,6 +640,8 @@ post("/post/:id/edit", async (c) => {
   const first = p.id === t.first_post_id && mayChange(c, p, t);
   const labels = f.ints("label"), more = first ? readExtras(c.access.nodes.get(t.forum_id), f) : { error: "" }, old = changeable(c, p, t);
   const attached = old?.stars ? { stars: readStars(f) } : old && f.has("attached") ? readAttached(old.version ? "downloads" : "gallery", f) : undefined;
+  // In a wiki post, or when somebody from the team helps, two may write at the same time
+  if (f.has("was") && f.str("was") !== sha256(p.body) && v.body !== p.body) return c.html(editPage(c, p, t, { ...v, ...more, attached: attached ?? old }, "Somebody else changed this post while you were writing. Your text is still here. Look at the post in another tab and take over what is new there, then save again.", labels), 409);
   const filled = withPrepared(c, f, v.body);
   if (filled !== undefined) return c.html(editPage(c, p, t, { ...v, ...more, body: filled, attached: attached ?? old }, "", labels));
   const error = P.editProblem(c.access, p, t, first ? v.title : undefined, v.body, labels, { ...more, attached }) || more.error;

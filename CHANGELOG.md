@@ -62,6 +62,10 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Faster pages:** a topic asks the database about 60 times instead of 270, and the first page about 35 times instead of 140. That helps most when the database is on another machine
 - **Latest** is quick again for members with many unread topics
 - **Slow questions** to the database are stopped there after a minute. Until now, only the forum gave up, and everybody waited until the database was done
+- **A lost connection to the database** that nobody was told about no longer stops the forum until somebody restarts it. It takes a new one after a minute at most. While the database is away, visitors and monitoring get 503 instead of 400
+- **Editing at the same time:** if somebody else changed a post while you were writing, you are told, and nothing is overwritten
+- **On slow lines,** what counts is the topic as it is when your text has arrived. A reply no longer gets lost because the topic was merged in between
+- **In large forums,** topics open faster the first time, feeds are quick, and deleting from the bin for good no longer holds up everybody. The update adds three indexes, which can take a moment with millions of posts
 - **Search:** at most 20 searches a minute for each member, and for each network of visitors. A search that takes longer than five seconds is stopped, with a hint what to do
 - **Badges** for topics started and solved are given faster in large forums with PostgreSQL
 - **Licences** of the font and the symbols now come with the installer and the Docker image

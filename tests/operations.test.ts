@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { another } from "./database.ts";
@@ -151,7 +151,12 @@ test("Backups: made while running, complete, private, and only once a day", asyn
   assert.equal((await admin.post("/admin/system/backup")).status, 303);
   assert.equal((await anna.post("/admin/system/backup")).status, 403);
   assert.equal(readdirSync(backups).filter((n) => !/^forum-[\w-]+\.jsonl\.gz$/.test(n)).length, 0);
+  const [stuck, fresh] = ["forum-2026-01-01-000000.jsonl.gz.part", "forum-2026-01-02-000000.jsonl.gz.part"].map((n) => join(backups, n));
+  for (const f of [stuck, fresh]) writeFileSync(f, "half");
+  utimesSync(stuck, 1, 1);
   assert.equal(await dailyBackup(Date.now() + 25 * 3600_000), true);
+  assert.ok(!existsSync(stuck), "left over from a server that stopped"); assert.ok(existsSync(fresh), "could still be written");
+  rmSync(fresh);
 });
 
 test("Old backups: a week in full, then one per week, never the last one", () => {

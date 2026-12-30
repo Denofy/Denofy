@@ -11,15 +11,18 @@ const { url, port, signal } = workerData as { url: string; port: MessagePort; si
 let driver: Driver | undefined, transaction = false, broken = false, held = false;
 /** What the connection was told last, see limitTo. */
 let limited = 0;
+/** Goes up when nobody waits for the present work any more. What is left of it must not touch the next connection. */
+let turn = 0;
 const known = new Map<string, Prepared>();
 /** Tables where the database gives the numbers. PostgreSQL only tells them if asked. */
 let counted: Set<string> | undefined;
 
 async function open(): Promise<Driver> {
   if (driver) return driver;
-  const d = await connect(url);
+  const mine = turn, d = await connect(url);
   d.onLost(() => { if (driver === d) { driver = undefined; broken = transaction; } });
   if (held) await hold(d);
+  if (mine !== turn) { d.cut(); throw new Error("The database didn't answer in time."); }
   limited = 0;
   return driver = d;
 }
@@ -42,14 +45,14 @@ async function query(sql: string, params: Param[], limit: number): Promise<Resul
     p.sql = await withId(d, p);
     if (known.size < 5000) known.set(sql, p);
   }
-  const values = p.order ? p.order.map((i) => params[i]) : params;
+  const mine = turn, values = p.order ? p.order.map((i) => params[i]) : params;
   const once = async () => {
     const r = await (await open()).query(p.sql, values, true);
     return p.into && r.rows.length && /RETURNING "id"$/.test(p.sql) ? { rows: [], changes: r.changes, id: r.rows.at(-1)!.id } : r;
   };
   try { return await once(); } catch (e) {
     // Servers close connections that were idle for long. Reading again does no harm
-    if (driver || transaction || !/^\s*SELECT\b/.test(sql)) throw e;
+    if (mine !== turn || driver || transaction || !/^\s*SELECT\b/.test(sql)) throw e;
     await limitTo(limit);
     return once();
   }
@@ -71,6 +74,19 @@ async function work(m: Call): Promise<Result | void> {
   }
   if (m.do === "exec") { await limitTo(0); await runScript(await open(), m.sql); counted = undefined; known.clear(); }
 }
+/** The database stops what takes too long. If even that answer doesn't come, the connection is dead without anybody having said so: a new one is needed. */
+const MARGIN = 2000;
+function answered(m: Call): Promise<Result | void> {
+  if (!m.limit) return work(m);
+  let timer: NodeJS.Timeout;
+  const late = new Promise<never>((_, no) => { timer = setTimeout(() => {
+    turn++; broken = transaction;
+    const d = driver; driver = undefined;
+    no(new Error("The database didn't answer in time."));
+    d?.cut();
+  }, m.limit + MARGIN); });
+  return Promise.race([work(m), late]).finally(() => clearTimeout(timer));
+}
 const UNIQUE = new Set(["23505", "ER_DUP_ENTRY"]);
 /** Stopped by limitTo: PostgreSQL, MySQL and MariaDB. mysql2 has no name for the last one. */
 const LATE = new Set<unknown>(["57014", 3024, 1969]);
@@ -80,7 +96,7 @@ let last: Promise<void> = Promise.resolve();
 port.on("message", (m: Call) => {
   last = last.then(async () => {
     const reply: Reply = { n: m.n };
-    try { reply.result = await work(m) ?? undefined; reply.kind = driver?.dialect.kind; } catch (e) {
+    try { reply.result = await answered(m) ?? undefined; reply.kind = driver?.dialect.kind; } catch (e) {
       const x = e as Error & { code?: string; errno?: number };
       reply.error = { message: x.message || String((x as { errors?: unknown[] }).errors?.[0] ?? x.code ?? "The database doesn't answer."), code: String(x.code ?? ""), unique: UNIQUE.has(String(x.code)), late: LATE.has(x.code) || LATE.has(x.errno), ...("sql" in m ? { sql: m.sql } : {}) };
     }

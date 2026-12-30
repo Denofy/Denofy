@@ -632,7 +632,7 @@ export function similar(a: Access, title: string, limit = 5, not = 0): Row[] {
   if (!terms.length) return [];
   const words = S.sqlFor({ any: true, titles: true, not: [], all: terms.map((t) => ({ words: [t], start: true })) });
   return db.all(
-    `SELECT * FROM (SELECT t.id, t.title, t.solution_id, t.reply_count, ${words.score} score FROM post_search s JOIN posts p ON p.id = s.post_id JOIN topics t ON t.id = p.topic_id AND t.first_post_id = p.id
+    `SELECT * FROM (SELECT t.id, t.title, t.solution_id, t.reply_count, ${words.score} score FROM post_search s JOIN topics t ON t.first_post_id = s.post_id
      WHERE ${words.where} AND ${visibleTopics(a)} AND t.id <> ? ORDER BY s.post_id DESC LIMIT ${ENOUGH}) x ORDER BY score DESC, id DESC LIMIT ?`, ...words.scoreValues, ...words.whereValues, not, limit);
 }
 /** Words that say nothing about the subject, without accents. */

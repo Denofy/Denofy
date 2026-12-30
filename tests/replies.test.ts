@@ -2,6 +2,8 @@
 import "./database.ts";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Browser, listen } from "./browser.ts";
 
 const { server } = await import("../src/app.ts");
@@ -156,4 +158,29 @@ test("After a refused reply, all links lead to pages that exist", async () => {
     for (const kind of kinds) assert.ok(links.some((l) => new RegExp(kind).test(`${l}"`)), kind);
     for (const l of links) { assert.match(l, /^\/topic\/\d+-long-one(\?|$)/); assert.equal((await b.Ben.get(l.split("#")[0])).status, 200, l); }
   }
+});
+
+test("What happens while a slow line still sends the form counts", async () => {
+  const t = F.createTopic(open, uid("Anna"), "Slow line", "Hello"), port = (server.address() as AddressInfo).port, body = new URLSearchParams({ body: "Too late" }).toString();
+  const status = await new Promise<number>((ok, fail) => {
+    const req = request({ port, method: "POST", path: `/topic/${t}/reply`, headers: { cookie: [...b.Ben.jar].map(([k, v]) => `${k}=${v}`).join("; "), "content-type": "application/x-www-form-urlencoded", "content-length": String(body.length), origin: `http://localhost:${port}`, host: `localhost:${port}` } }, (res) => { res.resume(); ok(res.statusCode!); });
+    req.on("error", fail);
+    req.write(body.slice(0, 4));
+    setTimeout(() => { db.run("UPDATE topics SET locked = 1 WHERE id = ?", t); req.end(body.slice(4)); }, 150);
+  });
+  assert.equal(status, 403);
+  assert.equal(topic(t).reply_count, 0);
+});
+
+test("Two people editing the same post don't overwrite each other", async () => {
+  const p = topic(F.createTopic(open, uid("Anna"), "Both at once", "First version")).first_post_id, at = `/post/${p}/edit`;
+  const was = /name="was" value="(\w+)"/.exec((await b.Anna.get(at)).text)![1];
+  const send = (who: Browser, text: string, from: string) => who.post(at, { title: "Both at once", body: text, was: from });
+  assert.equal((await send(b.Mod, "Version of the moderator", was)).status, 303);
+  const late = await send(b.Anna, "Version of Anna", was);
+  assert.equal(late.status, 409);
+  assert.match(late.text, /Somebody else changed this post/); assert.match(late.text, /Version of Anna/);
+  assert.equal(db.value("SELECT body FROM posts WHERE id = ?", p), "Version of the moderator");
+  assert.equal((await send(b.Anna, "Both versions", /name="was" value="(\w+)"/.exec(late.text)![1])).status, 303);
+  assert.equal(db.value("SELECT body FROM posts WHERE id = ?", p), "Both versions");
 });

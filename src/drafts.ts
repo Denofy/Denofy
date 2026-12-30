@@ -6,6 +6,7 @@ import { db, type Row } from "./db.ts";
 import { needsFiles } from "./areas.ts";
 import { attachedProblem, filesRefused, mayReply } from "./posting.ts";
 import { createReply, createTopic, type TopicExtras } from "./forum.ts";
+import { logError } from "./errors.ts";
 import { DAY } from "./util.ts";
 
 /* ---------- Drafts ---------- */
@@ -76,5 +77,8 @@ export function publish(s: Row): number {
   });
 }
 export function publishDue(now = Date.now()) {
-  for (const s of db.all("SELECT * FROM scheduled WHERE publish_at <= ? AND error = '' ORDER BY publish_at LIMIT 20", now)) publish(s);
+  for (const s of db.all("SELECT * FROM scheduled WHERE publish_at <= ? AND error = '' ORDER BY publish_at LIMIT 20", now)) {
+    // One that can't be published must not hold up the others
+    try { publish(s); } catch (e) { logError(`Scheduled text ${s.id}`, e); }
+  }
 }
