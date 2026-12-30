@@ -194,14 +194,15 @@ export const restored = (kind: "post" | "topic", id: number) =>
 /** Removes everything a spammer left behind and bans them. */
 export function removeSpammer(u: Row, byId: number) {
   const reason = "Spam";
+  let topics = 0, posts = 0;
   db.tx(() => {
     for (const t of db.all("SELECT * FROM topics WHERE user_id = ? AND (deleted_at IS NULL OR pending > 0) ORDER BY id", u.id)) {
-      setTopicDeleted(t, true, byId);
+      setTopicDeleted(t, true, byId); topics++;
       closeReports("post_id IN (SELECT id FROM posts WHERE topic_id = ?)", t.id, byId);
     }
     // Also in topics of others that are gone at the moment, because they may come back
     for (const p of db.all("SELECT p.* FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ?1 AND (t.deleted_at IS NULL OR (t.user_id <> ?1 AND p.id <> t.first_post_id)) AND (p.deleted_at IS NULL OR p.pending > 0) ORDER BY p.id", u.id)) {
-      setPostDeleted(p, db.get("SELECT * FROM topics WHERE id = ?", p.topic_id)!, byId, true);
+      setPostDeleted(p, db.get("SELECT * FROM topics WHERE id = ?", p.topic_id)!, byId, true); posts++;
       closeReports("post_id = ?", p.id, byId);
     }
     // Conversations in which nobody ever answered, except those with a message that somebody reported
@@ -212,6 +213,7 @@ export function removeSpammer(u: Row, byId: number) {
     db.run("DELETE FROM notifications WHERE actor_id = ?", u.id);
     db.run("DELETE FROM events WHERE user_id = ?", u.id);
     db.run("UPDATE users SET bio = '', title = '', location = '', signature = '' WHERE id = ?", u.id);
+    logAction(byId, "Removed as spam", `${u.username}: ${plural(topics, "topic", "topics")}, ${plural(posts, "post", "posts")}`, profile(u));
     ban(u, byId, 0, reason);
   });
 }

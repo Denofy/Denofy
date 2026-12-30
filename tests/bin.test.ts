@@ -55,6 +55,25 @@ test("The bin shows moderators what was removed where they moderate, and nobody 
   assert.ok(db.value("SELECT withdrawn_at FROM decisions WHERE post_id = ? AND kind = 'post'", p));
 });
 
+test("After a mistake, everything of one member comes back at once, and the log says what was removed", async () => {
+  db.run("INSERT INTO users (username, username_key, email, pass_hash, group_id, created_at, last_seen_at) VALUES ('Dora', 'dora', 'dora@mail.example', 'x', 2, 1, 1)");
+  const mine = [1, 2].map((n) => F.createTopic(open, uid("Dora"), `By Dora ${n}`, "Text")), other = F.createTopic(open, uid("Anna"), "By Anna, removed", "Text"), answer = reply(other, "Dora", "An answer by Dora");
+  const M = await import("../src/moderation.ts"), user = () => db.get("SELECT * FROM users WHERE id = ?", uid("Dora"))!;
+  M.removeSpammer(user(), uid("Boss")); M.removeTopic(topic(other), uid("Boss"), "Reason"); M.unban(user(), uid("Boss"));
+  F.setTopicDeleted(topic(other), false); F.setTopicDeleted(topic(F.createTopic(open, uid("Anna"), "Stays removed", "Text")), true, 1);
+  assert.match((await admin.get(`/member/${uid("Dora")}`)).text, /href="\/mod\/bin\?member=\d+">In the bin: 2 topics, 1 post</);
+  assert.doesNotMatch((await b.Anna.get(`/member/${uid("Dora")}`)).text, /In the bin/);
+  const at = `/mod/bin?member=${uid("Dora")}`, page = (await b.Mod.get(at)).text;
+  assert.match(page, /By Dora 1/); assert.match(page, /Only what Dora wrote/); assert.doesNotMatch(page, /Stays removed/); assert.match((await b.Mod.get("/mod/bin")).text, /Stays removed/);
+  assert.match(page, /data-choose/);
+  for (const t of mine) assert.equal((await b.Mod.post("/mod/bin", { kind: "topic", member: String(uid("Dora")), id: String(t), action: "restore" })).location, at);
+  assert.ok(mine.every((t) => topic(t).deleted_at === null)); assert.ok(post(answer).deleted_at, "posts are on the other tab");
+  // Actions are chosen by their kind, whatever the language
+  const log = async (q: string) => (await admin.get(`/admin/log?${q}`)).text.split("<tbody>")[1] ?? "";
+  assert.match(await log("kind=Removed+as+spam"), /Dora: 2 topics, 1 post/); assert.doesNotMatch(await log("kind=Removed+as+spam"), /Ban lifted/);
+  assert.match(await log("kind=Member+banned"), /Member banned: /); assert.equal(await log("day=2020-01-01"), ""); assert.match(await log("day=2999-01-01"), /Ban lifted/); assert.match(await log("day=nonsense&kind=nonsense"), /Ban lifted/);
+});
+
 test("Only administrators delete for good, after being asked, and then nothing is left", async () => {
   const t = F.createTopic(open, uid("Anna"), "Zebracrossing", "The zebraword stands here", { poll: { question: "Yes?", options: ["a", "b"], multi: false, days: 0 } }), p = reply(t, "Ben", "Answer @Anna"), old = F.createTopic(open, uid("Anna"), "Goes into it", "Text");
   F.vote(t, uid("Ben"), [db.value("SELECT id FROM poll_options WHERE topic_id = ?", t)]); F.react(post(p), uid("Anna"), "thanks"); F.editPost(post(p), topic(t), uid("Ben"), "Changed answer");

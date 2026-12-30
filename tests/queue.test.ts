@@ -127,7 +127,7 @@ test("The log can be searched, within what one may see", async () => {
   db.run("INSERT INTO nodes (type, title) VALUES ('forum', 'Closed')"); const closed = db.value("SELECT MAX(id) FROM nodes");
   F.logAction(uid("Boss"), "Topic locked", "Findable topic", "", open); F.logAction(uid("Boss"), "Topic locked", "Findable secret", "", closed); F.logAction(uid("Boss"), "Ban lifted", "Findable member");
   db.run("INSERT INTO member_rights (user_id, node_id, name, value) VALUES (?, ?, 'view', -1)", uid("Mod"), closed); db.run("INSERT INTO member_rights (user_id, node_id, name, value) VALUES (?, ?, 'view', -1)", uid("Helper"), closed);
-  const mod = await page(b.Mod, "?show=log&q=findable"); assert.match(mod, /Findable topic/); assert.match(mod, /Findable member/); assert.doesNotMatch(mod, /Findable secret|Report closed/);
+  const mod = (await page(b.Mod, "?show=log&q=findable")).replace(/<select[\s\S]*?<\/select>/g, ""); assert.match(mod, /Findable topic/); assert.match(mod, /Findable member/); assert.doesNotMatch(mod, /Findable secret|Report closed/);
   const helper = await page(b.Helper, "?show=log&q=findable"); assert.match(helper, /Findable topic/); assert.doesNotMatch(helper, /Findable secret|Findable member/);
   // What the administration does stays there
   const office = ["Password link created", "Email address changed", "Mail server changed", "Webhook saved", "Settings changed", "Group changed: Moderators", "Template for warnings saved", "Badge saved"], work = ["Member banned: 1 day", "Warning: Advertising", "Warning withdrawn", "Report of illegal content: kept", "Name changed", "Note for the team saved"];

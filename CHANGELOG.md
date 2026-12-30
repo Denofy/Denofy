@@ -50,6 +50,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Wide tables** on phones can be moved sideways instead of breaking every word
 - **Extensions that are off** can be cleared away under **Admin → Extensions**: their tables, settings, and what members have chosen. The export of personal data says which extensions couldn't be asked because they are off
 - **The log** says who changed which setting, with the old and the new value. Passwords, keys and long texts are only named. Labels, warning templates, badges, announcements and more leave an entry, too. Moderators only see what is part of their work
+- **The bin** can show only what one member wrote, with a link from their profile, so that everything comes back at once after a mistake. The log can be narrowed down to one kind of action, and to a day
 - **Warnings** given by mistake can be withdrawn: their points no longer count, a ban that followed ends, and the member is told
 - **Bans:** if somebody is banned already, one that ends earlier has to be confirmed
 - **Nobody locks out people by accident:** “Refuse more programs” no longer accepts a word that fits your own browser. Login, a new password, contact and reports stay open in any case, also during maintenance

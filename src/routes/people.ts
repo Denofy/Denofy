@@ -16,6 +16,7 @@ import { settings } from "../settings.ts";
 import { reactionButtons, whoReacted } from "../views/reactions.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
+import * as Bin from "../bin.ts";
 import * as Msg from "../messages.ts";
 import { dropDraft } from "../drafts.ts";
 import { badgeView, fieldValue, openGroups, peopleTabs, watchMenu } from "./community.ts";
@@ -94,6 +95,7 @@ get("/member/:id", (c) => {
      FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND p.deleted_at IS NULL AND ${F.visibleTopics(c.access)} ORDER BY p.id DESC LIMIT 10`, u.id);
   const banned = isBanned(u);
   const blocked = c.user ? !!db.get("SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", c.user.id, u.id) : false;
+  const gone = c.access.forums("remove").length ? { topic: Bin.count(c.access, "topic", u.id), post: Bin.count(c.access, "post", u.id) } : { topic: 0, post: 0 };
   const history = c.access.team("warn") ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
   const reach = !!c.user && c.user.id !== u.id && (!u.is_staff || c.access.isAdmin), may = (r: Team) => reach && c.access.team(r);
   const title = u.title || C.rankFor(C.ranks(), u.post_count), values = all ? C.valuesFor(c.access, [u.id]).get(u.id) ?? [] : [], groups = all ? C.groupsOf(u.id) : [];
@@ -124,6 +126,7 @@ get("/member/:id", (c) => {
     ${all && html`<section class="panel box"><div class="section"><h2>Recent posts</h2>${recent.length > 0 && html`<a href="/search?author=${encodeURIComponent(u.username)}&amp;sort=new">Show all<span class="sr"> ${tr("Posts")}</span></a>`}</div>${recent.length ? html`<ul class="hits">${recent.map((p) => { const n = c.access.nodes.get(p.forum_id)!, text = words(p); return html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
       ${text && html`<p>${text}</p>`}<p class="byline"><a class="in ${hue(n.id)}" href="${url("forum", n.id, n.title)}">${symbol(n.icon || "chat")}${n.title}</a><span>${p.started ? html`<span>Started ${when(p.created_at)}</span>` : html`<span>Replied ${when(p.created_at)}</span>`}</span>${p.liked > 0 && html`<span>${icon("react")}${plural(p.liked, "reaction", "reactions")}</span>`}${!!p.solved && html`<span class="tag good">${icon("check")}Solution</span>`}</p></li>`; })}</ul>` : html`<p class="hint">No posts yet.</p>`}</section>`}
     ${(["warn", "ban", "spam", "notes"] as const).some(may) && html`<section><h2>Moderation</h2>
+      ${(gone.topic > 0 || gone.post > 0) && html`<p><a href="/mod/bin?member=${u.id}${!gone.topic && "&show=post"}">${tr`In the bin: ${plural(gone.topic, "topic", "topics")}, ${plural(gone.post, "post", "posts")}`}</a></p>`}
       ${may("warn") && html`<p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>`}
       ${may("warn") && history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td><td>${d.kind === "warning" && !d.withdrawn_at && html`<form method="post" action="/member/${u.id}/warning/${d.id}/withdraw" data-confirm="Withdraw this warning? Its points no longer count, and a ban that followed from it ends."><button class="act">Withdraw<span class="sr"> ${when(d.created_at)}</span></button></form>`}</td></tr>`)}</tbody></table></div>`}
       ${!may("ban") ? "" : banned ? html`<form method="post" action="/member/${u.id}/unban" class="panel form">

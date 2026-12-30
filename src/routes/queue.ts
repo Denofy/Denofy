@@ -80,7 +80,7 @@ get("/mod", (c) => {
   const head = html`<div class="head"><h1>Moderation</h1>${a.forums("remove").length > 0 && html`<a class="btn quiet" href="/mod/bin">Bin</a>`}</div>
     <nav class="tabs" aria-label="What to show">${tabs.map((k) => html`<a href="${modAt(k)}"${k === show && raw(' aria-current="page"')}>${tr(SHOWS[k])}${n[k] > 0 && ` (${fmt(n[k])})`}</a>`)}</nav>`;
   const page = (body: unknown) => c.html(layout(c, { title: tr("Moderation"), body: html`${head}${body}` }));
-  if (show === "log") return page(html`${logView(c, ownLog(a, idList(a.moderated)), html`<input type="hidden" name="show" value="log">`)}${c.page === 1 && !c.q("q") && workloadView(c)}`);
+  if (show === "log") return page(html`${logView(c, ownLog(a, idList(a.moderated)), html`<input type="hidden" name="show" value="log">`)}${c.page === 1 && !c.q("q") && !c.q("kind") && !c.q("day") && workloadView(c)}`);
 
   const held = T.holders(), mine = (item: string) => held.get(item) === me.id;
   const fits = (item: string) => !who || (who === "mine" ? mine(item) : !held.has(item));

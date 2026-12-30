@@ -501,7 +501,7 @@ test("Managing: several members at once, address and deleting, groups, logs, a p
   assert.equal((await anna.post(`/admin/members/${two}/delete`)).status, 403); assert.equal((await boss.post(`/admin/members/${uid("Boss")}/delete`)).status, 403, "not oneself");
   assert.equal((await boss.post(`/admin/members/${two}/delete`)).status, 303); assert.ok(db.get("SELECT deleted_at FROM users WHERE id = ?", two)!.deleted_at); assert.equal((await boss.get(`/admin/members/${two}`)).status, 404);
   assert.match((await boss.get("/admin/groups")).text, /href="\/admin\/groups\/2\/limits"/); assert.equal((await boss.get("/admin/groups/2/limits")).status, 200); assert.equal((await boss.get("/admin/groups/1/limits")).status, 404); assert.equal((await anna.get("/admin/groups/2/limits")).status, 403);
-  assert.match((await boss.get("/admin/log")).text, /Account deleted/); assert.doesNotMatch((await boss.get("/admin/log?q=nothing-like-this")).text, /Account deleted/);
+  assert.match((await boss.get("/admin/log")).text, /Account deleted/); assert.match((await boss.get("/admin/log?q=nothing-like-this")).text, /No entries/);
   for (const part of ["mail", "errors"]) assert.equal((await boss.get(`/admin/log?part=${part}`)).status, 200); assert.equal((await anna.get("/admin/log")).status, 403);
   const ids = ["A", "B", "C"].map((t) => db.run("INSERT INTO nodes (type, title, position) VALUES ('category', ?, 950)", `Place ${t}`).id), order = () => db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").map((n) => n.id as number).filter((id) => ids.includes(id));
   const first = db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").findIndex((n) => n.id === ids[0]);
