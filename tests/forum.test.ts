@@ -54,6 +54,8 @@ test("Forums and permissions through the admin area", async () => {
 });
 
 test("Hidden forums don't leak anywhere", async () => {
+  db.run("UPDATE nodes SET hint = 'Only for the crew' WHERE id = ?", secret);
+  const form = await anna.get(`/new-topic?forum=${secret}`); assert.equal(form.status, 200); assert.doesNotMatch(form.text, /Secret forum|Only for the crew/);
   const t = await newTopic(mod, secret, "Dragonplan", "Strictly confidential @Anna");
   const p = firstPost(t);
   for (const path of [`/forum/${secret}`, `/topic/${t}`, `/post/${p}`, `/post/${p}/report`, `/api/quote/${p}`]) {
@@ -275,8 +277,14 @@ test("Approval: new content stays hidden until a moderator agrees", async () => 
   const newbie =  new Browser();
   await newbie.post("/register", { username: "Newbie", email: "newbie@example.org", password: PW });
   const target = db.value("SELECT id FROM topics WHERE title = 'First question'") as number;
-  assert.equal((await newbie.post("/new-topic", { forum: String(open), title: "Shopping spree", body: "Cheap watches @Moni" })).location.startsWith("/forum/"), true);
+  assert.equal((await newbie.post("/new-topic", { forum: String(open), title: "Shopping spree", body: "Cheap watches @Moni" })).location.startsWith("/topic/"), true);
+  // The author finds it again, others don't see it, and those who decide hear about it once
+  assert.match((await newbie.get(`/forum/${open}`)).text, /Shopping spree[\s\S]*Awaiting approval/);
+  const told = (name: string) => db.value("SELECT COUNT(*) FROM alerts a JOIN users u ON u.id = a.user_id WHERE u.username = ? AND a.kind = 'waiting'", name) as number;
+  assert.equal(told("Moni"), 1); assert.equal(told("Anna"), 0); assert.equal(told("Newbie"), 0);
+  assert.match((await mod.get("/account/notifications")).text, /wait for my approval/); assert.doesNotMatch((await anna.get("/account/notifications")).text, /wait for my approval/);
   await reply(newbie, target, "Pending answer");
+  assert.equal(told("Moni"), 1, "one is enough until somebody looks");
   const t = db.value("SELECT id FROM topics WHERE title = 'Shopping spree'") as number;
   assert.equal((await guest.get(`/topic/${t}`)).status, 404);
   for (const path of ["/", "/new", `/forum/${open}`, "/search?q=watches", `/topic/${target}`]) assert.doesNotMatch((await anna.get(path)).text, /Shopping spree|Pending answer/, path);
@@ -288,8 +296,27 @@ test("Approval: new content stays hidden until a moderator agrees", async () => 
   assert.doesNotMatch((await mod.get("/mod")).text, /Awaiting approval/);
   assert.equal((await guest.get(`/topic/${t}`)).status, 200);
   assert.match((await mod.get("/notifications")).text, /Newbie mentioned you/);
+  assert.match((await newbie.get("/notifications")).text, /Your post in Shopping spree was approved/);
   await reply(newbie, target, "Visible right away");
   assert.match((await guest.get(`/topic/${target}`)).text, /Visible right away/);
+});
+
+test("The same text sent twice becomes one topic and one reply", async () => {
+  const count = (sql: string) => db.value(sql) as number, twice = (path: string, form: Record<string, string>) => Promise.all([admin.post(path, form), admin.post(path, form)]);
+  const [a, b] = await twice("/new-topic", { forum: String(open), title: "Pressed twice", body: "Only once" });
+  assert.match(a.location, /^\/topic\//); assert.equal(a.location, b.location); assert.equal(count("SELECT COUNT(*) FROM topics WHERE title = 'Pressed twice'"), 1);
+  const t = count("SELECT id FROM topics WHERE title = 'Pressed twice'");
+  const [c, d] = await twice(`/topic/${t}/reply`, { body: "One answer" });
+  assert.equal(c.location, d.location); assert.equal(count("SELECT COUNT(*) FROM posts WHERE body = 'One answer'"), 1);
+  assert.equal((await reply(admin, t, "Only once")).status, 303); assert.equal(count("SELECT COUNT(*) FROM posts WHERE body = 'Only once'"), 2, "the first post is no reply");
+  await admin.post(`/post/${lastPost(t)}/delete`); assert.equal((await reply(admin, t, "Only once")).status, 303);
+  assert.equal(count(`SELECT COUNT(*) FROM posts WHERE topic_id = ${t} AND body = 'Only once' AND deleted_at IS NULL`), 2, "a deleted one can be written again");
+});
+
+test("After a session has ended, a form leads back to its page", async () => {
+  const site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, next = async (referer: string) => decodeURIComponent((await fetch(site + "/new-topic", { method: "POST", redirect: "manual", headers: { Origin: site, Referer: referer }, body: new URLSearchParams({ title: "x" }) })).headers.get("location") ?? "");
+  assert.equal(await next(`${site}/new-topic?forum=3`), "/login?next=/new-topic?forum=3");
+  for (const other of ["https://evil.example/x", `${site}.evil.example/x`]) assert.equal(await next(other), "/login?next=/");
 });
 
 test("Data export and account deletion", async () => {

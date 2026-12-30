@@ -9,7 +9,7 @@ import { attachedOf, setAttached, type Attached } from "./attached.ts";
 import * as files from "./files.ts";
 import { cardOf, ownTitle, queueLinks } from "./links.ts";
 import { readable, renderMarkdown, textOf, withoutSpoilers } from "./markdown.ts";
-import { notMuted, watchers } from "./community.ts";
+import { alert, notMuted, watchers } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
 import { copyStops } from "./stops.ts";
 import { moveNotes } from "./topic-care.ts";
@@ -221,6 +221,21 @@ export function outsideLinks(body: string): string[] {
   });
 }
 
+/** Tells everybody who may approve something in this forum that it waits. Once a day at most until they look, however much arrives. */
+function tellApprovers(forumId: number, authorId: number) {
+  const now = Date.now(), groups = `(SELECT id FROM groups WHERE is_staff = 1 OR is_admin = 1 UNION SELECT group_id FROM permissions WHERE moderate > 0 UNION SELECT group_id FROM fine_rights WHERE name IN ('approve', 'moderate') AND value > 0)`;
+  for (const u of db.all(`SELECT * FROM users u WHERE u.id <> ? AND u.deleted_at IS NULL AND u.is_bot = 0 AND (u.banned_at IS NULL OR u.banned_until <= ?)
+    AND (u.group_id IN ${groups} OR EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id IN ${groups}) OR EXISTS (SELECT 1 FROM member_rights m WHERE m.user_id = u.id AND m.name IN ('approve', 'moderate') AND m.value > 0))
+    AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.user_id = u.id AND a.kind = 'waiting' AND a.read_at IS NULL AND a.created_at > ?) ORDER BY u.id LIMIT 100`, authorId, now, now - 86400_000))
+    if (new Access(u).can("approve", forumId)) alert(u.id, () => tr("Something new waits for your approval"), "/mod?show=approval", "waiting");
+}
+/** The same text from the same person at the same place a moment ago: a button pressed twice. Returns its topic and post. */
+export function sentAlready(userId: number, body: string, at: { topicId: number } | { forumId: number; title: string }): { topic_id: number; id: number } | undefined {
+  const [where, values] = "topicId" in at ? ["t.id = ? AND p.id <> t.first_post_id", [at.topicId]] as const : ["t.forum_id = ? AND t.title = ? AND p.id = t.first_post_id", [at.forumId, filterText(at.title)]] as const;
+  return db.get(`SELECT p.id, p.topic_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND p.created_at > ? AND p.body = ? AND ${where}
+    AND (p.deleted_at IS NULL OR p.pending = 1) AND (t.deleted_at IS NULL OR t.pending = 1) LIMIT 1`, userId, Date.now() - 60_000, filterText(body), ...values) as { topic_id: number; id: number } | undefined;
+}
+
 export interface PollInput { question: string; options: string[]; multi: boolean; days: number; /** With several answers: at most this many. */ most?: number; change?: boolean; names?: boolean; later?: boolean }
 /** More would only be noise. */
 export const MAX_LABELS = 3;
@@ -257,7 +272,7 @@ export function createTopic(forumId: number, userId: number, title: string, body
       db.run("INSERT INTO polls (topic_id, question, multi, closes_at, most, change, names, later) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, filterText(x.poll.question), x.poll.multi ? 1 : 0, x.poll.days ? now + x.poll.days * 86400_000 : null, x.poll.multi ? x.poll.most ?? 0 : 0, Number(!!x.poll.change), Number(!!x.poll.names), Number(!!x.poll.later));
       for (const o of x.poll.options) db.run("INSERT INTO poll_options (topic_id, text) VALUES (?, ?)", id, filterText(o));
     }
-    if (!pending) announce({ id, forum_id: forumId }, p.id, userId, p);
+    if (pending) tellApprovers(forumId, userId); else announce({ id, forum_id: forumId }, p.id, userId, p);
     return { id, postId: p.id };
   });
   emit("topic.created", { topicId: id, postId, userId, pending });
@@ -272,6 +287,7 @@ export function createReply(topic: Row, userId: number, body: string, pending = 
     follow(userId, topic.id, true); markRead(userId, topic.id, p.id); // also while it waits for approval, like a new topic
     if (pending) {
       db.run("UPDATE posts SET pending = 1, deleted_at = ? WHERE id = ?", Date.now(), p.id);
+      tellApprovers(topic.forum_id, userId);
       return p.id;
     }
     refreshTopic(topic.id); refreshForum(topic.forum_id); refreshUser(userId);
@@ -318,8 +334,11 @@ export function editAttached(post: Row, topic: Row, editorId: number, x: Attache
   });
 }
 
-/** A moderator has approved something, so a hit in a spam database no longer counts. */
-const released = (userId: number) => db.run("UPDATE users SET held = 0 WHERE id = ?", userId);
+/** A moderator has approved something, so a hit in a spam database no longer counts. The author has waited for it. */
+function approved(userId: number, title: string, postId: number) {
+  db.run("UPDATE users SET held = 0 WHERE id = ?", userId);
+  alert(userId, () => tr`Your post in ${title} was approved`, `/post/${postId}`);
+}
 
 export function setPostDeleted(post: Row, topic: Row, byId: number, deleted: boolean) {
   db.tx(() => {
@@ -327,7 +346,7 @@ export function setPostDeleted(post: Row, topic: Row, byId: number, deleted: boo
     if (deleted && topic.solution_id === post.id) db.run("UPDATE topics SET solution_id = NULL WHERE id = ?", topic.id);
     if (!deleted) refreshFirst(topic.id);
     refreshTopic(topic.id); refreshForum(topic.forum_id); refreshUser(post.user_id);
-    if (post.pending === 1 && !deleted) { released(post.user_id); announce(topic, post.id, post.user_id, render(post.body)); }
+    if (post.pending === 1 && !deleted) { approved(post.user_id, topic.title, post.id); announce(topic, post.id, post.user_id, render(post.body)); }
     else gone("post", post, { topicId: topic.id, postId: post.id }, deleted, byId);
   });
 }
@@ -338,7 +357,7 @@ export function setTopicDeleted(topic: Row, deleted: boolean, byId: number | nul
     refreshForum(topic.forum_id);
     for (const u of db.all("SELECT DISTINCT user_id FROM posts WHERE topic_id = ?", topic.id)) refreshUser(u.user_id);
     if (topic.pending === 1 && !deleted) {
-      released(topic.user_id);
+      approved(topic.user_id, topic.title, topic.first_post_id);
       const first = db.get("SELECT * FROM posts WHERE id = ?", topic.first_post_id)!;
       announce(topic, first.id, first.user_id, render(first.body));
     } else gone("topic", topic, { topicId: topic.id, postId: topic.first_post_id }, deleted, byId);

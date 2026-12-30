@@ -635,4 +635,8 @@ export const migrations: Migration[] = [
   CREATE INDEX topics_user ON topics(user_id);
   CREATE INDEX topics_solution ON topics(solution_id) WHERE solution_id IS NOT NULL;
   `,
+  /* 17: moderators hear about posts that wait. Whoever wanted no emails about other news gets none about this either */ `
+  ALTER TABLE users ADD COLUMN mail_waiting INTEGER NOT NULL DEFAULT 1;
+  UPDATE users SET mail_waiting = mail_groups;
+  `,
 ];

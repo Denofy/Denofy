@@ -148,17 +148,19 @@ get("/admin/notices", (c) => {
   const off = offAtStart();
   return c.html(adminPage(c, tr("Notifications"), html`<p>What new members hear about from the start. Everybody can change it for themselves in the settings, and nothing changes for members who are already here.</p>
     <form method="post" class="panel form"><div class="scroll"><table class="rights notices"><thead><tr><th>What</th>${WAYS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
-      ${KINDS.map((k) => html`<tr><th scope="row">${tr(k.label)}</th>${WAYS.map(([w, l]) => canChoose(k, w) ? html`<td><input type="checkbox" class="switch" name="${w}:${k.key}" aria-label="${tr(k.label)}: ${tr(l)}"${!off.has(`${w}:${k.key}`) && raw(" checked")}></td>` : html`<td><span class="hint">${k.whole ? tr("Like messages") : tr("Always")}</span></td>`)}</tr>`)}</tbody></table></div>
+      ${KINDS.filter((k) => !k.team).map((k) => html`<tr><th scope="row">${tr(k.label)}</th>${WAYS.map(([w, l]) => canChoose(k, w) ? html`<td><input type="checkbox" class="switch" name="${w}:${k.key}" aria-label="${tr(k.label)}: ${tr(l)}"${!off.has(`${w}:${k.key}`) && raw(" checked")}></td>` : html`<td><span class="hint">${k.whole ? tr("Like messages") : tr("Always")}</span></td>`)}</tr>`)}</tbody></table></div>
       ${!mailEnabled && html`<p class="hint">No mail server is set up, so nothing is sent.</p>`}<p class="hint">The weekly letter and news by email stay off until somebody asks for them.</p><button class="btn">Save</button></form>`));
 });
 post("/admin/notices", async (c) => {
   c.needAdmin();
   const f = await c.form();
-  saveSettings({ noticesOff: KINDS.flatMap((k) => WAYS.filter(([w]) => canChoose(k, w) && !f.has(`${w}:${k.key}`)).map(([w]) => `${w}:${k.key}`)).join(" ") });
+  saveSettings({ noticesOff: KINDS.filter((k) => !k.team).flatMap((k) => WAYS.filter(([w]) => canChoose(k, w) && !f.has(`${w}:${k.key}`)).map(([w]) => `${w}:${k.key}`)).join(" ") });
   return c.redirect("/admin/notices", "Saved. This counts for everybody who signs up from now on.");
 });
 
 
+/** Those who approve nothing don't see choices about it, and saving leaves them alone. */
+const kindsFor = (c: Ctx) => KINDS.filter((k) => !k.team || c.access.forums("approve").length > 0);
 get("/account/notifications", (c) => {
   const u = c.need();
   const box = (name: string, on: unknown, label: string) => html`<td><input type="checkbox" class="switch" name="${name}" aria-label="${label}"${on && raw(" checked")}></td>`;
@@ -166,7 +168,7 @@ get("/account/notifications", (c) => {
   return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`${accountHead(c)}<h2>What you hear about</h2>
     <form method="post" action="/account/notifications" class="panel form"><input type="hidden" name="all" value="1">
       <div class="scroll"><table class="rights notices"><thead><tr><th>What</th><th>${tr("Here")}</th>${mailEnabled && html`<th>${tr("Email")}</th>`}<th>${tr("Device")}</th></tr></thead><tbody>
-      ${KINDS.map((k) => { const label = tr(k.label); return html`<tr><th scope="row">${label}</th>${k.here === false ? always : box(`here-${k.key}`, wants(u, "here", k.key), tr`${label}: here on the forum`)}
+      ${kindsFor(c).map((k) => { const label = tr(k.label); return html`<tr><th scope="row">${label}</th>${k.here === false ? always : box(`here-${k.key}`, wants(u, "here", k.key), tr`${label}: here on the forum`)}
         ${mailEnabled && (k.whole ? like : k.mail ? box(k.mail, wants(u, "mail", k.key), tr`${label}: by email`) : always)}${k.whole ? like : box(`push-${k.key}`, wants(u, "push", k.key), tr`${label}: on your devices`)}</tr>`; })}
       ${mailEnabled && html`<tr><th scope="row">Once a week: the highlights of the forum</th>${never}${box("weekly", u.mail_weekly, tr("Once a week: the highlights of the forum"))}${never}</tr>`}</tbody></table></div>
       <ul class="checks"><li><b>Here:</b> behind the bell and in the list of notifications.</li>
@@ -175,15 +177,15 @@ get("/account/notifications", (c) => {
       <button class="btn">Save</button></form>${newsSection(u)}${pushSection(u)}` }));
 });
 post("/account/notifications", async (c) => {
-  const u = c.need(), f = await c.form();
+  const u = c.need(), f = await c.form(), shown = kindsFor(c);
   db.tx(() => {
     if (mailEnabled) {
-      for (const k of KINDS) if (k.mail) db.run(`UPDATE users SET mail_${k.mail} = ? WHERE id = ?`, f.has(k.mail) ? 1 : 0, u.id);
+      for (const k of shown) if (k.mail) db.run(`UPDATE users SET mail_${k.mail} = ? WHERE id = ?`, f.has(k.mail) ? 1 : 0, u.id);
       // The first weekly letter comes a week after somebody asked for it.
       db.run("UPDATE users SET weekly_at = CASE WHEN mail_weekly = 0 THEN ? ELSE weekly_at END, mail_weekly = ? WHERE id = ?", Date.now(), f.has("weekly") ? 1 : 0, u.id);
     }
     if (!f.has("all")) return; // a page from before the update only knew about emails
-    const off = (way: string, kinds: typeof KINDS) => kinds.filter((k) => !f.has(`${way}-${k.key}`)).map((k) => k.key).join(" ");
+    const off = (way: Way, kinds: typeof KINDS) => kinds.filter((k) => shown.includes(k) ? !f.has(`${way}-${k.key}`) : !wants(u, way, k.key)).map((k) => k.key).join(" ");
     db.run("UPDATE users SET here_off = ?, push_off = ? WHERE id = ?", off("here", KINDS.filter((k) => k.here !== false)), off("push", KINDS.filter((k) => !k.whole)), u.id);
     // What was only sent by email and never opened would keep new replies in the same topic quiet
     for (const table of ["notifications", "alerts"]) db.run(`DELETE FROM ${table} WHERE user_id = ? AND hidden = 1 AND created_at < ?`, u.id, Date.now() - 3600_000);

@@ -132,6 +132,19 @@ function origin(c: Ctx, key: string): [string, string] {
     const m = db.get("SELECT c.id, c.title FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id WHERE c.id = ? AND m.user_id = ?", id, c.user!.id);
     return m ? [tr`Message in ${m.title}`, `/messages/${m.id}`] : ["Message", ""];
   }
+  if (key.startsWith("change-")) {
+    const m = db.get("SELECT m.id, c.title FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ? AND m.user_id = ?", id, c.user!.id);
+    return m ? [tr`Change of a message in ${m.title}`, `/message/${m.id}/edit`] : ["Message", ""];
+  }
+  if (key.startsWith("edit-")) {
+    const t = db.get("SELECT t.id, t.title, t.forum_id, t.user_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ? AND p.deleted_at IS NULL AND t.deleted_at IS NULL", id);
+    return t && c.access.sees(t) ? [tr`Change of a post in ${t.title}`, `/post/${id}/edit`] : ["Change of a post that is gone", ""];
+  }
+  if (key.startsWith("version-")) {
+    const t = db.get("SELECT id, title, forum_id, user_id FROM topics WHERE id = ? AND deleted_at IS NULL", id);
+    return t && c.access.sees(t) ? [tr`New version of ${t.title}`, `/topic/${t.id}/version`] : ["Reply to a topic that is gone", ""];
+  }
+  if (key.startsWith("later-")) return D.oneScheduled(c.user!.id, id) ? ["Scheduled reply", `/scheduled/${id}`] : ["Reply to a topic that is gone", ""];
   return key === "new-topic" ? ["New topic", "/new-topic"] : ["New message", "/messages/new"];
 }
 get("/drafts", (c) => {
@@ -153,13 +166,14 @@ post("/drafts/delete", async (c) => {
 
 const mine = (c: Ctx) => { const s = D.oneScheduled(c.need().id, c.id); if (!s) throw notFound(); return s; };
 const replyForm = (c: Ctx, s: Row, error = "") => layout(c, { title: tr("Scheduled reply"), narrow: true, body: html`<h1>Scheduled reply</h1>${problem(error)}<form method="post" action="/scheduled/${s.id}" class="panel form"><p>In <a href="/topic/${s.topic_id}">${db.value("SELECT title FROM topics WHERE id = ?", s.topic_id)}</a></p>
-  ${editor(s.body, "", tr("Your reply"))}${timeField(s.publish_at)}<div class="row"><button class="btn">Save</button><a class="btn quiet" href="/drafts">Cancel</a></div></form>` });
+  ${editor(s.body, `later-${s.id}`, tr("Your reply"))}${timeField(s.publish_at)}<div class="row"><button class="btn">Save</button><a class="btn quiet" href="/drafts">Cancel</a></div></form>` });
 post("/scheduled/:id", async (c) => {
   const s = mine(c), t = db.get("SELECT * FROM topics WHERE id = ?", s.topic_id);
   if (!t) throw notFound();
   const f = await c.form(), body = f.text("body"), at = readTime(f), error = checkBody(body) || checkPictures(body, s.body) || filesRefused(c.access, body, t.forum_id) || (inTime(at) ? "" : NOT_THEN);
   if (error) return c.html(replyForm(c, { ...s, body, publish_at: at || s.publish_at }, error), 422);
   db.run("UPDATE scheduled SET body = ?, publish_at = ?, error = '' WHERE id = ?", body, at, s.id);
+  D.dropDraft(s.user_id, `later-${s.id}`); c.arrived(`later-${s.id}`);
   return c.redirect("/drafts", "Saved.");
 });
 get("/scheduled/:id", (c) => {

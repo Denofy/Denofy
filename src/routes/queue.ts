@@ -73,6 +73,7 @@ function parts(c: Ctx): Part[] {
 get("/mod", (c) => {
   const me = c.need(), a = c.access;
   if (!a.moderatesAny) throw forbidden();
+  db.run("UPDATE alerts SET read_at = ? WHERE user_id = ? AND kind = 'waiting' AND read_at IS NULL", Date.now(), me.id);
   const show = showOf(c.q("show")), who = ["mine", "free"].includes(c.q("who")) ? c.q("who") : "", lonely = F.lonely(a), counts = M.caseCounts(a);
   const n: Record<Show, number> = { ...counts, "": Object.values(counts).reduce((x, y) => x + y, 0) + lonely.length, unanswered: lonely.length, log: 0 };
   const tabs = (Object.keys(SHOWS) as Show[]).filter((k) => k !== "messages" || a.isAdmin);

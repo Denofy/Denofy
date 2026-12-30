@@ -301,6 +301,13 @@ test("Drafts are private, follow the member and end with the post", async () => 
   await anna.post("/api/draft", { key: "new-topic", title: "", body: "Old" });
   D.cleanUp(Date.now() + 91 * DAY);
   assert.equal((await anna.get("/api/draft?key=new-topic")).text, "{}");
+  // A change of a post is one, too, and ends when it is saved
+  const t = F.createTopic(open, uid("Anna"), "To be changed", "Before"), p = db.value("SELECT first_post_id FROM topics WHERE id = ?", t);
+  await anna.post("/api/draft", { key: `edit-${p}`, title: "To be changed", body: "Halfway" });
+  assert.match((await anna.get("/drafts")).text, new RegExp(`To be changed[\\s\\S]*href="/post/${p}/edit"`));
+  assert.match((await anna.get(`/post/${p}/edit`)).text, new RegExp(`data-draft="edit-${p}"[^>]*>\\s*Before`), "the post itself stays in the form");
+  await anna.post(`/post/${p}/edit`, { title: "To be changed", body: "After" });
+  assert.equal((await anna.get(`/api/draft?key=edit-${p}`)).text, "{}");
 });
 
 test("Own posts can only be changed for the time that was set", async () => {

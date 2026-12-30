@@ -66,7 +66,7 @@ test("Updating keeps every choice about emails", () => {
 
 test("Every kind of notification can be chosen for the site, emails and devices", async () => {
   const page = (await b.Anna.get("/account/notifications")).text;
-  for (const k of KINDS) { assert.equal(page.includes(`name="here-${k.key}"`), k.here !== false); assert.equal(page.includes(`name="push-${k.key}"`), !k.whole); if (k.mail) assert.ok(page.includes(`name="${k.mail}"`)); }
+  for (const k of KINDS.filter((k) => !k.team)) { assert.equal(page.includes(`name="here-${k.key}"`), k.here !== false); assert.equal(page.includes(`name="push-${k.key}"`), !k.whole); if (k.mail) assert.ok(page.includes(`name="${k.mail}"`)); }
   assert.equal((await guest.get("/account/notifications")).status, 303);
   assert.equal((await guest.post("/account/notifications", { all: "1" })).status, 303);
 

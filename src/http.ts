@@ -124,7 +124,8 @@ export class Ctx {
   need(): Row {
     if (this.user) return this.user;
     if (this.api) throw new HttpError(401, "This needs an API key.");
-    const back = this.req.method === "GET" ? this.path + this.url.search : "/";
+    // A form that was sent after the session had ended: back to its page, where the draft waits
+    const from = this.req.headers.referer ?? "", back = this.req.method === "GET" ? this.path + this.url.search : ours(this.req, from) ? new URL(from).pathname + new URL(from).search : "/";
     throw new Redirect(`/login?next=${encodeURIComponent(back)}`);
   }
   /** Signed in and, if required, with a confirmed email address. */
@@ -241,12 +242,14 @@ function sameOrigin(req: IncomingMessage): boolean {
   const site = req.headers["sec-fetch-site"];
   return site ? site === "same-origin" : isOwn(req);
 }
+function ours(req: IncomingMessage, address: string): boolean {
+  if (!URL.canParse(address)) return false;
+  const { origin, host } = new URL(address);
+  return (!!config.baseUrl && origin === new URL(config.baseUrl).origin) || host === req.headers.host;
+}
 /** Whether the origin, which browsers send along, is this forum. */
 export function isOwn(req: IncomingMessage): boolean {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  if (config.baseUrl && origin === new URL(config.baseUrl).origin) return true;
-  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+  return ours(req, req.headers.origin ?? "");
 }
 
 const MIME: Record<string, string> = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };

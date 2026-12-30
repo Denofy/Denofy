@@ -43,6 +43,10 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Reading:** after merging and moving topics, posts you haven't read are shown as new. All conversations can be reached, page by page
 - **Moderation:** no case is left out of the queue any more, and removing a spammer also takes replies in hidden topics
 - **Administration:** forums can be five levels deep, texts that are too long are refused instead of cut, and uploaded themes only replace those with the same name
+- **Posts that wait for approval:** everybody who may approve them is told, here and by email, once a day at most until they look. It can be turned off under **Settings → Notifications**. The authors get to their waiting topic, find it in the list of the forum, and hear when it is approved
+- **Nothing you write gets lost:** changing a post keeps a draft like writing one does, and offers the text again if you couldn't save it. After a login that had ended, you get back to the page you were writing on
+- **Sent once:** a button or key pressed twice no longer makes two topics or replies
+- **Wide tables** on phones can be moved sideways instead of breaking every word
 - **Addresses with odd numbers** no longer lead to an error page
 - **Keyboard:** what you reach with Tab no longer hides behind the notice about cookies
 - **Visitors** see the button for a new topic where members can write, and it leads to the login
@@ -67,6 +71,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 
 - A table in a post can no longer make the page far longer than the text, and a text with thousands of different names no longer holds up the forum. Only the first 100 different names in a text are looked up
 - Themes, and the CSS of administrators who only look after the design, may load files from `data:`, `/static/`, `/asset/`, `/file/` and `/ext/` only. Other addresses of the forum can lead to other sites
+- The form for a new topic no longer shows members the name, hint and questions of a forum that is hidden from them
 - Nobody can push others out of their login by starting very many, and uploads over the limit are refused before they are read
 - Nobody can take a name any more that looks like that of somebody else, for example with a Cyrillic о instead of a Latin o, or a capital I instead of a small l. Reserved names are compared in the same way. Names can't mix Latin, Cyrillic, Greek and other alphabets whose letters look alike, and can't contain invisible letters
 - Only full administrators can load something from other sites with **Style → Own CSS**. Such CSS could tell those sites what others have in their fields. If you gave somebody the area “Looks and pages”, have a look at what is there now

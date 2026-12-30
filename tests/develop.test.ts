@@ -134,7 +134,7 @@ onNode("The example with a page: signing, limits, deleting only what is yours", 
 onNode("The example with events thanks whoever solved something", async () => {
   (await import("../src/settings.ts")).saveSettings({ "ext.my-events.every": "2" });
   for (let i = 0; i < 2; i++) { const t = F.createTopic(kitchen, uid("Anna"), "A question", "How?"), p = F.createReply(topic(t), uid("Ben"), "Like this"); F.setSolution(topic(t), post(p), uid("Anna")); await settle(); }
-  assert.deepEqual(db.all("SELECT text FROM alerts WHERE user_id = ?", uid("Ben")).map((x) => x.text), ["You have solved 2 topics. Thank you!"]);
+  assert.deepEqual(db.all("SELECT text FROM alerts WHERE user_id = ? AND text NOT LIKE '%approved'", uid("Ben")).map((x) => x.text), ["You have solved 2 topics. Thank you!"]);
 });
 
 test("Checking an extension names the usual mistakes, and never runs it", async () => {
