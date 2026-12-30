@@ -106,6 +106,7 @@ export async function checkExtension(id: string): Promise<Report> {
     if (m.denofy !== E.API) r.errors.push(`extension.json: “denofy” has to be ${E.API}, the version of the extension interface.`);
     identity(m, "extension.json", r);
     if (m.homepage && !/^https:\/\//.test(String(m.homepage))) r.hints.push("extension.json: “homepage” has to begin with https://, or it isn't shown.");
+    if (m.since !== undefined && !/^\d+\.\d+\.\d+$/.test(String(m.since))) r.errors.push('extension.json: “since” is the oldest version of Denofy it works with, for example "0.11.0".');
     if (m.needs !== undefined && !Array.isArray(m.needs)) r.errors.push('extension.json: “needs” is a list, for example ["word-filter"].');
     else for (const x of (m.needs as unknown[] | undefined) ?? []) if (!E.exists(String(x))) r.hints.push(`extension.json: it needs “${x}”, which isn't installed here.`);
   }

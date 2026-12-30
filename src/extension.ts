@@ -8,12 +8,12 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { versionsOf, itemsOf, type Attached } from "./attached.ts";
 import { alert } from "./community.ts";
-import { config } from "./config.ts";
+import { config, VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { logError } from "./errors.ts";
 import * as files from "./files.ts";
 import * as F from "./forum.ts";
-import { addBlock, addCheck, addFilter, addPersonal, addWidget, erasePersonal, every, memberForms, navLinks, on, personal, put, scripts, styles, type Personal, type Setting, type Slots, type Undo } from "./hooks.ts";
+import { addBlock, addCheck, addFilter, addPersonal, addWidget, erasePersonal, every, memberForms, navLinks, on, personal, put, scripts, styles, type Personal, type Setting, type Slots, type Undo, type WidgetType } from "./hooks.ts";
 import { learn, tr } from "./i18n.ts";
 import { forbidden, get, HttpError, lines, notFound, oneLine, post, type Ctx, type Form } from "./http.ts";
 import type { Raw } from "./html.ts";
@@ -23,6 +23,7 @@ import * as P from "./posting.ts";
 import { folderOf, foldersIn, linkSource } from "./own-folder.ts";
 import { addTheme } from "./themes.ts";
 import { layout } from "./views/layout.ts";
+import { compare, isVersion } from "./release.ts";
 import { Limiter, MIN } from "./util.ts";
 import { adminPage } from "./views/admin.ts";
 import { addAdminPage } from "./admin-menu.ts";
@@ -44,7 +45,11 @@ export const API = 1;
 export interface Widget {
   label: string; description?: string; settings?: Setting[];
   /** The content of the box. Return nothing to hide it. */
-  show: (c: Ctx, option: (name: string) => string) => Raw | undefined | false | "";
+  show: WidgetType["show"];
+  /** The only pages administrators can choose for it, if it isn't all of them. */
+  pages?: WidgetType["pages"];
+  /** Where a new one stands at first, if it isn't at the right. */
+  place?: WidgetType["place"];
 }
 /** A file somebody sent, or one to store. */
 export interface Upload { name: string; data: Buffer }
@@ -130,15 +135,18 @@ export interface Api {
 /** Forums and groups are for administrators. */
 export type MemberSetting = Setting & { type?: "text" | "long" | "number" | "yesno" | "choice" };
 export interface Extension { setup: (api: Api) => void | Promise<void> }
-export interface Manifest { name: string; description: string; version: string; author: string; homepage: string; denofy: number; needs: string[] }
+export interface Manifest { name: string; description: string; version: string; author: string; homepage: string; denofy: number; needs: string[]; /** The oldest Denofy it works with, or empty. */ since: string }
 export interface Info extends Manifest { id: string; enabled: boolean; running: boolean; error?: string; settings: boolean; /** Made and tested by Denofy, and updated together with it. */ official: boolean }
 
-interface Running { undo: Undo[]; settings: Setting[] }
+/** `about`: its extension.json when it started. The folder can be gone by now. */
+interface Running { undo: Undo[]; settings: Setting[]; about?: Manifest }
 const running = new Map<string, Running>();
 const errors = new Map<string, string>();
 export const enabledIds = (): string[] => { try { return JSON.parse(settings().extensions); } catch { return []; } };
 const dir = (id: string) => folderOf("extensions", id);
 const prefix = (id: string) => `ext.${id}.`;
+/** Under these names the forum itself remembers how far the tables of an extension are, and whose data it has deleted. */
+const free = (name: string) => { if (name === "tables" || name === "personal.erased") throw new Error(`The name “${name}” is taken by the forum. Choose another one.`); return name; };
 const stored = (id: string, key: string): string | undefined => db.value("SELECT value FROM settings WHERE key = ?", prefix(id) + key);
 
 const ids = () => foldersIn("extensions");
@@ -149,7 +157,7 @@ const known = new Set<string>();
 export function manifest(id: string): Manifest {
   if (!known.has(id)) { known.add(id); learn(join(dir(id), "languages")); }
   const m = JSON.parse(readFileSync(join(dir(id), "extension.json"), "utf8")), s = (x: unknown) => typeof x === "string" ? x : "";
-  return { name: s(m.name) || id, description: s(m.description), version: s(m.version), author: s(m.author), homepage: /^https:\/\//.test(s(m.homepage)) ? m.homepage : "", denofy: Number(m.denofy) || 0, needs: Array.isArray(m.needs) ? m.needs.map(String) : [] };
+  return { name: s(m.name) || id, description: s(m.description), version: s(m.version), author: s(m.author), homepage: /^https:\/\//.test(s(m.homepage)) ? m.homepage : "", denofy: Number(m.denofy) || 0, needs: Array.isArray(m.needs) ? m.needs.map(String) : [], since: s(m.since) };
 }
 
 async function upload(c: Ctx): Promise<Sent> {
@@ -239,11 +247,11 @@ function apiFor(id: string, r: Running): Api {
   };
   const api: Api = {
     on: keep(on) as typeof on, filterText: keep(addFilter), check: keep(addCheck), block: keep(addBlock) as Api["block"], get: keep(get), post: keep(post), db,
-    widget: keep((name, w) => addWidget(`${id}.${name}`, { label: w.label, description: w.description, settings: w.settings ?? [], show: w.show })),
+    widget: keep((name, w) => addWidget(`${id}.${name}`, { label: w.label, description: w.description, settings: w.settings ?? [], show: w.show, pages: w.pages, place: w.place })),
     upload, topic: writeTopic, reply: writeReply, versions: releases,
     page: (c, title, body) => c.html(c.path.startsWith("/admin/") ? adminPage(c, title, body, false) : layout(c, { title, body })), admin: keep(addAdminPage),
     nav: keep((href, label) => put(navLinks, { href, label })),
-    settings: (list) => { r.settings = list; },
+    settings: (list) => { for (const x of list) free(x.name); r.settings = list; },
     option: (name) => { const v = stored(id, name); return v ?? r.settings.find((x) => x.name === name)?.value ?? ""; },
     style: keep(file(styles)), script: keep(file(scripts)),
     every: keep((minutes, fn) => every(minutes, fn, `${id}, regular work`)),
@@ -262,7 +270,7 @@ function apiFor(id: string, r: Running): Api {
       l.hit(key); return false;
     },
     alert, theme: keep((name, theme) => addTheme(`${id}-${name}`, theme)),
-    load: (key) => stored(id, key) ?? "", save: (key, value) => saveSettings({ [prefix(id) + key]: value }),
+    load: (key) => stored(id, key) ?? "", save: (key, value) => saveSettings({ [prefix(id) + free(key)]: value }),
     stop: (fn) => void r.undo.push(fn),
   };
   return api;
@@ -284,6 +292,8 @@ async function start(id: string): Promise<string> {
     if (!ids().includes(id)) throw new Error("The folder or its extension.json is missing.");
     const m = manifest(id);
     if (m.denofy !== API) throw new Error(tr`It was made for version ${m.denofy || "?"} of the extension interface, this forum has version ${API}.`);
+    if (m.since && (!isVersion(m.since) || compare(m.since, VERSION) > 0)) throw new Error(tr`It needs Denofy ${m.since} or newer, this is ${VERSION}.`);
+    r.about = m;
     const missing = m.needs.filter((x) => !running.has(x));
     if (missing.length) throw new Error(tr`It needs these extensions first: ${missing.join(", ")}.`);
     const broken = dir(id).startsWith(config.ownDir) ? linkSource() : "";
@@ -336,7 +346,7 @@ export function listExtensions(): Info[] {
   return ids().map((id) => {
     const state = { id, enabled: enabled.includes(id), running: running.has(id), error: errors.get(id), settings: !!running.get(id)?.settings.length, official: isOfficial(id) };
     try { return { ...manifest(id), ...state }; }
-    catch (e) { return { name: id, description: "", version: "", author: "", homepage: "", denofy: 0, needs: [], ...state, error: `extension.json: ${(e as Error).message}` }; }
+    catch (e) { return { name: id, description: "", version: "", author: "", homepage: "", denofy: 0, needs: [], since: "", ...state, error: `extension.json: ${(e as Error).message}` }; }
   });
 }
 export function remember(id: string, on: boolean) { saveSettings({ extensions: JSON.stringify([...enabledIds().filter((x) => x !== id), ...(on ? [id] : [])]) }); }
@@ -352,7 +362,7 @@ export function setEnabled(id: string, on: boolean): Promise<string> {
       if (!error) remember(id, true);
       return error;
     }
-    const others = [...running.keys()].filter((x) => x !== id && manifest(x).needs.includes(id));
+    const others = [...running.keys()].filter((x) => x !== id && running.get(x)!.about?.needs.includes(id));
     if (others.length) return tr`Switch these off first, they need it: ${others.join(", ")}.`;
     stop(id); errors.delete(id); remember(id, false);
     return "";
@@ -386,7 +396,7 @@ export const sentSetting = (s: Setting, f: Form) => s.type === "groups" ? f.all(
 
 const memberValue = (id: string, userId: number, name: string): string => db.value("SELECT value FROM extension_choices WHERE extension = ? AND user_id = ? AND name = ?", id, userId, name) ?? memberForms.get(id)?.find((x) => x.name === name)?.value ?? "";
 /** Extensions that ask members something, for the page with their settings. */
-export const askingMembers = () => [...memberForms].map(([id, list]) => ({ id, name: manifest(id).name, list, value: (userId: number, name: string) => memberValue(id, userId, name) }));
+export const askingMembers = () => [...memberForms].map(([id, list]) => ({ id, name: running.get(id)?.about?.name ?? id, list, value: (userId: number, name: string) => memberValue(id, userId, name) }));
 export function saveMemberOptions(id: string, userId: number, values: Record<string, string>) {
   db.tx(() => { for (const [name, value] of Object.entries(values)) db.put("extension_choices", ["extension", "user_id", "name"], { extension: id, user_id: userId, name, value }); });
 }

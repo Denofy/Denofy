@@ -72,6 +72,7 @@ These extensions come with Denofy. They are marked **Official**, off until you s
 | `denofy` | Version of this interface, currently `1` |
 | `name`, `description` | Shown in the admin area |
 | `version`, `author`, `homepage` | Optional. `homepage` has to begin with `https://` |
+| `since` | Optional. The oldest Denofy it works with, e.g. `"0.11.0"`. Older forums from 0.11.0 on say so instead of starting it |
 | `needs` | Folders of other extensions that have to run first, e.g. `["word-filter"]` |
 
 ## What `api` offers
@@ -83,8 +84,8 @@ These extensions come with Denofy. They are marked **Official**, off until you s
 | `block(place, fn, order?)` | Show something in a place of a page, see below. A lower `order` comes first |
 | `widget(name, widget)` | A kind of widget that administrators can place themselves, see [Widgets](#widgets) |
 | `on(event, fn)` | React to an event, see below |
-| `filterText(fn)` | Change titles, posts, polls and messages before they are saved |
-| `check(fn)` | Refuse a post: return the reason, which the member sees |
+| `filterText(fn)` | Change titles, posts, polls and messages before they are saved. Return the whole text, also if nothing changes. `fn` has to answer at once, so it can't be `async` |
+| `check(fn)` | Refuse a post: return the reason, which the member sees. Can't be `async` either. For a new topic, the text also contains the title and the poll |
 | `get(path, fn)`, `post(path, fn)` | Your own addresses. **Check permissions yourself** with `c.need()`, `c.needAdmin()`, `c.needTeam(…)` or `c.access.can(…)`. Forms are protected against forged requests |
 | `upload(c)` | Read a form with `enctype="multipart/form-data"`. Gives `text(name)` and `file` with `name` and `data`. See [Files and topics](#files-and-topics) |
 | `topic(c, { forum, title, text })` | Start a topic as the member who is here |
@@ -106,7 +107,7 @@ These extensions come with Denofy. They are marked **Official**, off until you s
 | `tooOften(what, who, times, minutes)` | True if somebody did this too often. Otherwise this time counts. See [Limits](#limits) |
 | `alert(userId, text, link)` | Tell a member something. `text` is a function, called in their language |
 | `theme(id, theme)` | Bring a [theme](https://docs.denofy.com/reference/themes) along |
-| `load(key)`, `save(key, value)` | Remember something that isn't a setting |
+| `load(key)`, `save(key, value)` | Remember something that isn't a setting. The names `tables` and `personal.erased` are taken |
 | `db` | The database. Its tables can change with any update; your own don't |
 | `stop(fn)` | Clean up when the extension is switched off. Everything registered through `api` ends by itself |
 

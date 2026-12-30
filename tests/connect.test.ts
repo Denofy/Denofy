@@ -206,6 +206,25 @@ test("Webhooks hear nothing about changes to topics that nobody can read", async
   for (const [t, n] of [[waiting, 0], [shown, 1]]) { F.editAttached(first(t), row(t), id("Mod"), stars as any); assert.equal(await sent(), n, `pictures and stars of ${row(t).title}`); }
   db.run("DELETE FROM webhooks");
 });
+test("Webhooks hear what was taken down, but not once more what it said", async () => {
+  db.run("INSERT INTO webhooks (name, url, secret, events, reach, format, created_at) VALUES ('All', 'https://hook.example/', 's', 'topic.removed topic.restored post.removed post.restored', 'public', 'json', 1)");
+  const row = (t: number) => db.get("SELECT * FROM topics WHERE id = ?", t)!, sent = async () => { await new Promise((ok) => setTimeout(ok, 20)); const l = db.all("SELECT event, body FROM deliveries ORDER BY id"); db.run("DELETE FROM deliveries"); return l; };
+  const t = F.createTopic(open, id("Anna"), "Soon gone", "Something embarrassing"), hidden = F.createTopic(secret, id("Mod"), "Not for others", "x");
+  F.setTopicDeleted(row(t), true, id("Mod")); F.setTopicDeleted(row(hidden), true, id("Mod"));
+  const [gone, ...more] = await sent(); assert.equal(more.length, 0); assert.equal(gone.event, "topic.removed"); assert.equal(JSON.parse(gone.body).topic.id, t); assert.doesNotMatch(gone.body, /Soon gone|embarrassing/);
+  F.setTopicDeleted(row(t), false); const [back] = await sent(); assert.equal(back.event, "topic.restored"); assert.match(back.body, /embarrassing/);
+  db.run("DELETE FROM webhooks");
+});
+test("A receiver that doesn't answer holds up nobody else", async () => {
+  const got: string[] = [], other = createServer((req, res) => { got.push(req.url!); if (req.url === "/fast") res.end(); });
+  await new Promise<void>((ok) => other.listen(0, "127.0.0.1", ok));
+  for (const x of ["slow", "fast"]) W.test(db.get("SELECT * FROM webhooks WHERE id = ?", db.run("INSERT INTO webhooks (name, url, secret, events, reach, format, created_at) VALUES (?1, ?2, 's', '', 'all', 'json', 1)", x, `http://127.0.0.1:${(other.address() as AddressInfo).port}/${x}`).id)!);
+  const first = W.deliver(); while (got.length < 2) await new Promise((ok) => setTimeout(ok, 5));
+  W.test(db.get("SELECT * FROM webhooks WHERE name = 'slow'")!); W.test(db.get("SELECT * FROM webhooks WHERE name = 'fast'")!);
+  await W.deliver(Date.now() + 1);
+  assert.deepEqual(got.toSorted(), ["/fast", "/fast", "/slow"]);
+  other.closeAllConnections(); other.close(); await first; db.run("DELETE FROM webhooks");
+});
 test("Without permission of the operator, nothing on the own network can be reached", async () => {
   config.privateNetwork = false;
   const { send } = await import("../src/fetch.ts");

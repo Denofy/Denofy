@@ -105,10 +105,16 @@ export function emit<K extends keyof Events>(event: K, data: Events[K]) {
     Promise.resolve().then(() => fn(data)).catch((e) => logError(`Extension, event ${event}`, e));
   }
 }
+/** Saving can't wait, and nobody notices a missing answer. Without this, "undefined" or "[object Promise]" would replace what somebody wrote. */
+function said(answer: unknown): string {
+  if (answer instanceof Promise) { answer.catch(() => {}); throw new Error("It has to answer at once, so its function can't be async."); }
+  if (typeof answer !== "string") throw new Error(`It has to return a text, not ${typeof answer}.`);
+  return answer;
+}
 export const addFilter = (fn: (text: string) => string): Undo => put(filters, fn);
 export function filterText(text: string): string {
   for (const fn of filters) {
-    try { text = String(fn(text)); } catch (e) { logError("Extension, text filter", e); }
+    try { text = said(fn(text)); } catch (e) { logError("Extension, text filter", e); }
   }
   return text;
 }
@@ -116,7 +122,7 @@ export const addCheck = (fn: (typeof checks)[number]): Undo => put(checks, fn);
 /** Why an extension refuses a text, or an empty string. */
 export function refusal(text: string, user: Row): string {
   for (const fn of checks) {
-    try { const why = fn(text, user); if (why) return String(why); } catch (e) { logError("Extension, check of a text", e); }
+    try { const why = fn(text, user); if (why) return said(why); } catch (e) { logError("Extension, check of a text", e); }
   }
   return "";
 }

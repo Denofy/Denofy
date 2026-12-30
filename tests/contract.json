@@ -565,8 +565,12 @@
   "member.joined": "there",
   "post.created": "there",
   "post.edited": "there",
+  "post.removed": "there",
+  "post.restored": "there",
   "report.created": "there",
   "topic.created": "there",
+  "topic.removed": "there",
+  "topic.restored": "there",
   "topic.solved": "there"
  },
  "extensions": {

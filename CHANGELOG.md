@@ -56,6 +56,13 @@ Less work for the team, more safety for the operator, an easier move from other 
 
 - **For people who write extensions and themes:** five more examples to start from, commands that look for mistakes, run tests and pack everything into one file, more events and places, lists of topics that show nobody too much, settings for every member and for chosen groups, and a way to take part in the export and deletion of personal data. `npm run dev` shows changes of themes at once. See [Writing extensions](docs/EXTENSIONS.md)
 
+**For developers**
+
+- Webhooks tell when topics and posts are removed or come back, so that copies elsewhere can follow. A receiver that doesn't answer no longer holds up the others
+- Extensions can name the oldest Denofy they work with, `since`. The options `pages` and `place` of widgets now do what the documentation says
+- A text filter of an extension that is `async` or returns nothing no longer replaces posts with “undefined”. The text stays as it was, and the mistake is noted under **Admin → Technology → System**
+- If the folder of an extension is deleted while it is on, others can still be switched off
+
 **Security**
 
 - A table in a post can no longer make the page far longer than the text, and a text with thousands of different names no longer holds up the forum. Only the first 100 different names in a text are looked up
