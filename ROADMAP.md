@@ -277,6 +277,7 @@ What administrators and members are used to from elsewhere and Denofy did not ha
 
 **Running it**
 - [x] An installer that asks a few questions, for Linux with systemd and for Docker
+- [x] An installer in the browser, for everything else
 - [x] Updates from the administration, signed, with a backup and a way back
 
 **Not planned:** making disliked members' pages slow or broken on purpose. It contradicts what we promise: whoever is restricted learns why.

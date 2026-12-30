@@ -998,3 +998,11 @@ input:is([type="email"], [type="url"], [type="tel"], [type="number"], [type="pas
 }
 .people.one p:has(> .tally) { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .people.one p:has(> .tally) > span:last-child { grid-column: 1 / -1; }
 @container (max-width: 619px) { .forums .recent p { display: block; } .forums .recent p > span { display: block; } }
+
+/* ---------- Setting up a new forum in the browser, see installer.ts ---------- */
+.steps.install { justify-content: center; gap: 6px 18px; } .steps.install li { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--soft); font-size: var(--t4); } .steps.install [aria-current] { color: var(--accent); font-weight: 600; } .steps.install [aria-current] b { background: var(--btn); color: var(--btnink); }
+.top.install-top .wrap { display: flex; justify-content: space-between; min-height: 60px; } .install-languages { display: flex; font-size: var(--t4); } .install-languages a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 8px; } .install-languages [aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.install-checks { display: grid; gap: 12px; margin: 0 0 24px; padding: 0; list-style: none; } .install-checks li { display: flex; gap: 10px; margin: 0; line-height: 1.45; } .install-checks span { min-width: 0; overflow-wrap: anywhere; } .install-checks .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; } .install-checks .ok .icon { color: var(--good); } .install-checks .care .icon { color: light-dark(#a15c00, #f5b63d); } .install-checks .bad { color: var(--bad); }
+.install-pair { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: 0 12px; } .key-card h2 { margin: 8px 0 12px; font-size: var(--t6); }
+@media (max-width: 700px) { .steps.install [aria-current] ~ li span, .steps.install li:has(~ [aria-current]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .install-languages a { min-height: 44px; padding: 0 6px; } }
+@media (min-width: 701px) { .steps.install { flex-wrap: nowrap; margin-inline: -120px; white-space: nowrap; } }

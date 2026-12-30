@@ -1,6 +1,6 @@
 # Progress
 
-Read this first when you continue the work. As of 30 December 2026, branch `claude/denofy-platform-audit-b1b7ae`, not merged. What changes for users is in [CHANGELOG.md](../../CHANGELOG.md) under “Next version”.
+Read this first when you continue the work. As of 30 December 2026. Points 1 to 8 are merged and live, point 9 is on the branch `claude/web-installer`. What changes for users is in [CHANGELOG.md](../../CHANGELOG.md) under “Next version”.
 
 ## Done
 
@@ -12,10 +12,11 @@ Read this first when you continue the work. As of 30 December 2026, branch `clau
 6. Reliability: silent database, forms on slow lines, two editors, faster feeds and similar topics, step 18 of the database
 7. Imports and failed updates, see [MIGRATION_AUDIT.md](MIGRATION_AUDIT.md)
 8. The documents in this folder
+9. An installer in the browser, `src/installer.ts`. Tested with PostgreSQL 17, not yet with MySQL and MariaDB. Importing an old forum there could follow
 
 ## Next step
 
-Push the branch, open a pull request and look at the tests on MySQL, MariaDB and Deno. The three new indexes and the new way of ending a silent connection have not run there yet.
+Look at the tests on MySQL, MariaDB and Deno as soon as GitHub runs them again. The three new indexes and the new way of ending a silent connection have not run there yet.
 
 ## After that, in this order
 
