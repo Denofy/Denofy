@@ -270,3 +270,22 @@ test("Updates: a copy is made first, and newer databases are refused", async () 
   assert.ok(last?.some((l) => l.includes("from_the_future")));
   await d.close();
 });
+
+test("An update that fails: one copy, however often the forum starts, and the message leads back to it", async () => {
+  const url = await another(), d = await connect(url), kind = d.dialect.kind, backups = join(dir, "failing"), start = () => run("make-backup.ts", [], { DATABASE_URL: url, BACKUP_DIR: backups });
+  await runScript(d, `${VERSION_TABLE}; INSERT INTO schema_version (version) VALUES (1)`); await runScript(d, stepOf(0, kind));
+  await runScript(d, "INSERT INTO settings VALUES ('name', 'Old forum'); CREATE TABLE message_reactions (id INTEGER)");
+  for (let i = 0; i < 3; i++) {
+    const r = start(), [copy, ...more] = files.list(backups); assert.notEqual(r.status, 0); assert.equal(more.length, 0, `start ${i + 1}`); assert.equal(copy.note, "before-update-1");
+    assert.match(r.stderr, /Step \d+ of updating the database failed: /); assert.ok(r.stderr.includes(`npm run restore -- ${copy.path}`)); assert.match(r.stderr, kind === "mysql" ? /First restore/ : /Nothing is half done/);
+  }
+  const [copy] = files.list(backups);
+  // Somebody used the forum with the version before: what they wrote needs a copy, too
+  await runScript(d, `INSERT INTO users (username, username_key, email, pass_hash, created_at, last_seen_at) VALUES ('Late', 'late', 'late@x.example', 'x', 1, ${Date.now() + 5000})`);
+  start(); assert.equal(files.list(backups).length, 2);
+  await runScript(d, "DROP TABLE message_reactions");
+  const back = run("restore.ts", [copy.path], { DATABASE_URL: url, BACKUP_DIR: backups }); assert.equal(back.status, 0, back.stderr);
+  const r = start(); assert.equal(r.status, 0, r.stderr); assert.equal((await d.query("SELECT version FROM schema_version")).rows[0].version, migrations.length);
+  assert.equal((await d.query(`SELECT value FROM settings WHERE ${kind === "mysql" ? '"key"' : "key"} = 'name'`)).rows[0].value, "Old forum");
+  await d.close();
+});

@@ -5,6 +5,7 @@
  */
 import { existsSync } from "node:fs";
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
+import { list } from "./backup-files.ts";
 import { config } from "./config.ts";
 import { place, type Param, type Result } from "./db-driver.ts";
 import type { Call, Reply } from "./db-thread.ts";
@@ -125,6 +126,14 @@ export function perRow<T>(read: (list: string, ids: number[]) => Map<number, T>)
   });
 }
 
+/**
+ * The copy of a start that failed, if nobody used or restored the forum since. A container starts again and again, and one more copy
+ * each time would fill the disk. In MySQL the later ones would also be half changed.
+ */
+function lastCopy(): string | undefined {
+  const last = list().find((f) => /^before-(update-\d|restore)/.test(f.note));
+  return last?.note.startsWith("before-update") && !(Math.max(db.value("SELECT MAX(last_seen_at) FROM users"), db.value("SELECT MAX(created_at) FROM posts")) > last.at) ? last.path : undefined;
+}
 function migrate() {
   try { ask({ do: "open" }); } catch (e) { throw new Error(`No connection to ${place(config.databaseUrl)}: ${(e as Error).message}`); }
   // Only one process at a time changes the tables
@@ -132,6 +141,7 @@ function migrate() {
   db.all(lock[0]);
   try {
     db.exec(VERSION_TABLE);
+    let copy: string | undefined;
     const current: number = db.value("SELECT version FROM schema_version") ?? 0;
     if (current > migrations.length) throw new Error("This database was used with a newer version of Denofy. Update Denofy, or restore an older backup.");
     if (!current) {
@@ -139,11 +149,15 @@ function migrate() {
       if (existsSync(config.oldDb)) throw new Error(`There is a forum in ${config.oldDb}, which first has to move to the database server. Start the forum once, that does it. For a new forum, give this file another name.`);
       db.run("INSERT OR IGNORE INTO schema_version (version) VALUES (0)");
     } else if (current < migrations.length && config.backupDir) {
-      console.log(`Updating the database. A copy of the old one is in ${ask({ do: "save", note: `before-update-${current}`, dir: config.backupDir }, Infinity)!.rows[0].path}`);
+      copy = lastCopy() ?? ask({ do: "save", note: `before-update-${current}`, dir: config.backupDir }, Infinity)!.rows[0].path as string;
+      console.log(`Updating the database. A copy of the old one is in ${copy}`);
     }
     for (let v = current; v < migrations.length; v++) {
       // MySQL can't take back changes of tables. If one fails, its number stays, and the message says where.
-      db.tx(() => { db.run("UPDATE schema_version SET made = ?", namesUpTo(v + 1, db.kind)); db.exec(stepOf(v, db.kind)); db.run("UPDATE schema_version SET version = ?", v + 1); });
+      try { db.tx(() => { db.run("UPDATE schema_version SET made = ?", namesUpTo(v + 1, db.kind)); db.exec(stepOf(v, db.kind)); db.run("UPDATE schema_version SET version = ?", v + 1); }); } catch (e) {
+        const back = copy ? `npm run restore -- ${copy}` : "npm run restore";
+        throw new Error(`Step ${v + 1} of updating the database failed: ${(e as Error).message}\n${db.kind === "mysql" ? `This database can't take back half a step, so starting again doesn't help. First restore the copy from before: ${back}` : `Nothing is half done. Start again once the cause is gone, or go back to the copy from before: ${back}`}`, { cause: e });
+      }
     }
   } finally { db.all(lock[1]); }
 }
