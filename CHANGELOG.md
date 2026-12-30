@@ -19,6 +19,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 
 **New**
 
+- **Setting up in the browser:** a new forum without `DATABASE_URL` shows an installer. It checks the server, tries out the database, and leads to your account and the first steps. Forums that run already don't change. See [In the browser](docs/INSTALL.md#in-the-browser)
 - **For the team:** prepared replies, notes on topics that only the team sees, and topics that lock themselves
 - **A bot,** off at first: it welcomes new members, offers a short tour, reminds, congratulates and answers in topics that stay unanswered. It follows your rules and sends nothing to other companies. See **Admin → Members → Bot**
 - **The main menu** can be put together under **Admin → Looks and pages → Layout → Main menu**: order, names, symbols, submenus, and who sees an entry

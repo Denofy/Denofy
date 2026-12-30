@@ -17,11 +17,12 @@ import { readImage, type Image } from "../images.ts";
 import { hasTheme, themes } from "../themes.ts";
 import { deleteAccount } from "../deletions.ts";
 import { exportUser, isLastAdmin } from "../privacy.ts";
-import { mailEnabled } from "../config.ts";
+import { config, mailEnabled } from "../config.ts";
 import { sendConfirmation, sendPasswordChanged } from "../mails.ts";
 import { NEW_FORUM, saveSettings, settings } from "../settings.ts";
 import { agree, toAgree } from "../pages.ts";
 import { ageBox, agreeBoxes, confirmAge, notAgreed, tooYoung } from "../views/agree.ts";
+import { installSteps } from "../views/install-steps.ts";
 import { keyCard, keyField, keyRules } from "../views/key-card.ts";
 import * as C from "../community.ts";
 import { seesProfile } from "../who.ts";
@@ -149,7 +150,7 @@ post("/register", async (c) => {
   return c.redirect("/", tr`Welcome, ${v.username}!`);
 });
 
-const setupPage = (c: Ctx, v: { username?: string; email?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, tight: true, body: html`
+const setupPage = (c: Ctx, v: { username?: string; email?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, tight: true, body: html`${config.byBrowser && installSteps(3)}
   ${keyCard({ sign: "gear", action: "/setup", title: html`<h1>Set up forum</h1>`, lead: html`<p>Create the first account. It will administer the forum.</p>`, error, done: tr("Your forum is ready"), own: [settings().name], fields: accountFields(v), rules: keyRules(), button: html`Set up forum` })}` });
 get("/setup", (c) => { if (!needsSetup()) throw notFound(); return c.html(setupPage(c)); });
 post("/setup", async (c) => {
@@ -160,7 +161,8 @@ post("/setup", async (c) => {
   if (!id) return c.html(setupPage(c, v, error), 422);
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
   confirmAdmin(signIn(c, id));
-  saveSettings(NEW_FORUM);
+  // Whoever set it up in the browser has chosen a language there
+  saveSettings({ ...NEW_FORUM, ...(config.byBrowser ? { language: c.language } : {}) });
   return c.redirect("/admin/start", "Welcome! Your forum is running.");
 });
 

@@ -55,7 +55,7 @@ export function literals(src: string): Found[] {
 }
 
 /** Written with capitals, but nothing to translate. */
-const NAMES = new Set("NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting ImageGallery Article BlogPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
+const NAMES = new Set("PostgreSQL MySQL MariaDB Denofy NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting ImageGallery Article BlogPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
 /** Not part of the interface, or English on purpose: the command line, the description of the API, imports. */
 const SKIP = /^(cli|agents|develop|testing|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|serve|move-old|tables|load|words|texts|i18n|html|smtp|markdown|highlight|db|db-driver|db-thread|dialect|search|config|release|release-key|cli-update|update-ways|files|links|mail|live|totp|old-passwords|starters)\.ts$|^(import|examples)\/|^routes\/(api|mcp)\.ts$/;
 /** Texts that are put together from parts or live in the database from the start. */
@@ -63,7 +63,7 @@ const MORE = ["Guests", "Moderators", "Administrators", "Off topic or repeated p
   "Problem solver", "Wrote a reply that solved a topic", "Expert", "Solved 25 topics", "Appreciated", "Received 50 reactions", "One year", "A member for a year",
   ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed", "labelled"].map((x) => `Topic ${x}`), ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed"].map((x) => `Topic ${x}.`),
   "Group joined", "Group left", "Group request declined", "Badge given", "Badge taken away", "Group icon changed", "Signature removed", "Maintenance mode turned on", "Maintenance mode turned off", "Login service turned on", "Login service turned off", "Member banned", "removed", "kept", "Post restored."];
-const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^LOWER\(|^Authorization,|^Denofy|robots|^OR |^(?:CREATE|ALTER) |^Disallow|^User-agent|^(BEGIN|END|STATUS|VERSION|PRODID|CALSCALE|REFRESH-INTERVAL;VALUE=DURATION):|^T00:/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/serif$/.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
+const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^LOWER\(|^Authorization,|^Denofy|robots|^OR |^(?:CREATE|ALTER|DROP|SHOW) |^Disallow|^User-agent|^(BEGIN|END|STATUS|VERSION|PRODID|CALSCALE|REFRESH-INTERVAL;VALUE=DURATION):|^T00:/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/serif$/.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
 
 /** The texts in the code of one folder. Words that depend on a number are in `counted`. */
 function textsIn(root: string, skip?: RegExp): { texts: Map<string, string>; counted: Map<string, string> } {

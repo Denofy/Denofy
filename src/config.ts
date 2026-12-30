@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RELEASE_KEYS } from "./release-key.ts";
@@ -7,27 +7,35 @@ import { RELEASES_URL } from "./release.ts";
 const env = process.env;
 export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
+/** Uploads, pictures from other sites and backups go here, each in a folder of its own. */
+const dataDir = env.DATA_DIR ?? (/[\\/]/.test(env.FORUM_DB ?? "") ? dirname(env.FORUM_DB!) : fileURLToPath(new URL("../data", import.meta.url)));
+/** What somebody entered in the browser when the forum was set up, see installer.ts. Environment variables come first. */
+export interface Chosen { databaseUrl: string; baseUrl: string; trustProxy: boolean }
+export const chosenFile = join(dataDir, "server.json");
+const chosen: Partial<Chosen> = existsSync(chosenFile) ? JSON.parse(readFileSync(chosenFile, "utf8")) : {};
+
 export const config = {
   port: Number(env.PORT ?? 8000),
   /** Local only by default. Set this deliberately when running behind a proxy. */
   host: env.HOST ?? "127.0.0.1",
   /** postgres://user:password@host/database, or the same with mysql:// or mariadb://. */
-  databaseUrl: env.DATABASE_URL ?? "",
-  /** Uploads, pictures from other sites and backups go here, each in a folder of its own. */
-  dataDir: env.DATA_DIR ?? (/[\\/]/.test(env.FORUM_DB ?? "") ? dirname(env.FORUM_DB!) : fileURLToPath(new URL("../data", import.meta.url))),
+  databaseUrl: env.DATABASE_URL || chosen.databaseUrl || "",
+  /** The database was chosen in the browser. */
+  byBrowser: !env.DATABASE_URL && !!chosen.databaseUrl,
+  dataDir,
   /** A forum from the time of SQLite with its database in this file moves to the server at the first start, see import/sqlite.ts. */
   oldDb: env.FORUM_DB ?? "",
   publicDir: fileURLToPath(new URL("../public/", import.meta.url)),
   extensionsDir: env.FORUM_EXTENSIONS ?? fileURLToPath(new URL("../extensions/", import.meta.url)),
   /** Public address, e.g. https://forum.example.org. Enables secure cookies. */
-  baseUrl: env.BASE_URL ?? "",
+  baseUrl: env.BASE_URL || chosen.baseUrl || "",
   /** smtp://user:password@host:587 (STARTTLS) or smtps://user:password@host:465 */
   smtpUrl: env.SMTP_URL ?? "",
   mailFrom: env.MAIL_FROM ?? "forum@localhost",
   /** For development: write mails to this folder as .eml files instead of sending them. */
   mailDir: env.MAIL_DIR ?? "",
   /** Only enable if your own proxy really sets X-Forwarded-For. */
-  trustProxy: env.TRUST_PROXY === "1",
+  trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY === "1" : !!chosen.trustProxy,
   /** Where daily backups go. "off" turns them off. */
   backupDir: env.BACKUP_DIR ?? "",
   /** Another place for encrypted copies of the backups and the uploaded files, see elsewhere.ts, and the password for them. */
@@ -66,7 +74,13 @@ if (config.catalogueUrl === "off") config.catalogueUrl = "";
 else if (!/^https?:$/.test(URL.canParse(config.catalogueUrl) ? new URL(config.catalogueUrl).protocol : "")) throw new Error("CATALOGUE_URL has to be an address that starts with https://.");
 config.oldDb ||= join(config.dataDir, "forum.db");
 config.filesDir ||= join(config.dataDir, "files");
-config.siteUrl = config.baseUrl.replace(/\/+$/, "") || `http://localhost:${config.port}`;
+const siteUrl = () => config.baseUrl.replace(/\/+$/, "") || `http://localhost:${config.port}`;
+config.siteUrl = siteUrl();
+/** Before anything else reads these settings. */
+export function useChosen(x: Chosen) {
+  Object.assign(config, x, { byBrowser: true });
+  config.siteUrl = siteUrl();
+}
 
 if (config.smtpUrl) {
   if (!/^smtps?:$/.test(new URL(config.smtpUrl).protocol)) throw new Error("SMTP_URL must start with smtp:// or smtps://.");

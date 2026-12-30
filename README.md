@@ -62,12 +62,20 @@ docker run -d --name denofy-try -p 127.0.0.1:5432:5432 -e POSTGRES_USER=denofy -
 git clone https://github.com/Denofy/Denofy
 cd Denofy
 npm ci --omit=peer
-export DATABASE_URL=postgres://denofy:try@localhost/denofy
-npm run seed     # optional: sample content
 npm start
 ```
 
-Open the address in the terminal. Without sample content, you create the first account there, and it administers the forum. The demo accounts are listed in [src/seed.ts](src/seed.ts). Their password is public, so never use them on a real server.
+Open the address in the terminal. An installer in the browser asks for the database, here user `denofy`, password `try`, and for your account, which administers the forum.
+
+With sample content instead:
+
+```bash
+export DATABASE_URL=postgres://denofy:try@localhost/denofy
+npm run seed
+npm start
+```
+
+The demo accounts are listed in [src/seed.ts](src/seed.ts). Their password is public, so never use them on a real server.
 
 [Deno](https://deno.com) 2.9 or later works, too: `deno task start`. All tests run on both.
 

@@ -24,7 +24,7 @@ export class DbError extends Error {
   constructor(e: NonNullable<Reply["error"]>) { super(e.message); this.name = "DbError"; this.code = e.code; this.unique = e.unique; this.late = e.late; this.sql = e.sql; }
 }
 
-if (!config.databaseUrl) throw new Error("DATABASE_URL is missing. It says where the database is, for example postgres://denofy:password@localhost/denofy, see docs/INSTALL.md.");
+if (!config.databaseUrl) throw new Error("DATABASE_URL is missing. It says where the database is, for example postgres://denofy:password@localhost/denofy. A new forum also asks for it in the browser when you start it. See docs/INSTALL.md.");
 /** For commands that run without a database, such as creating an extension: every table is empty. */
 const none = config.databaseUrl === "none:";
 const signal = new Int32Array(new SharedArrayBuffer(4)), { port1, port2 } = new MessageChannel();
