@@ -49,8 +49,8 @@ post("/files", async (c) => {
   const u = c.needConfirmed();
   const script = !!c.req.headers.accept?.includes("application/json");
   const type = String(c.req.headers["content-type"] ?? "");
-  const data = await c.raw(c.access.fileMb * files.MB + 20_000);
   if (files.uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
+  const data = await c.raw(c.access.fileMb * files.MB + 20_000);
   // A small copy of a picture that was just uploaded, for lists. It belongs to the big one
   const big = script && c.q("small") ? files.byKey(c.q("small")) : undefined;
   if (script && c.q("small") && (!big || big.user_id !== u.id || big.big_id || !files.isImage(big) || db.get("SELECT 1 FROM files WHERE big_id = ?", big.id))) throw new HttpError(422, "There is no picture that needs this copy.");

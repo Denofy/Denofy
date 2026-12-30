@@ -58,6 +58,9 @@ Less work for the team, more safety for the operator, an easier move from other 
 
 **Security**
 
+- A table in a post can no longer make the page far longer than the text, and a text with thousands of different names no longer holds up the forum. Only the first 100 different names in a text are looked up
+- Themes, and the CSS of administrators who only look after the design, may load files from `data:`, `/static/`, `/asset/`, `/file/` and `/ext/` only. Other addresses of the forum can lead to other sites
+- Nobody can push others out of their login by starting very many, and uploads over the limit are refused before they are read
 - Nobody can take a name any more that looks like that of somebody else, for example with a Cyrillic о instead of a Latin o, or a capital I instead of a small l. Reserved names are compared in the same way. Names can't mix Latin, Cyrillic, Greek and other alphabets whose letters look alike, and can't contain invisible letters
 - Only full administrators can load something from other sites with **Style → Own CSS**. Such CSS could tell those sites what others have in their fields. If you gave somebody the area “Looks and pages”, have a look at what is there now
 - Themes can't hide any more that they load something from another site

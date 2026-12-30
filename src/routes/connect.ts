@@ -19,7 +19,7 @@ import { checkSignup } from "../rules.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { knownSpammer } from "../spamcheck.ts";
 import { startChallenge } from "../twofactor.ts";
-import { MIN, newToken, numericDate } from "../util.ts";
+import { Limiter, MIN, newToken, numericDate } from "../util.ts";
 import { field, layout, problem, select, when } from "../views/layout.ts";
 import { signIn } from "./account.ts";
 import { adder, adminPage } from "../views/admin.ts";
@@ -38,7 +38,13 @@ const info = (c: Ctx, title: string, text: string, status = 422) => c.html(layou
 /* ---------- Passkeys ---------- */
 
 export const passkeyButton = (next: string) => html`<div data-passkey hidden><button type="button" class="btn quiet" data-next="${next}">Log in with a passkey</button><p class="note bad" role="alert" hidden></p></div>`;
-post("/login/passkey/start", (c) => c.json(K.request()));
+/** Only so many logins can be open at once, so nobody may start enough to push out those of others. */
+const starts = new Limiter(100, 15 * MIN);
+function mayStart(c: Ctx) {
+  if (starts.blocked(c.net)) throw new HttpError(429, "Too many attempts. Wait a few minutes.");
+  starts.hit(c.net);
+}
+post("/login/passkey/start", (c) => { mayStart(c); return c.json(K.request()); });
 post("/login/passkey", async (c) => {
   const f = await c.form(), { user, error } = K.check(f.str("id", 2000), f.str("client", 5000), f.str("auth", 5000), f.str("signature", 5000));
   if (!user || error) throw new HttpError(422, error ?? "This passkey doesn't work here.");
@@ -82,6 +88,7 @@ post("/account/passkeys/:id/delete", (c) => {
 export const serviceButtons = (next: string) => { const l = O.services(); return l.length ? html`<div class="services">${l.map((s) => html`<a class="btn quiet" href="/login/with/${s.id}?next=${encodeURIComponent(next)}">Log in with ${s.name}</a>`)}</div>` : html``; };
 const serviceOr404 = (c: Ctx) => { const s = O.service(c.id); if (!s) throw notFound("This way to log in doesn't exist."); return s; };
 async function start(c: Ctx, s: Row, next: string, userId = 0): Promise<string> {
+  mayStart(c);
   try {
     const { to, state } = await O.begin(s, next, userId);
     c.setCookie("trip", state, 900);
