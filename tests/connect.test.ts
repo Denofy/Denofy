@@ -7,8 +7,8 @@ import type { AddressInfo } from "node:net";
 import { Browser, listen } from "./browser.ts";
 
 // The forum plays both sides of a login with another account, so its address has to be known beforehand.
-const free = createServer(); await new Promise<void>((ok) => free.listen(0, "127.0.0.1", ok));
-const PORT = (free.address() as AddressInfo).port; await new Promise((ok) => free.close(ok));
+// Not one that the system gives away, or another test could get it before the forum listens.
+const PORT = 20_000 + process.pid % 10_000;
 Object.assign(process.env, { PORT: String(PORT), PRIVATE_NETWORK: "1" });
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");

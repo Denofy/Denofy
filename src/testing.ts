@@ -15,7 +15,7 @@ import { connect } from "./db-driver.ts";
 
 let port = 0;
 export async function listen(server: Server, wanted = 0) {
-  await new Promise<void>((ok) => server.listen(wanted, "127.0.0.1", ok));
+  await new Promise<void>((ok, fail) => server.once("error", fail).listen(wanted, "127.0.0.1", ok));
   port = (server.address() as AddressInfo).port;
 }
 /** For a forum that runs in a process of its own. */
