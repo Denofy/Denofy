@@ -83,6 +83,21 @@ onNode("Events tell when something disappears, comes back, moves or gets a react
   await E.setEnabled("ear", false);
 });
 
+onNode("Groups, checks for one forum, and addresses that are taken", async () => {
+  plugin("shop", `export default { setup(api) { globalThis.shop = api; api.get("/members", (c) => api.page(c, "Mine", "")); api.get("/shop", (c) => api.page(c, "Shop", ""));
+    api.check((text, user, where) => { globalThis.where = where; return where.forum === ${garden} && text.includes("hammer") && "No hammers in the garden."; }); } };`);
+  assert.equal(await E.setEnabled("shop", true), "");
+  assert.match(JSON.stringify(db.all("SELECT * FROM errors")), /The address \/members is taken/); assert.doesNotMatch(JSON.stringify(db.all("SELECT * FROM errors")), /address \/shop is/);
+  const a = uid("Anna"), group = (name: string, staff: number) => db.run("INSERT INTO groups (name, is_staff) VALUES (?, ?)", name, staff).id, buyers = group("Buyers", 0), team = group("Helpers", 1);
+  assert.equal(world.shop.group(a, buyers, true), true); assert.equal(world.shop.group(a, buyers, true), true); assert.equal(world.shop.group(a, buyers, false), false);
+  for (const [u, g] of [[a, team], [a, 4], [a, 999_999], [999_999, buyers]]) assert.equal(world.shop.group(u, g, true), false);
+  assert.equal(db.value("SELECT COUNT(*) FROM user_groups WHERE user_id = ?", a), 0);
+  assert.match((await anna.post("/new-topic", { forum: String(garden), title: "Tools", body: "A hammer" })).text, /No hammers in the garden/);
+  const t = Number(/\/topic\/(\d+)/.exec((await anna.post("/new-topic", { forum: String(kitchen), title: "Tools", body: "A hammer" })).location)![1]);
+  await anna.post(`/topic/${t}/reply`, { body: "Another hammer" }); assert.deepEqual(world.where, { forum: kitchen, topic: t });
+  await E.setEnabled("shop", false);
+});
+
 onNode("Personal data of extensions is exported, and deleted with the account", async () => {
   const code = `export default { setup(api) { api.tables(["CREATE TABLE x_pets (user_id INTEGER PRIMARY KEY, name TEXT)"]);
     api.personal({ export: (id) => api.db.get("SELECT name FROM x_pets WHERE user_id = ?", id), erase: (id) => { if (globalThis.stuck) throw new Error("Stuck"); api.db.run("DELETE FROM x_pets WHERE user_id = ?", id); } }); } };`;

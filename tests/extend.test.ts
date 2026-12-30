@@ -315,7 +315,7 @@ test("Mistakes of an extension never cost anybody a text", async () => {
   const { filterText, refusal, widgetTypes } = await import("../src/hooks.ts"), user = db.get("SELECT * FROM users WHERE id = ?", uid("Boss"))!;
   assert.equal(await E.setEnabled("careless", true), "");
   assert.equal(filterText("a bad text"), "a good text", "an answer that comes later, or not at all, changes nothing");
-  assert.equal(refusal("yes", user), ""); assert.equal(refusal("no", user), "Not this one.");
+  assert.equal(refusal("yes", user, {}), ""); assert.equal(refusal("no", user, {}), "Not this one.");
   const w = widgetTypes.get("careless.only")!; assert.deepEqual([w.pages, w.place], [["topics"], "below"]);
   assert.match(await E.setEnabled("greedy", true), /taken by the forum/);
   assert.match(await E.setEnabled("later", true), /needs Denofy 999\.0\.0/); assert.throws(() => db.get("SELECT * FROM x_later"), "it doesn't get as far as its tables");
@@ -323,6 +323,33 @@ test("Mistakes of an extension never cost anybody a text", async () => {
   rmSync(join(folder, "careless"), { recursive: true });
   assert.equal(await E.setEnabled("word-filter", false), ""); assert.equal((await admin.get("/account")).status, 200);
   assert.equal(await E.setEnabled("careless", false), "");
+});
+
+test("What an extension leaves behind can be deleted while it is off, by full administrators only", async () => {
+  extension("messy", `setup(api) {
+    api.tables(["CREATE TABLE x_messy (id INTEGER PRIMARY KEY, text TEXT)", "CREATE TABLE x_messy_more (id INTEGER PRIMARY KEY, messy INTEGER REFERENCES x_messy(id))", "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY)", "CREATE TABLE IF NOT EXISTS x_full (id INTEGER PRIMARY KEY)"]);
+    api.settings([{ name: "word", label: "Word" }]); api.save("seen", "1"); api.memberSettings([{ name: "colour", label: "Colour" }]);
+  }`);
+  extension("messy-2", `setup(api) { api.save("seen", "2"); }`);
+  assert.equal(await E.setEnabled("messy", true), ""); assert.equal(await E.setEnabled("messy-2", true), ""); await E.setEnabled("messy-2", false);
+  E.saveMemberOptions("messy", uid("Anna"), { colour: "red" });
+  const { exportUser } = await import("../src/privacy.ts"), asked = () => (exportUser(db.get("SELECT * FROM users WHERE id = ?", uid("Anna"))!).extensions_that_are_off as string[]).includes("messy");
+  const at = "/admin/extensions/messy/forget", kept = () => db.value("SELECT COUNT(*) FROM settings WHERE key LIKE 'ext.messy.%'");
+  assert.equal(asked(), false);
+  assert.equal((await admin.get(at)).status, 404); assert.equal((await admin.post(at, { sure: "on" })).status, 404, "not while it runs"); assert.notEqual(await E.forget("messy"), "");
+  await E.setEnabled("messy", false);
+  assert.equal(asked(), true);
+  assert.equal((await anna.get(at)).status, 403); assert.equal((await anna.post(at, { sure: "on" })).status, 403);
+  assert.match((await admin.get("/admin/extensions")).text, /href="\/admin\/extensions\/messy\/forget"/);
+  assert.match((await admin.get(at)).text, /Tables: x_messy, x_messy_more</, "neither tables of the forum nor of others");
+  assert.equal((await admin.post(at, {})).status, 422); assert.ok(kept() > 0);
+  assert.equal((await admin.post(at, { sure: "on" })).status, 303);
+  assert.equal(kept(), 0); assert.equal(db.value("SELECT COUNT(*) FROM extension_choices WHERE extension = 'messy'"), 0);
+  assert.throws(() => db.get("SELECT * FROM x_messy")); assert.equal(asked(), false); assert.ok(uid("Anna")); assert.ok(db.value("SELECT COUNT(*) FROM x_full") >= 0);
+  assert.equal(db.value("SELECT value FROM settings WHERE key = 'ext.messy-2.seen'"), "2");
+  assert.equal((await admin.get(at)).status, 404);
+  assert.equal(await E.setEnabled("messy", true), "", "it starts from the beginning"); assert.equal(db.value("SELECT COUNT(*) FROM x_messy"), 0);
+  await E.setEnabled("messy", false);
 });
 
 test("Safe mode starts without extensions, themes and own CSS", () => {

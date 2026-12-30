@@ -1,6 +1,6 @@
 /** Admin, Extensions: switching them on and off, their settings, and the files they bring for browsers. */
 import { readFile } from "node:fs/promises";
-import { askingMembers, cleanSetting, listExtensions, saveMemberOptions, sentSetting, exists, manifest, publicFile, saveOptions, setEnabled, settingsOf, type Setting } from "../extension.ts";
+import { askingMembers, cleanSetting, listExtensions, saveMemberOptions, sentSetting, exists, forget, leftBehind, manifest, publicFile, saveOptions, setEnabled, settingsOf, type Setting } from "../extension.ts";
 import { logAction } from "../forum.ts";
 import { html, raw, type Raw } from "../html.ts";
 import * as Cat from "../catalogue.ts";
@@ -62,12 +62,13 @@ post("/admin/extensions/search", async (c) => {
 });
 
 const list = (c: Ctx, error = "") => {
-  const all = listExtensions(), fresh = new Map(Cat.updates().filter((u) => u.kind === "plugin").map((u) => [u.here, u.offer]));
+  const all = listExtensions(), left = leftBehind(), fresh = new Map(Cat.updates().filter((u) => u.kind === "plugin").map((u) => [u.here, u.offer]));
   return adminPage(c, "Extensions", html`${problem(error)}<p>Extensions add functions. They live in the folder <code>extensions</code> and have full access to the server, so only enable code from a source you trust.</p>${searchPart(all.filter((x) => x.enabled).length)}
     <h2 class="sr">Installed</h2>${all.length ? html`<ul class="shelf">${all.map((x) => html`<li class="panel"><h3>${tr(x.name)}${x.running && html` <span class="tag good">On</span>`}${x.official && html` <span class="tag" title="Made by Denofy and updated together with it">Official</span>`}</h3><p>${tr(x.description)}</p>
       <p class="hint">${x.version && tr`Version ${x.version}`}${x.author && tr` by ${x.author}`}${x.homepage && html` · <a href="${x.homepage}" rel="noopener">Website</a>`}</p>${fresh.has(x.id) && html`<p class="note"><b>${tr`Version ${fresh.get(x.id)!.version} is available.`}</b> <a href="${fresh.get(x.id)!.url}" rel="noopener">Get it from the catalogue</a></p>`}${x.error && html`<p class="note bad">${tr(x.error)}</p>`}
       <form method="post" action="/admin/extensions/${x.id}" class="row"><button class="btn small${x.enabled ? " quiet" : ""}" name="on" value="${x.enabled ? 0 : 1}">${x.enabled ? tr("Switch off") : tr("Switch on")}<span class="sr">: ${tr(x.name)}</span></button>${x.enabled && !x.running && html`<button class="btn small" name="on" value="1">Try again</button>`}${x.settings && html`<a class="btn quiet small" href="/admin/extensions/${x.id}">Settings<span class="sr">: ${tr(x.name)}</span></a>`}</form></li>`)}</ul>`
     : html`<p class="empty panel">No extensions found.</p>`}
+    ${left.length > 0 && html`<section class="panel form"><h2>What is left of extensions that are off</h2><p>It stays in the database, so that nothing is missing when you switch them on again. Data about members is in there until you delete it.</p><ul class="points">${left.map((x) => html`<li><b>${x.id}</b> <a href="/admin/extensions/${x.id}/forget">Delete its data<span class="sr">: ${x.id}</span></a></li>`)}</ul></section>`}
     ${cataloguePart("extensions")}<p class="hint">How to write your own is explained in docs/EXTENSIONS.md. If one breaks the forum, start the server with SAFE_MODE=1 and switch it off here.</p>`);
 };
 get("/admin/extensions", (c) => { c.needAdmin(); return c.html(list(c)); });
@@ -79,6 +80,21 @@ post("/admin/extensions/:name", async (c) => {
   if (error) return c.html(list(c, error), 422);
   logAction(me.id, on ? "Extension enabled" : "Extension disabled", id, "/admin/extensions");
   return c.redirect(on && settingsOf(id) ? `/admin/extensions/${id}` : "/admin/extensions", on ? "The extension is on." : "The extension is off.");
+});
+
+const leftOr404 = (c: Ctx) => { const x = leftBehind().find((l) => l.id === c.params.name); if (!x) throw notFound(); return x; };
+const forgetPage = (c: Ctx, error = "") => { const x = leftOr404(c); return adminPage(c, "Extensions", html`<h2>${tr`Delete the data of “${x.id}”`}</h2>${problem(error)}
+  <form method="post" action="/admin/extensions/${x.id}/forget" class="panel form"><p>Its settings, what members have chosen in it, and its tables with everything in them go for good. Only a backup can bring them back.</p>
+    ${x.tables.length > 0 && html`<p>${tr`Tables: ${x.tables.join(", ")}`}</p>`}<label class="check"><input type="checkbox" name="sure" required> I want to delete this for good</label><div class="row"><button class="btn danger">Delete the data</button><a class="btn quiet" href="/admin/extensions">Cancel</a></div></form>`); };
+get("/admin/extensions/:name/forget", (c) => { c.needAdmin(); return c.html(forgetPage(c)); });
+post("/admin/extensions/:name/forget", async (c) => {
+  const me = c.needAdmin(), f = await c.form(), { id } = leftOr404(c);
+  if (Find.search()) throw new HttpError(409, "Finish the search for the broken extension first.");
+  if (!f.has("sure")) return c.html(forgetPage(c, "Tick the box if you really want that."), 422);
+  const error = await forget(id);
+  if (error) throw new HttpError(409, error);
+  logAction(me.id, "Data of an extension deleted", id, "/admin/extensions");
+  return c.redirect("/admin/extensions", "The data of the extension was deleted.");
 });
 
 /** The field for one setting, also for widgets. */

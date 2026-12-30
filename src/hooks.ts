@@ -78,7 +78,9 @@ interface Job { minutes: number; next: number; busy: boolean; fn: () => void | P
 const handlers = new Map<string, Handler<any>[]>();
 const blocks = new Map<string, { fn: Block<any>; order: number }[]>();
 const filters: ((text: string) => string)[] = [];
-const checks: ((text: string, user: Row) => string | undefined | false)[] = [];
+/** Where a text is meant to go: the forum, and the topic if there is one already. */
+export interface Where { forum?: number; topic?: number }
+const checks: ((text: string, user: Row, where: Where) => string | undefined | false)[] = [];
 const jobs: Job[] = [];
 export const navLinks: Link[] = [];
 /** Kinds of widgets from extensions. */
@@ -120,9 +122,9 @@ export function filterText(text: string): string {
 }
 export const addCheck = (fn: (typeof checks)[number]): Undo => put(checks, fn);
 /** Why an extension refuses a text, or an empty string. */
-export function refusal(text: string, user: Row): string {
+export function refusal(text: string, user: Row, where: Where): string {
   for (const fn of checks) {
-    try { const why = fn(text, user); if (why) return said(why); } catch (e) { logError("Extension, check of a text", e); }
+    try { const why = fn(text, user, where); if (why) return said(why); } catch (e) { logError("Extension, check of a text", e); }
   }
   return "";
 }

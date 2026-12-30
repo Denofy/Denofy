@@ -7,7 +7,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { versionsOf, itemsOf, type Attached } from "./attached.ts";
-import { alert } from "./community.ts";
+import { alert, joinGroup, leaveGroup } from "./community.ts";
 import { config, VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { logError } from "./errors.ts";
@@ -15,7 +15,7 @@ import * as files from "./files.ts";
 import * as F from "./forum.ts";
 import { addBlock, addCheck, addFilter, addPersonal, addWidget, erasePersonal, every, memberForms, navLinks, on, personal, put, scripts, styles, type Personal, type Setting, type Slots, type Undo, type WidgetType } from "./hooks.ts";
 import { learn, tr } from "./i18n.ts";
-import { forbidden, get, HttpError, lines, notFound, oneLine, post, type Ctx, type Form } from "./http.ts";
+import { forbidden, get, hasRoute, HttpError, lines, notFound, oneLine, post, type Ctx, type Form } from "./http.ts";
 import type { Raw } from "./html.ts";
 import { forumJson, memberJson, postJson, topicJson } from "./json.ts";
 import { saveSettings, settings } from "./settings.ts";
@@ -25,6 +25,8 @@ import { addTheme } from "./themes.ts";
 import { layout } from "./views/layout.ts";
 import { compare, isVersion } from "./release.ts";
 import { Limiter, MIN } from "./util.ts";
+import { made } from "./tables.ts";
+import { migrations } from "./migrations.ts";
 import { adminPage } from "./views/admin.ts";
 import { addAdminPage } from "./admin-menu.ts";
 
@@ -72,7 +74,7 @@ export interface Api {
   on: typeof on;
   /** Change the text of titles, posts and messages before saving. */
   filterText: typeof addFilter;
-  /** Refuse a post before saving: return the reason, which the member sees. Not asked for the team. */
+  /** Refuse a post before saving: return the reason, which the member sees. Not asked for the team. `where` has the numbers of the forum, and of the topic if there is one already. */
   check: typeof addCheck;
   /** Show something in a place of a page. Lower `order` comes first. */
   block: <K extends keyof Slots>(slot: K, fn: (c: Ctx, data: Slots[K]) => Raw | undefined | false | "", order?: number) => Undo;
@@ -105,6 +107,8 @@ export interface Api {
   every: (minutes: number, fn: () => void | Promise<void>) => Undo;
   /** Your own tables. Each entry runs once and in order, so only ever add new ones at the end. */
   tables: (steps: string[]) => void;
+  /** Puts a member into a group or takes them out again. Returns whether they are in it now. Groups of the team stay with the administrators. */
+  group: (userId: number, groupId: number, on: boolean) => boolean;
   /** Tell a member something. `text` is called in their language. */
   alert: (userId: number, text: () => string, link: string) => void;
   /** A member, topic, post or forum by its number, in the format of the API. Unlike the tables of the forum, that stays the same. Who may see it is not checked here. */
@@ -238,6 +242,16 @@ function eraseMissed(id: string) {
   for (const u of db.all("SELECT id FROM users WHERE deleted_at >= ?", Number(stored(id, key) ?? 0))) ok = erasePersonal(u.id, id) && ok;
   if (ok) saveSettings({ [prefix(id) + key]: String(now) });
 }
+/** Only the first one with an address is ever asked, so the other one should hear why its page doesn't appear. */
+const page = (id: string, add: typeof get | typeof post, method: string) => ((path: string, ...rest: [never]) => {
+  if (hasRoute(method, path)) logError(`Extension ${id}`, new Error(`The address ${path} is taken by the forum or another extension, so this page never appears. Choose another one.`));
+  return (add as (p: string, ...r: unknown[]) => Undo)(path, ...rest);
+}) as typeof add;
+function setGroup(userId: number, groupId: number, on: boolean): boolean {
+  if (!db.get("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL", userId)) return false;
+  if (on) joinGroup(userId, groupId); else leaveGroup(userId, groupId);
+  return !!db.get("SELECT 1 FROM user_groups WHERE user_id = ? AND group_id = ?", userId, groupId);
+}
 function apiFor(id: string, r: Running): Api {
   const limits = new Map<string, Limiter>();
   const keep = <A extends unknown[]>(fn: (...a: A) => Undo) => (...a: A) => { const u = fn(...a); r.undo.push(u); return u; };
@@ -246,7 +260,7 @@ function apiFor(id: string, r: Running): Api {
     return put(list, `/ext/${id}/${name}?v=${Math.round(statSync(join(dir(id), "public", name)).mtimeMs).toString(36)}`);
   };
   const api: Api = {
-    on: keep(on) as typeof on, filterText: keep(addFilter), check: keep(addCheck), block: keep(addBlock) as Api["block"], get: keep(get), post: keep(post), db,
+    on: keep(on) as typeof on, filterText: keep(addFilter), check: keep(addCheck), block: keep(addBlock) as Api["block"], get: keep(page(id, get, "GET")), post: keep(page(id, post, "POST")), db, group: setGroup,
     widget: keep((name, w) => addWidget(`${id}.${name}`, { label: w.label, description: w.description, settings: w.settings ?? [], show: w.show, pages: w.pages, place: w.place })),
     upload, topic: writeTopic, reply: writeReply, versions: releases,
     page: (c, title, body) => c.html(c.path.startsWith("/admin/") ? adminPage(c, title, body, false) : layout(c, { title, body })), admin: keep(addAdminPage),
@@ -353,6 +367,12 @@ export function remember(id: string, on: boolean) { saveSettings({ extensions: J
 export const exists = (id: string) => ids().includes(id);
 
 let queue: Promise<unknown> = Promise.resolve();
+/** One after the other: what is switched on can't be cleared away at the same moment. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work);
+  queue = result.catch(() => {});
+  return result;
+}
 /** Switches an extension on or off at once. Returns an error message or an empty string. */
 export function setEnabled(id: string, on: boolean): Promise<string> {
   const work = async () => {
@@ -367,9 +387,39 @@ export function setEnabled(id: string, on: boolean): Promise<string> {
     stop(id); errors.delete(id); remember(id, false);
     return "";
   };
-  const result = queue.then(work);
-  queue = result.catch(() => {});
-  return result;
+  return inTurn(work);
+}
+
+/* ---------- What stays behind ---------- */
+
+/** The tables an extension has made. Never one of the forum or of another extension, whatever its steps say. */
+function tablesOf(id: string): string[] {
+  const steps = db.all("SELECT extension, code FROM extension_steps ORDER BY id"), others = new Set([...made(migrations.map((m) => typeof m === "string" ? m : m[db.kind])), ...made(steps.filter((s) => s.extension !== id).map((s) => s.code))]);
+  return [...new Set(made(steps.filter((s) => s.extension === id).map((s) => s.code)))].filter((t) => !others.has(t));
+}
+/** Extensions that are off, or whose folder is gone, but of which something is still in the database. */
+export function leftBehind(): { id: string; tables: string[] }[] {
+  const on = new Set(enabledIds()), keys = db.all("SELECT key FROM settings WHERE key LIKE 'ext.%'").map((s) => /^ext\.([^.]+)\./.exec(s.key)?.[1]);
+  const all = [...keys, ...["extension_steps", "extension_choices"].flatMap((t) => db.all(`SELECT DISTINCT extension FROM ${t}`).map((x) => x.extension as string))];
+  return [...new Set(all)].filter((id): id is string => !!id && !on.has(id) && !running.has(id)).sort().map((id) => ({ id, tables: tablesOf(id) }));
+}
+/** Extensions with tables that don't run now, so nobody can ask them what they know about a member. */
+export const asleep = (): string[] => db.all("SELECT DISTINCT extension FROM extension_steps ORDER BY extension").map((x) => x.extension as string).filter((id) => !running.has(id));
+/** Deletes everything an extension has stored: its tables, settings, and what members have chosen. Only while it is off. Returns an error message or an empty string. */
+export function forget(id: string): Promise<string> {
+  const work = async () => {
+    const x = leftBehind().find((l) => l.id === id);
+    if (!x) return "Nothing of this extension is left, or it is on. Switch it off first.";
+    // The latest one first: it can point to an earlier one. Its steps go last, so that this can be repeated if it stops half-way
+    try { for (const t of x.tables.reverse()) db.exec(`DROP TABLE IF EXISTS "${t}"`); }
+    catch (e) { logError(`Extension ${id}, deletion of its data`, e); return "Not all of its tables could be deleted, perhaps because another extension still needs them. Admin, System says more."; }
+    db.tx(() => {
+      db.run("DELETE FROM settings WHERE SUBSTR(key, 1, CHAR_LENGTH(?1)) = ?1", prefix(id));
+      for (const t of ["extension_choices", "extension_steps"]) db.run(`DELETE FROM ${t} WHERE extension = ?`, id);
+    });
+    return "";
+  };
+  return inTurn(work);
 }
 
 /* ---------- Settings page ---------- */

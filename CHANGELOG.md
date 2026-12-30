@@ -47,6 +47,7 @@ Less work for the team, more safety for the operator, an easier move from other 
 - **Nothing you write gets lost:** changing a post keeps a draft like writing one does, and offers the text again if you couldn't save it. After a login that had ended, you get back to the page you were writing on
 - **Sent once:** a button or key pressed twice no longer makes two topics or replies
 - **Wide tables** on phones can be moved sideways instead of breaking every word
+- **Extensions that are off** can be cleared away under **Admin → Extensions**: their tables, settings, and what members have chosen. The export of personal data says which extensions couldn't be asked because they are off
 - **Addresses with odd numbers** no longer lead to an error page
 - **Keyboard:** what you reach with Tab no longer hides behind the notice about cookies
 - **Visitors** see the button for a new topic where members can write, and it leads to the login
@@ -66,6 +67,8 @@ Less work for the team, more safety for the operator, an easier move from other 
 - Extensions can name the oldest Denofy they work with, `since`. The options `pages` and `place` of widgets now do what the documentation says
 - A text filter of an extension that is `async` or returns nothing no longer replaces posts with “undefined”. The text stays as it was, and the mistake is noted under **Admin → Technology → System**
 - If the folder of an extension is deleted while it is on, others can still be switched off
+- Extensions can put members into groups and take them out, with `group`. `check` also gets to know the forum and the topic, so that a rule can count in one forum only
+- An extension whose address is taken already finds a note about it under **Admin → Technology → System**. Until now, its page just never appeared
 
 **Security**
 

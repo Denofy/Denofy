@@ -227,6 +227,7 @@ function add(method: string, pattern: string, fn: Handler, crossSite = false): (
   routes.push(route);
   return () => { const i = routes.indexOf(route); if (i >= 0) routes.splice(i, 1); };
 }
+export const hasRoute = (method: string, pattern: string) => routes.some((r) => r.method === method && r.pattern === pattern);
 export const get = (p: string, fn: Handler) => add("GET", p, fn);
 /** `crossSite` skips the CSRF check. Only for actions that prove themselves with a secret token. */
 export const post = (p: string, fn: Handler, o: { crossSite?: boolean } = {}) => add("POST", p, fn, o.crossSite);

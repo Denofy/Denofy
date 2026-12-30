@@ -5,6 +5,7 @@ import { itemsOf } from "./attached.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { forgetVotes, leaveConversation } from "./forum.ts";
+import { asleep } from "./extension.ts";
 import { emit, erasePersonal, personalData } from "./hooks.ts";
 import { FRESH } from "./mail.ts";
 import * as search from "./search.ts";
@@ -73,6 +74,8 @@ export function exportUser(u: Row) {
     contact: dated(db.all("SELECT kind, name, email, category, target, text, created_at, outcome, answer FROM cases WHERE user_id = ? ORDER BY created_at", u.id)),
     settings_of_extensions: db.all("SELECT extension, name, value FROM extension_choices WHERE user_id = ? ORDER BY extension, name", u.id),
     from_extensions: personalData(u.id),
+    // They can't be asked now, but whoever wants to know what is stored should hear that there may be more
+    extensions_that_are_off: asleep(),
   };
 }
 
